@@ -79,11 +79,21 @@ export const HelpModal: React.FC<HelpModalProps> = ({onClose}) => {
     >
       <div className="animate-sheet-up w-full max-w-lg max-h-[88dvh] flex flex-col bg-surface border border-line text-ink">
         <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <HelpCircle className="w-4 h-4 text-ink shrink-0" aria-hidden="true" />
-            <h2 id="help-modal-title" className="text-base font-bold text-ink truncate">
-              Bantuan Penggunaan
-            </h2>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo-kasir-esefha.png"
+              alt="Logo Kasir Esefha"
+              width={855}
+              height={335}
+              referrerPolicy="no-referrer"
+              className="h-6 sm:h-7 w-auto object-contain shrink-0"
+            />
+            <div className="flex items-center gap-1.5 min-w-0 border-l border-line pl-2.5">
+              <HelpCircle className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+              <h2 id="help-modal-title" className="text-sm sm:text-base font-bold text-ink truncate">
+                Bantuan Penggunaan
+              </h2>
+            </div>
           </div>
           <button
             type="button"

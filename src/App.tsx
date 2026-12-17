@@ -320,7 +320,17 @@ export default function App() {
         )}
 
         {!isLoaded ? (
-          <div className="py-16 text-center text-sm text-muted">Memuat data usaha...</div>
+          <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
+            <img
+              src="/logo-kasir-esefha.png"
+              alt="Logo Kasir Esefha"
+              width={855}
+              height={335}
+              referrerPolicy="no-referrer"
+              className="h-12 w-auto object-contain"
+            />
+            <p className="text-sm text-muted">Memuat data usaha...</p>
+          </div>
         ) : (
           <>
             {activeTab === 'kasir' && (
