@@ -99,13 +99,13 @@ export default function App() {
   const containerWidthClass = activeTab === 'kasir' ? 'max-w-5xl' : 'max-w-3xl';
 
   return (
-    <div className="min-h-dvh flex flex-col bg-canvas text-ink">
+    <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
       <header className="bg-surface border-b border-line">
         <div
-          className={`${containerWidthClass} mx-auto px-4 h-15 flex items-center justify-between gap-3`}
+          className={`${containerWidthClass} mx-auto px-3 sm:px-4 h-15 flex items-center justify-between gap-3`}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-accent-soft text-accent-soft-fg flex items-center justify-center overflow-hidden shrink-0">
+            <div className="w-9 h-9 bg-surface-subtle border border-line text-ink flex items-center justify-center overflow-hidden shrink-0">
               {settings.logoDataUrl ? (
                 <img
                   src={settings.logoDataUrl}
@@ -151,7 +151,7 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="rounded-2xl bg-surface border border-accent p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="bg-surface border border-accent p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="min-w-0">
               <p className="text-sm font-bold text-ink">Versi baru tersedia</p>
@@ -165,7 +165,7 @@ export default function App() {
               type="button"
               onClick={() => void applyUpdate(hasActiveTransaction)}
               disabled={hasActiveTransaction || isUpdating}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-accent text-accent-fg px-4 py-2 text-xs sm:text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-xs sm:text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RefreshCw
                 className={`w-4 h-4 shrink-0 ${isUpdating ? 'animate-spin' : ''}`}
@@ -177,7 +177,7 @@ export default function App() {
         )}
 
         {!isOnline && (
-          <p className="text-xs font-medium text-warn-fg bg-warn-bg border border-warn-line rounded-xl px-3.5 py-2">
+          <p className="text-xs font-medium text-warn-fg bg-warn-bg border border-warn-line px-3.5 py-2">
             Mode offline aktif. Semua transaksi tetap berjalan dan tersimpan di perangkat Anda.
           </p>
         )}
@@ -232,7 +232,7 @@ export default function App() {
                 }`}
               >
                 <span
-                  className={`flex items-center justify-center w-11 h-7 rounded-xl transition-colors ${
+                  className={`flex items-center justify-center w-11 h-7 transition-colors ${
                     isActive ? 'bg-accent-soft text-accent-soft-fg' : ''
                   }`}
                 >

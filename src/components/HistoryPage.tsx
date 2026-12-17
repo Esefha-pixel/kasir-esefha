@@ -6,7 +6,13 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   cancelTransaction,
   loadTransactions,
@@ -22,6 +28,9 @@ interface HistoryPageProps {
 }
 
 type DateFilterMode = 'semua' | 'hari_ini' | '7_hari' | 'tanggal';
+
+const ROW_HEIGHT = 64;
+const OVERSCAN_ROWS = 4;
 
 function getTodayDateString(): string {
   const now = new Date();
@@ -66,6 +75,12 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
 
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const topSpacerRef = useRef<HTMLDivElement | null>(null);
+  const bottomSpacerRef = useRef<HTMLDivElement | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(420);
+
   useEffect(() => {
     let active = true;
     loadTransactions()
@@ -80,6 +95,26 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    const updateHeight = () => {
+      setViewportHeight(el.clientHeight || 420);
+    };
+
+    updateHeight();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, [isLoading, transactions.length]);
 
   const filteredTransactions = useMemo(() => {
     const query = searchId.trim().toLowerCase();
@@ -113,6 +148,35 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
       return true;
     });
   }, [transactions, searchId, dateMode, selectedDate]);
+
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+    setScrollTop(0);
+  }, [searchId, dateMode, selectedDate]);
+
+  const totalCount = filteredTransactions.length;
+  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN_ROWS);
+  const visibleCapacity = Math.ceil(viewportHeight / ROW_HEIGHT);
+  const endIndex = Math.min(totalCount, startIndex + visibleCapacity + OVERSCAN_ROWS * 2);
+
+  const topSpacerHeight = startIndex * ROW_HEIGHT;
+  const bottomSpacerHeight = Math.max(0, (totalCount - endIndex) * ROW_HEIGHT);
+
+  useLayoutEffect(() => {
+    if (topSpacerRef.current) {
+      topSpacerRef.current.style.height = `${topSpacerHeight}px`;
+    }
+    if (bottomSpacerRef.current) {
+      bottomSpacerRef.current.style.height = `${bottomSpacerHeight}px`;
+    }
+  }, [topSpacerHeight, bottomSpacerHeight]);
+
+  const visibleTransactions = useMemo(
+    () => filteredTransactions.slice(startIndex, endIndex),
+    [filteredTransactions, startIndex, endIndex],
+  );
 
   const openDetail = (tx: TransactionRecord) => {
     setSelectedTx(tx);
@@ -161,14 +225,18 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
   };
 
   if (isLoading) {
-    return <div className="py-16 text-center text-sm text-muted">Memuat riwayat transaksi...</div>;
+    return (
+      <div className="font-kasir py-16 text-center text-sm text-muted">
+        Memuat riwayat transaksi...
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="font-kasir space-y-2.5">
       <div className="relative">
         <Search
-          className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+          className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
           aria-hidden="true"
         />
         <input
@@ -177,24 +245,24 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
           onChange={(e) => setSearchId(e.target.value)}
           placeholder="Cari nomor transaksi (misal: TRX-...)"
           aria-label="Cari nomor transaksi"
-          className="w-full min-h-[44px] rounded-xl bg-surface border border-line pl-10 pr-10 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+          className="w-full min-h-[44px] bg-surface border border-line pl-9 pr-9 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
         />
         {searchId && (
           <button
             type="button"
             onClick={() => setSearchId('')}
             aria-label="Hapus pencarian nomor transaksi"
-            className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-muted hover:text-ink cursor-pointer"
+            className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         )}
       </div>
 
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 border-b border-line overflow-x-auto no-scrollbar">
           <div
-            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-surface-subtle border border-line"
+            className="flex items-center shrink-0"
             role="tablist"
             aria-label="Filter tanggal transaksi"
           >
@@ -214,8 +282,10 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setDateMode(opt.key)}
-                  className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active ? 'bg-surface text-ink shadow-xs' : 'text-muted hover:text-ink'
+                  className={`min-h-[40px] px-3 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+                    active
+                      ? 'border-ink text-ink font-bold'
+                      : 'border-transparent text-muted hover:text-ink font-medium'
                   }`}
                 >
                   {opt.label}
@@ -224,8 +294,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
             })}
           </div>
 
-          <p className="text-xs font-medium text-muted tabular-nums">
-            {filteredTransactions.length} dari {transactions.length} transaksi
+          <p className="font-kasir-num text-right text-xs font-medium text-muted whitespace-nowrap shrink-0 pr-1">
+            {filteredTransactions.length.toLocaleString('id-ID')} / {transactions.length.toLocaleString('id-ID')}
           </p>
         </div>
 
@@ -244,7 +314,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl bg-surface border border-line pl-9 pr-3 py-1.5 text-sm text-ink tabular-nums focus:outline-2 focus:outline-accent"
+                className="w-full min-h-[42px] bg-surface border border-line pl-9 pr-3 py-1.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-ink"
               />
             </div>
           </div>
@@ -255,14 +325,14 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center justify-between gap-3 rounded-xl bg-ok-bg text-ok-fg border border-ok-line px-3.5 py-2.5 text-sm font-medium"
+          className="flex items-center justify-between gap-3 bg-ok-bg text-ok-fg border border-ok-line px-3 py-2 text-xs sm:text-sm font-medium"
         >
           <span>{feedback}</span>
           <button
             type="button"
             onClick={() => setFeedback(null)}
             aria-label="Tutup pemberitahuan"
-            className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg cursor-pointer shrink-0"
+            className="min-h-[32px] min-w-[32px] flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -270,9 +340,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
       )}
 
       {transactions.length === 0 ? (
-        <section className="flex flex-col items-center justify-center text-center py-14 px-6 rounded-2xl bg-surface border border-line">
-          <div className="w-14 h-14 rounded-2xl bg-accent-soft text-accent-soft-fg flex items-center justify-center mb-4">
-            <ReceiptText className="w-7 h-7" aria-hidden="true" />
+        <section className="flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line">
+          <div className="w-12 h-12 bg-surface-subtle border border-line text-ink flex items-center justify-center mb-4">
+            <ReceiptText className="w-6 h-6" aria-hidden="true" />
           </div>
           <h2 className="text-base font-bold text-ink">Belum ada transaksi</h2>
           <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted">
@@ -280,7 +350,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
           </p>
         </section>
       ) : filteredTransactions.length === 0 ? (
-        <section className="flex flex-col items-center justify-center text-center py-12 px-6 rounded-2xl bg-surface border border-line">
+        <section className="flex flex-col items-center justify-center text-center py-12 px-6 bg-surface border border-line">
           <h2 className="text-base font-bold text-ink">Transaksi tidak ditemukan</h2>
           <p className="mt-1.5 max-w-xs text-sm text-muted">
             Tidak ada transaksi yang cocok dengan filter tanggal atau nomor yang dicari.
@@ -291,91 +361,100 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
               setSearchId('');
               setDateMode('semua');
             }}
-            className="mt-4 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line px-4 py-2 text-sm font-semibold hover:border-accent/60 transition-colors cursor-pointer"
+            className="mt-4 min-h-[44px] bg-surface-subtle text-ink border border-line px-4 py-2 text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
           >
             Tampilkan Semua
           </button>
         </section>
       ) : (
-        <ul className="rounded-2xl bg-surface border border-line divide-y divide-line overflow-hidden">
-          {filteredTransactions.map((tx) => {
-            const isCanceled = (tx.status ?? 'selesai') === 'dibatalkan';
-            const totalItems = tx.items.reduce((sum, item) => sum + item.qty, 0);
+        <div className="bg-surface border border-line">
+          <div
+            ref={scrollContainerRef}
+            onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+            className="h-[calc(100dvh-16rem)] min-h-[360px] overflow-y-auto overscroll-contain"
+          >
+            <div ref={topSpacerRef} aria-hidden="true" />
+            <ul className="divide-y divide-line">
+              {visibleTransactions.map((tx) => {
+                const isCanceled = (tx.status ?? 'selesai') === 'dibatalkan';
+                const totalItems = tx.items.reduce((sum, item) => sum + item.qty, 0);
 
-            return (
-              <li key={tx.id}>
-                <button
-                  type="button"
-                  onClick={() => openDetail(tx)}
-                  className="w-full min-h-[68px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-ink tabular-nums truncate">{tx.id}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
-                      <span>{formatDateTimeId(tx.createdAt)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{paymentMethodLabel(tx.metodePembayaran)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{totalItems} item</span>
-                      {isCanceled && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-danger-fg font-semibold">Dibatalkan</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span
-                      className={`text-sm font-bold tabular-nums whitespace-nowrap ${
-                        isCanceled ? 'line-through text-muted' : 'text-ink'
-                      }`}
+                return (
+                  <li key={tx.id}>
+                    <button
+                      type="button"
+                      onClick={() => openDetail(tx)}
+                      className="w-full h-[64px] px-3 py-2 flex items-center justify-between gap-3 text-left hover:bg-surface-subtle/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink"
                     >
-                      {formatRupiah(tx.total)}
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
-                  </div>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-kasir-num text-sm font-bold text-ink truncate leading-tight">
+                          {tx.id}
+                        </p>
+                        <p className="mt-1 text-[11px] text-muted truncate leading-tight">
+                          <span>{formatDateTimeId(tx.createdAt)}</span>
+                          <span aria-hidden="true"> · </span>
+                          <span>{paymentMethodLabel(tx.metodePembayaran)}</span>
+                          <span aria-hidden="true"> · </span>
+                          <span className="font-kasir-num">{totalItems} item</span>
+                          {isCanceled && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="text-danger-fg font-semibold">Dibatalkan</span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`font-kasir-num text-right text-sm sm:text-[15px] font-bold whitespace-nowrap ${
+                            isCanceled ? 'line-through text-muted' : 'text-ink'
+                          }`}
+                        >
+                          {formatRupiah(tx.total)}
+                        </span>
+                        <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div ref={bottomSpacerRef} aria-hidden="true" />
+          </div>
+        </div>
       )}
 
       {selectedTx && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="tx-detail-title"
         >
-          <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl">
-            <div className="pt-3 px-5 pb-3 border-b border-line shrink-0">
-              <div className="w-10 h-1.5 bg-line rounded-full mx-auto mb-3 sm:hidden" />
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 id="tx-detail-title" className="text-base font-bold text-ink">
-                    Detail Transaksi
-                  </h2>
-                  <p className="text-xs text-muted tabular-nums truncate">
-                    {selectedTx.id} · {formatDateTimeId(selectedTx.createdAt)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={closeDetail}
-                  aria-label="Tutup detail transaksi"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-muted hover:text-ink cursor-pointer shrink-0"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+          <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col bg-surface border border-line text-ink">
+            <div className="px-4 py-3 border-b border-dashed border-line shrink-0 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 id="tx-detail-title" className="text-base font-bold text-ink">
+                  Detail Transaksi
+                </h2>
+                <p className="font-kasir-num text-xs text-muted truncate">
+                  {selectedTx.id} · {formatDateTimeId(selectedTx.createdAt)}
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={closeDetail}
+                aria-label="Tutup detail transaksi"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center text-muted hover:text-ink cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
               {(selectedTx.status ?? 'selesai') === 'dibatalkan' && (
-                <div className="rounded-xl bg-danger-bg border border-danger-line p-3.5 space-y-1">
+                <div className="bg-danger-bg border border-danger-line p-3.5 space-y-1">
                   <p className="text-sm font-bold text-danger-fg">Transaksi Dibatalkan</p>
                   {selectedTx.canceledAt && (
                     <p className="text-xs text-danger-fg/90">
@@ -391,8 +470,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
               )}
 
               <div>
-                <h3 className="text-xs font-semibold text-muted mb-2">Daftar Item</h3>
-                <ul className="rounded-xl bg-surface-subtle border border-line divide-y divide-line px-3.5">
+                <h3 className="text-xs font-bold uppercase text-muted mb-2">Daftar Item</h3>
+                <ul className="bg-surface-subtle border border-line divide-y divide-dashed divide-line px-3.5">
                   {selectedTx.items.map((line, index) => (
                     <li
                       key={`${line.productId}-${index}`}
@@ -400,12 +479,12 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
                     >
                       <div className="min-w-0">
                         <p className="font-semibold text-ink">{line.namaSaatDijual}</p>
-                        <p className="text-xs text-muted tabular-nums">
+                        <p className="font-kasir-num text-xs text-muted">
                           {line.qty} {line.satuanSaatDijual || 'item'} x{' '}
                           {formatRupiah(line.hargaJualSaatDijual)}
                         </p>
                       </div>
-                      <span className="font-bold text-ink tabular-nums shrink-0">
+                      <span className="font-kasir-num text-right font-bold text-ink shrink-0">
                         {formatRupiah(line.subtotal)}
                       </span>
                     </li>
@@ -413,7 +492,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
                 </ul>
               </div>
 
-              <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-1.5 text-sm">
+              <div className="bg-surface-subtle border border-line p-3.5 space-y-1.5 text-sm">
                 <div className="flex items-center justify-between text-muted">
                   <span>Status</span>
                   <span
@@ -428,32 +507,34 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
                 </div>
                 <div className="flex items-center justify-between text-muted">
                   <span>Subtotal</span>
-                  <span className="tabular-nums text-ink">
+                  <span className="font-kasir-num text-right text-ink">
                     {formatRupiah(selectedTx.subtotal)}
                   </span>
                 </div>
                 {selectedTx.diskon > 0 && (
                   <div className="flex items-center justify-between text-muted">
                     <span>Diskon</span>
-                    <span className="tabular-nums text-danger-fg">
+                    <span className="font-kasir-num text-right text-danger-fg">
                       -{formatRupiah(selectedTx.diskon)}
                     </span>
                   </div>
                 )}
-                <div className="flex items-center justify-between font-bold text-base text-ink pt-1.5 border-t border-line">
+                <div className="flex items-center justify-between font-bold text-base text-ink pt-1.5 border-t border-dashed border-line">
                   <span>Total</span>
-                  <span className="tabular-nums">{formatRupiah(selectedTx.total)}</span>
+                  <span className="font-kasir-num text-right text-lg">
+                    {formatRupiah(selectedTx.total)}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-muted pt-1">
                   <span>Pembayaran ({paymentMethodLabel(selectedTx.metodePembayaran)})</span>
-                  <span className="tabular-nums text-ink">
+                  <span className="font-kasir-num text-right text-ink">
                     {formatRupiah(selectedTx.jumlahBayar)}
                   </span>
                 </div>
                 {selectedTx.metodePembayaran === 'tunai' && (
                   <div className="flex items-center justify-between text-muted">
                     <span>Kembalian</span>
-                    <span className="tabular-nums font-semibold text-ink">
+                    <span className="font-kasir-num text-right font-semibold text-ink">
                       {formatRupiah(selectedTx.kembalian)}
                     </span>
                   </div>
@@ -465,7 +546,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
                   <button
                     type="button"
                     onClick={() => setReceiptTx(selectedTx)}
-                    className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+                    className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
                   >
                     <ReceiptText className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Lihat Struk</span>
@@ -478,7 +559,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
                         setShowCancelForm(true);
                         setCancelError(null);
                       }}
-                      className="w-full min-h-[48px] rounded-xl bg-danger-bg text-danger-fg border border-danger-line text-sm font-bold hover:opacity-90 transition-opacity cursor-pointer"
+                      className="w-full min-h-[48px] bg-danger-bg text-danger-fg border border-danger-line text-sm font-bold hover:opacity-90 transition-opacity cursor-pointer"
                     >
                       Batalkan Transaksi
                     </button>
@@ -489,7 +570,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
               {(selectedTx.status ?? 'selesai') === 'selesai' && showCancelForm && (
                 <form
                   onSubmit={handleConfirmCancel}
-                  className="rounded-xl bg-surface-subtle border border-danger-line p-4 space-y-3 pb-safe"
+                  className="bg-surface-subtle border border-danger-line p-4 space-y-3 pb-safe"
                 >
                   <div className="flex items-start gap-2.5">
                     <AlertTriangle
@@ -523,14 +604,14 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
                       placeholder="Contoh: Salah input produk atau pembeli membatalkan pesanan"
                       maxLength={200}
                       autoFocus
-                      className="w-full rounded-xl bg-field border border-line px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent resize-y"
+                      className="w-full bg-field border border-line px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink resize-y"
                     />
                   </div>
 
                   {cancelError && (
                     <p
                       role="alert"
-                      className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3 py-2 text-xs font-medium"
+                      className="bg-danger-bg text-danger-fg border border-danger-line px-3 py-2 text-xs font-medium"
                     >
                       {cancelError}
                     </p>
@@ -544,14 +625,14 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({settings}) => {
                         setCancelError(null);
                       }}
                       disabled={isCanceling}
-                      className="flex-1 min-h-[44px] rounded-xl bg-surface text-ink border border-line text-sm font-semibold cursor-pointer"
+                      className="flex-1 min-h-[44px] bg-surface text-ink border border-line text-sm font-semibold cursor-pointer"
                     >
                       Kembali
                     </button>
                     <button
                       type="submit"
                       disabled={isCanceling}
-                      className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
+                      className="flex-1 min-h-[44px] bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       {isCanceling ? 'Membatalkan...' : 'Ya, Batalkan'}
                     </button>

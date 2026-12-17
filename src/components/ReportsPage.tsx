@@ -239,14 +239,14 @@ export const ReportsPage: React.FC = () => {
   }, [transactions, periodRange]);
 
   if (isLoading) {
-    return <div className="py-16 text-center text-sm text-muted">Memuat laporan...</div>;
+    return <div className="font-kasir py-16 text-center text-sm text-muted">Memuat laporan...</div>;
   }
 
   return (
-    <div className="space-y-4">
+    <div className="font-kasir space-y-3.5">
       <div className="space-y-2.5">
         <div
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-surface-subtle border border-line"
+          className="flex items-center border-b border-line overflow-x-auto no-scrollbar"
           role="tablist"
           aria-label="Filter periode laporan"
         >
@@ -266,8 +266,10 @@ export const ReportsPage: React.FC = () => {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setPeriod(opt.key)}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active ? 'bg-surface text-ink shadow-xs' : 'text-muted hover:text-ink'
+                className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+                  active
+                    ? 'border-ink text-ink font-bold'
+                    : 'border-transparent text-muted hover:text-ink font-medium'
                 }`}
               >
                 {opt.label}
@@ -292,7 +294,7 @@ export const ReportsPage: React.FC = () => {
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full min-h-[42px] rounded-xl bg-surface border border-line pl-9 pr-3 py-1.5 text-sm text-ink tabular-nums focus:outline-2 focus:outline-accent"
+                  className="w-full min-h-[42px] bg-surface border border-line pl-9 pr-3 py-1.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-ink"
                 />
               </div>
             </div>
@@ -314,7 +316,7 @@ export const ReportsPage: React.FC = () => {
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full min-h-[42px] rounded-xl bg-surface border border-line pl-9 pr-3 py-1.5 text-sm text-ink tabular-nums focus:outline-2 focus:outline-accent"
+                  className="w-full min-h-[42px] bg-surface border border-line pl-9 pr-3 py-1.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-ink"
                 />
               </div>
             </div>
@@ -324,7 +326,7 @@ export const ReportsPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <span>Periode: {periodRange.label}</span>
           {report.canceledCount > 0 && (
-            <span className="tabular-nums">
+            <span className="font-kasir-num text-right">
               {report.canceledCount} transaksi batal tidak dihitung
             </span>
           )}
@@ -332,13 +334,13 @@ export const ReportsPage: React.FC = () => {
       </div>
 
       {!periodRange.isRangeValid ? (
-        <section className="rounded-2xl bg-danger-bg border border-danger-line p-5 text-sm font-medium text-danger-fg">
+        <section className="bg-danger-bg border border-danger-line p-4 text-sm font-medium text-danger-fg">
           Tanggal mulai tidak boleh lebih besar dari tanggal akhir.
         </section>
       ) : report.completedCount === 0 ? (
-        <section className="flex flex-col items-center justify-center text-center py-14 px-6 rounded-2xl bg-surface border border-line">
-          <div className="w-14 h-14 rounded-2xl bg-accent-soft text-accent-soft-fg flex items-center justify-center mb-4">
-            <BarChart3 className="w-7 h-7" aria-hidden="true" />
+        <section className="flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line">
+          <div className="w-12 h-12 bg-surface-subtle border border-line text-ink flex items-center justify-center mb-4">
+            <BarChart3 className="w-6 h-6" aria-hidden="true" />
           </div>
           <h2 className="text-base font-bold text-ink">Belum ada data penjualan</h2>
           <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted">
@@ -350,25 +352,25 @@ export const ReportsPage: React.FC = () => {
         </section>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <section className="rounded-2xl bg-surface border border-line p-4 sm:p-5">
-              <p className="text-xs font-semibold text-muted">Omzet (Setelah Diskon)</p>
-              <p className="mt-1.5 text-2xl font-bold text-ink tabular-nums">
+          <div className="grid grid-cols-1 sm:grid-cols-2 border border-line bg-surface divide-y sm:divide-y-0 sm:divide-x divide-line">
+            <section className="p-4">
+              <p className="text-xs font-bold uppercase text-muted">Omzet (Setelah Diskon)</p>
+              <p className="mt-1 font-kasir-num text-right text-2xl font-bold text-ink">
                 {formatRupiah(report.omzet)}
               </p>
               {report.totalDiskon > 0 && (
-                <p className="mt-1 text-xs text-muted tabular-nums">
-                  Total diskon diberikan: {formatRupiah(report.totalDiskon)}
+                <p className="mt-1 font-kasir-num text-right text-xs text-muted">
+                  Total diskon: {formatRupiah(report.totalDiskon)}
                 </p>
               )}
             </section>
 
-            <section className="rounded-2xl bg-surface border border-line p-4 sm:p-5">
-              <p className="text-xs font-semibold text-muted">Jumlah Transaksi</p>
-              <p className="mt-1.5 text-2xl font-bold text-ink tabular-nums">
-                {report.completedCount} transaksi
+            <section className="p-4">
+              <p className="text-xs font-bold uppercase text-muted">Jumlah Transaksi</p>
+              <p className="mt-1 font-kasir-num text-right text-2xl font-bold text-ink">
+                {report.completedCount.toLocaleString('id-ID')} transaksi
               </p>
-              <p className="mt-1 text-xs text-muted tabular-nums">
+              <p className="mt-1 font-kasir-num text-right text-xs text-muted">
                 Rata-rata:{' '}
                 {formatRupiah(Math.round(report.omzet / Math.max(1, report.completedCount)))} /
                 transaksi
@@ -376,33 +378,33 @@ export const ReportsPage: React.FC = () => {
             </section>
           </div>
 
-          <section className="rounded-2xl bg-surface border border-line p-4 sm:p-5 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-ink">Perkiraan Laba Kotor</h2>
-                <p className="text-xs text-muted">
-                  Dihitung dari omzet setelah diskon dikurangi harga modal saat barang dijual.
-                </p>
-              </div>
+          <section className="bg-surface border border-line p-4 space-y-3">
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                Perkiraan Laba Kotor
+              </h2>
+              <p className="text-xs text-muted mt-0.5">
+                Dihitung dari omzet setelah diskon dikurangi harga modal saat barang dijual.
+              </p>
             </div>
 
-            <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-1.5 text-sm">
+            <div className="border-t border-b border-dashed border-line py-2.5 space-y-1.5 text-sm">
               <div className="flex items-center justify-between text-muted">
                 <span>Omzet setelah diskon</span>
-                <span className="tabular-nums font-medium text-ink">
+                <span className="font-kasir-num text-right font-semibold text-ink">
                   {formatRupiah(report.omzet)}
                 </span>
               </div>
               <div className="flex items-center justify-between text-muted">
                 <span>Total harga modal</span>
-                <span className="tabular-nums font-medium text-ink">
+                <span className="font-kasir-num text-right font-semibold text-ink">
                   -{formatRupiah(report.totalModal)}
                 </span>
               </div>
-              <div className="pt-1.5 border-t border-line flex items-center justify-between text-base font-bold">
+              <div className="pt-1.5 border-t border-dashed border-line flex items-center justify-between text-base font-bold">
                 <span className="text-ink">Perkiraan Laba Kotor</span>
                 <span
-                  className={`tabular-nums ${
+                  className={`font-kasir-num text-right text-lg ${
                     report.labaKotor < 0 ? 'text-danger-fg' : 'text-ok-fg'
                   }`}
                 >
@@ -412,7 +414,7 @@ export const ReportsPage: React.FC = () => {
             </div>
 
             {report.missingCostItems.length > 0 && (
-              <div className="rounded-xl bg-warn-bg border border-warn-line p-3.5 flex items-start gap-2.5 text-warn-fg">
+              <div className="bg-warn-bg border border-warn-line p-3 flex items-start gap-2.5 text-warn-fg">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="text-xs leading-relaxed">
                   <p className="font-bold">Perkiraan laba belum lengkap</p>
@@ -426,10 +428,14 @@ export const ReportsPage: React.FC = () => {
             )}
           </section>
 
-          <section className="rounded-2xl bg-surface border border-line p-4 sm:p-5 space-y-3">
-            <h2 className="text-base font-bold text-ink">Rincian Metode Bayar</h2>
+          <section className="bg-surface border border-line">
+            <div className="px-4 py-3 border-b border-line">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                Rincian Metode Bayar
+              </h2>
+            </div>
 
-            <ul className="divide-y divide-line border-t border-line">
+            <ul className="divide-y divide-line">
               {(
                 [
                   {key: 'tunai', label: 'Tunai', icon: Banknote},
@@ -445,21 +451,21 @@ export const ReportsPage: React.FC = () => {
                 return (
                   <li
                     key={method.key}
-                    className="py-3 flex items-center justify-between gap-3 text-sm"
+                    className="px-4 py-3 flex items-center justify-between gap-3 text-sm"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-9 h-9 rounded-xl bg-surface-subtle border border-line flex items-center justify-center text-muted shrink-0">
+                      <span className="w-8 h-8 bg-surface-subtle border border-line flex items-center justify-center text-muted shrink-0">
                         <Icon className="w-4 h-4" aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
                         <p className="font-bold text-ink">{method.label}</p>
-                        <p className="text-xs text-muted tabular-nums">
+                        <p className="font-kasir-num text-xs text-muted">
                           {entry.count} transaksi · {sharePct}%
                         </p>
                       </div>
                     </div>
 
-                    <span className="font-bold text-ink tabular-nums whitespace-nowrap">
+                    <span className="font-kasir-num text-right font-bold text-ink whitespace-nowrap">
                       {formatRupiah(entry.total)}
                     </span>
                   </li>
@@ -468,31 +474,35 @@ export const ReportsPage: React.FC = () => {
             </ul>
           </section>
 
-          <section className="rounded-2xl bg-surface border border-line p-4 sm:p-5 space-y-3">
-            <h2 className="text-base font-bold text-ink">Produk Terlaris</h2>
+          <section className="bg-surface border border-line">
+            <div className="px-4 py-3 border-b border-line">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                Produk Terlaris
+              </h2>
+            </div>
 
             {report.topProducts.length === 0 ? (
-              <p className="text-sm text-muted">Belum ada barang terjual.</p>
+              <p className="p-4 text-sm text-muted">Belum ada barang terjual.</p>
             ) : (
-              <ol className="divide-y divide-line border-t border-line">
+              <ol className="divide-y divide-line">
                 {report.topProducts.map((item, idx) => (
                   <li
                     key={item.key}
-                    className="py-3 flex items-center justify-between gap-3 text-sm"
+                    className="px-4 py-3 flex items-center justify-between gap-3 text-sm"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-7 h-7 rounded-lg bg-surface-subtle border border-line flex items-center justify-center text-xs font-bold text-ink tabular-nums shrink-0">
+                      <span className="w-7 h-7 bg-surface-subtle border border-line flex items-center justify-center font-kasir-num text-xs font-bold text-ink shrink-0">
                         {idx + 1}
                       </span>
                       <div className="min-w-0">
-                        <p className="font-bold text-ink truncate">{item.nama}</p>
-                        <p className="text-xs text-muted tabular-nums">
+                        <p className="font-semibold text-ink truncate">{item.nama}</p>
+                        <p className="font-kasir-num text-xs text-muted">
                           Terjual {item.qty} {item.satuan || 'item'}
                         </p>
                       </div>
                     </div>
 
-                    <span className="font-bold text-ink tabular-nums whitespace-nowrap shrink-0">
+                    <span className="font-kasir-num text-right font-bold text-ink whitespace-nowrap shrink-0">
                       {formatRupiah(item.omzetKotor)}
                     </span>
                   </li>

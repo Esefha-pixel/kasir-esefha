@@ -349,18 +349,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl bg-surface border border-line p-5">
-        <h2 className="text-base font-bold text-ink">Profil Usaha</h2>
-        <p className="mt-1 text-sm text-muted">
-          Data usaha disimpan langsung di HP atau browser Anda.
-        </p>
+    <div className="font-kasir space-y-4">
+      <section className="bg-surface border border-line">
+        <div className="px-4 py-3 border-b border-line">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Profil Usaha</h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Data usaha disimpan langsung di HP atau browser Anda.
+          </p>
+        </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+        <form onSubmit={handleSubmit} className="p-4 space-y-4">
           <div>
             <span className="block text-sm font-semibold text-ink mb-2">Logo Usaha</span>
             <div className="flex items-center gap-4">
-              <div className="w-18 h-18 rounded-2xl bg-surface-subtle border border-line flex items-center justify-center overflow-hidden shrink-0">
+              <div className="w-16 h-16 bg-surface-subtle border border-line flex items-center justify-center overflow-hidden shrink-0">
                 {logoDataUrl ? (
                   <img
                     src={logoDataUrl}
@@ -369,7 +371,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <Store className="w-8 h-8 text-muted" aria-hidden="true" />
+                  <Store className="w-7 h-7 text-muted" aria-hidden="true" />
                 )}
               </div>
 
@@ -385,7 +387,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-accent-soft text-accent-soft-fg px-4 py-2 text-sm font-semibold transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="min-h-[44px] inline-flex items-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-semibold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   <ImagePlus className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{logoDataUrl ? 'Ganti Logo' : 'Pilih Logo'}</span>
@@ -395,7 +397,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={handleRemoveLogo}
-                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2 text-sm font-semibold transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="min-h-[44px] inline-flex items-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2 text-sm font-semibold transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                   >
                     <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Hapus</span>
@@ -419,7 +421,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               }}
               placeholder="Contoh: Warung Mba Sari / Kopi Senja"
               maxLength={80}
-              className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+              className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
             />
           </div>
 
@@ -437,7 +439,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               }}
               placeholder="Contoh: Jl. Merdeka No. 12, Kecamatan Coblong, Bandung"
               maxLength={240}
-              className="w-full rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent resize-y"
+              className="w-full bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink resize-y"
             />
           </div>
 
@@ -456,7 +458,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               }}
               placeholder="Contoh: 081234567890"
               maxLength={30}
-              className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink tabular-nums placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+              className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 font-kasir-num text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
             />
           </div>
 
@@ -464,7 +466,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <p
               role="status"
               aria-live="polite"
-              className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
+              className={`px-3.5 py-2.5 text-sm font-medium border ${
                 statusMessage.type === 'ok'
                   ? 'bg-ok-bg text-ok-fg border-ok-line'
                   : 'bg-danger-bg text-danger-fg border-danger-line'
@@ -477,20 +479,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="submit"
             disabled={isSaving}
-            className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="w-full min-h-[48px] bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {isSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
           </button>
         </form>
       </section>
 
-      <section className="rounded-2xl bg-surface border border-line p-5">
-        <h2 className="text-base font-bold text-ink">Warna Tema</h2>
-        <p className="mt-1 text-sm text-muted">
-          Pilih salah satu dari 8 tema warna. Tampilan langsung berubah.
-        </p>
+      <section className="bg-surface border border-line">
+        <div className="px-4 py-3 border-b border-line">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Warna Tema</h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Pilih salah satu dari 8 tema warna. Tampilan langsung berubah.
+          </p>
+        </div>
 
-        <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
           {THEMES.map((theme) => {
             const isSelected = settings.themeId === theme.id;
             return (
@@ -499,17 +503,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={() => onSelectTheme(theme.id)}
                 aria-pressed={isSelected}
-                className={`min-h-[52px] flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`min-h-[48px] flex items-center gap-2.5 px-3 py-2 text-left border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   isSelected
                     ? 'bg-accent-soft border-accent text-accent-soft-fg font-bold'
-                    : 'bg-surface-subtle border-line text-ink hover:border-accent/60 font-medium'
+                    : 'bg-surface-subtle border-line text-ink hover:border-ink/40 font-medium'
                 }`}
               >
                 <span
-                  className={`w-6 h-6 rounded-full shrink-0 flex items-center justify-center ${theme.swatchClass}`}
+                  className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center ${theme.swatchClass}`}
                   aria-hidden="true"
                 >
-                  {isSelected && <Check className="w-3.5 h-3.5 text-white" strokeWidth={3} />}
+                  {isSelected && <Check className="w-3 h-3 text-white" strokeWidth={3} />}
                 </span>
                 <span className="text-xs sm:text-sm leading-tight truncate">{theme.name}</span>
               </button>
@@ -518,13 +522,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      <section className="rounded-2xl bg-surface border border-line p-5">
-        <h2 className="text-base font-bold text-ink">Tampilan Kasir</h2>
-        <p className="mt-1 text-sm text-muted">
-          Pilih bentuk daftar produk di menu Kasir. Daftar Padat memuat lebih banyak barang di layar HP.
-        </p>
+      <section className="bg-surface border border-line">
+        <div className="px-4 py-3 border-b border-line">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Tampilan Kasir</h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Pilih bentuk daftar produk di menu Kasir. Daftar Padat memuat lebih banyak barang di layar HP.
+          </p>
+        </div>
 
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line">
           {(
             [
               {
@@ -551,13 +557,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={() => onSelectCashierLayout(option.key)}
                 aria-pressed={isSelected}
-                className={`min-h-[60px] flex items-center gap-3 rounded-xl px-3.5 py-3 text-left border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`min-h-[60px] flex items-center gap-3 px-4 py-3 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
                   isSelected
-                    ? 'bg-accent-soft border-accent text-accent-soft-fg'
-                    : 'bg-surface-subtle border-line text-ink hover:border-accent/60'
+                    ? 'bg-accent-soft text-accent-soft-fg'
+                    : 'bg-surface text-ink hover:bg-surface-subtle/60'
                 }`}
               >
-                <span className="w-9 h-9 rounded-lg bg-surface border border-line flex items-center justify-center shrink-0 text-ink">
+                <span className="w-9 h-9 bg-surface border border-line flex items-center justify-center shrink-0 text-ink">
                   <Icon className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0">
@@ -570,10 +576,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      <section className="rounded-2xl bg-surface border border-line p-5 space-y-4">
-        <div>
-          <h2 className="text-base font-bold text-ink">Cadangan Data</h2>
-          <p className="mt-1 text-sm text-muted">
+      <section className="bg-surface border border-line">
+        <div className="px-4 py-3 border-b border-line">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Cadangan Data</h2>
+          <p className="mt-0.5 text-xs text-muted">
             Simpan seluruh data usaha (pengaturan, logo, tema, produk, dan transaksi) ke satu file
             JSON atau pulihkan dari file sebelumnya.
           </p>
@@ -588,89 +594,93 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           aria-label="Pilih file backup JSON untuk dipulihkan"
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={handleBackupDownload}
-            disabled={isBackingUp || isRestoring}
-            className="min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{isBackingUp ? 'Menyiapkan...' : 'Backup Data'}</span>
-          </button>
+        <div className="p-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handleBackupDownload}
+              disabled={isBackingUp || isRestoring}
+              className="min-h-[48px] flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{isBackingUp ? 'Menyiapkan...' : 'Backup Data'}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => restoreInputRef.current?.click()}
-            disabled={isBackingUp || isRestoring}
-            className="min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-accent/60 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Pulihkan Data</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => restoreInputRef.current?.click()}
+              disabled={isBackingUp || isRestoring}
+              className="min-h-[48px] flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+              <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Pulihkan Data</span>
+            </button>
+          </div>
+
+          {backupStatus && (
+            <p
+              role="status"
+              aria-live="polite"
+              className={`px-3.5 py-2.5 text-sm font-medium border ${
+                backupStatus.type === 'ok'
+                  ? 'bg-ok-bg text-ok-fg border-ok-line'
+                  : 'bg-danger-bg text-danger-fg border-danger-line'
+              }`}
+            >
+              {backupStatus.text}
+            </p>
+          )}
         </div>
-
-        {backupStatus && (
-          <p
-            role="status"
-            aria-live="polite"
-            className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
-              backupStatus.type === 'ok'
-                ? 'bg-ok-bg text-ok-fg border-ok-line'
-                : 'bg-danger-bg text-danger-fg border-danger-line'
-            }`}
-          >
-            {backupStatus.text}
-          </p>
-        )}
       </section>
 
       <PWAInstallButton />
 
-      <section className="rounded-2xl bg-surface border border-danger-line p-5 space-y-4">
-        <div>
-          <h2 className="text-base font-bold text-danger-fg">Reset Data</h2>
-          <p className="mt-1 text-sm text-muted">
+      <section className="bg-surface border border-danger-line">
+        <div className="px-4 py-3 border-b border-danger-line">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-danger-fg">Reset Data</h2>
+          <p className="mt-0.5 text-xs text-muted">
             Kosongkan riwayat transaksi atau hapus bersama daftar produk. Pengaturan usaha, logo,
             dan warna tema tidak akan dihapus.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => openResetModal('transactions_only')}
-            disabled={isPreparingReset || isResetting}
-            className="min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
-          >
-            <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Hapus Transaksi Saja</span>
-          </button>
+        <div className="p-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => openResetModal('transactions_only')}
+              disabled={isPreparingReset || isResetting}
+              className="min-h-[48px] flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Hapus Transaksi Saja</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => openResetModal('transactions_and_products')}
-            disabled={isPreparingReset || isResetting}
-            className="min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
-          >
-            <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Hapus Transaksi &amp; Produk</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => openResetModal('transactions_and_products')}
+              disabled={isPreparingReset || isResetting}
+              className="min-h-[48px] flex items-center justify-center gap-2 bg-danger-bg text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Hapus Transaksi &amp; Produk</span>
+            </button>
+          </div>
+
+          {resetStatus && (
+            <p
+              role="status"
+              aria-live="polite"
+              className={`px-3.5 py-2.5 text-sm font-medium border ${
+                resetStatus.type === 'ok'
+                  ? 'bg-ok-bg text-ok-fg border-ok-line'
+                  : 'bg-danger-bg text-danger-fg border-danger-line'
+              }`}
+            >
+              {resetStatus.text}
+            </p>
+          )}
         </div>
-
-        {resetStatus && (
-          <p
-            role="status"
-            aria-live="polite"
-            className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
-              resetStatus.type === 'ok'
-                ? 'bg-ok-bg text-ok-fg border-ok-line'
-                : 'bg-danger-bg text-danger-fg border-danger-line'
-            }`}
-          >
-            {resetStatus.text}
-          </p>
-        )}
       </section>
 
       <footer className="pt-2 pb-4 text-center">
@@ -679,21 +689,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {pendingRestore && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="restore-confirm-title"
         >
-          <div className="w-full max-w-md rounded-2xl bg-surface border border-line text-ink p-5 shadow-xl space-y-4">
+          <div className="w-full max-w-md bg-surface border border-line text-ink p-5 space-y-4">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 bg-danger-bg text-danger-fg flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <h3 id="restore-confirm-title" className="text-base font-bold text-ink">
                   Konfirmasi Pulihkan Data
                 </h3>
-                <p className="mt-1 text-xs text-muted">
+                <p className="mt-1 font-kasir-num text-xs text-muted">
                   Versi backup {pendingRestore.version}
                   {pendingRestore.exportedAt
                     ? ` · ${formatDateTimeId(pendingRestore.exportedAt)}`
@@ -702,21 +712,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
+            <div className="bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted">Nama Usaha</span>
                 <span className="font-bold text-ink truncate">{pendingRestore.namaUsaha}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted">Jumlah Produk / Jasa</span>
-                <span className="font-bold text-ink tabular-nums">
-                  {pendingRestore.productCount} item
+                <span className="font-kasir-num text-right font-bold text-ink">
+                  {pendingRestore.productCount.toLocaleString('id-ID')} item
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted">Jumlah Transaksi</span>
-                <span className="font-bold text-ink tabular-nums">
-                  {pendingRestore.transactionCount} transaksi
+                <span className="font-kasir-num text-right font-bold text-ink">
+                  {pendingRestore.transactionCount.toLocaleString('id-ID')} transaksi
                 </span>
               </div>
             </div>
@@ -732,7 +742,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={() => setPendingRestore(null)}
                 disabled={isRestoring}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
+                className="flex-1 min-h-[44px] bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
               >
                 Batal
               </button>
@@ -740,7 +750,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={handleConfirmRestore}
                 disabled={isRestoring}
-                className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+                className="flex-1 min-h-[44px] bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {isRestoring ? 'Memulihkan...' : 'Ya, Pulihkan'}
               </button>
@@ -751,17 +761,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {pendingResetMode && resetCounts && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="reset-confirm-title"
         >
           <form
             onSubmit={handleConfirmReset}
-            className="w-full max-w-md rounded-2xl bg-surface border border-line text-ink p-5 shadow-xl space-y-4"
+            className="w-full max-w-md bg-surface border border-line text-ink p-5 space-y-4"
           >
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 bg-danger-bg text-danger-fg flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
@@ -776,11 +786,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
+            <div className="bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted">Transaksi akan dihapus</span>
-                <span className="font-bold text-danger-fg tabular-nums">
-                  {resetCounts.transactionCount} transaksi
+                <span className="font-kasir-num text-right font-bold text-danger-fg">
+                  {resetCounts.transactionCount.toLocaleString('id-ID')} transaksi
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -790,21 +800,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     : 'Produk / jasa (tetap aman)'}
                 </span>
                 <span
-                  className={`font-bold tabular-nums ${
+                  className={`font-kasir-num text-right font-bold ${
                     pendingResetMode === 'transactions_and_products'
                       ? 'text-danger-fg'
                       : 'text-ok-fg'
                   }`}
                 >
-                  {resetCounts.productCount} item
+                  {resetCounts.productCount.toLocaleString('id-ID')} item
                 </span>
               </div>
-              <p className="pt-1.5 border-t border-line text-xs text-muted">
+              <p className="pt-1.5 border-t border-dashed border-line text-xs text-muted">
                 Pengaturan usaha, logo, dan warna tema tidak akan dihapus.
               </p>
             </div>
 
-            <div className="rounded-xl bg-accent-soft/50 border border-line p-3 space-y-2">
+            <div className="bg-surface-subtle border border-line p-3 space-y-2">
               <p className="text-xs leading-relaxed text-ink">
                 Sebaiknya simpan cadangan data terlebih dahulu sebelum menghapus.
               </p>
@@ -812,7 +822,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={handleDownloadBackupBeforeReset}
                 disabled={isBackingUp || isResetting}
-                className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-accent/60 transition-colors cursor-pointer"
+                className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer"
               >
                 <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{isBackingUp ? 'Menyiapkan Backup...' : 'Unduh Backup Sekarang'}</span>
@@ -836,7 +846,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 placeholder="HAPUS"
                 autoComplete="off"
                 spellCheck={false}
-                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
+                className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-ink"
               />
             </div>
 
@@ -845,14 +855,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={closeResetModal}
                 disabled={isResetting}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
+                className="flex-1 min-h-[44px] bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={resetConfirmInput.trim() !== 'HAPUS' || isResetting}
-                className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="flex-1 min-h-[44px] bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isResetting ? 'Menghapus...' : 'Hapus Permanen'}
               </button>

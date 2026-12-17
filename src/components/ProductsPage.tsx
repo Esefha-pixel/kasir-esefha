@@ -1,5 +1,11 @@
 import {Camera, Package, Pencil, Plus, Search, Star, Trash2, X} from 'lucide-react';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   deleteProduct,
   loadProducts,
@@ -42,6 +48,9 @@ const EMPTY_FORM: FormState = {
 const SUGGESTED_CATEGORIES = ['Makanan', 'Minuman', 'Sembako', 'ATK', 'Jasa', 'Lainnya'];
 const SUGGESTED_UNITS = ['pcs', 'bungkus', 'porsi', 'cup', 'botol', 'kg', 'liter', 'jam', 'kali', 'paket'];
 
+const ROW_HEIGHT = 60;
+const OVERSCAN_ROWS = 4;
+
 export const ProductsPage: React.FC = () => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -60,6 +69,12 @@ export const ProductsPage: React.FC = () => {
   const [feedback, setFeedback] = useState<{type: 'ok' | 'error'; text: string} | null>(null);
   const scannerSupported = useMemo(() => isBarcodeScannerSupported(), []);
 
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const topSpacerRef = useRef<HTMLDivElement | null>(null);
+  const bottomSpacerRef = useRef<HTMLDivElement | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(420);
+
   useEffect(() => {
     let active = true;
     loadProducts()
@@ -75,6 +90,26 @@ export const ProductsPage: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    const updateHeight = () => {
+      setViewportHeight(el.clientHeight || 420);
+    };
+
+    updateHeight();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, [isLoading, products.length]);
+
   const categorySuggestions = useMemo(() => {
     const existing = products
       .map((p) => p.kategori.trim())
@@ -82,22 +117,67 @@ export const ProductsPage: React.FC = () => {
     return Array.from(new Set([...existing, ...SUGGESTED_CATEGORIES]));
   }, [products]);
 
+  const searchableProducts = useMemo(() => {
+    return products.map((item) => ({
+      item,
+      namaLower: item.nama.toLowerCase(),
+      kodeLower: (item.kode ?? '').toLowerCase(),
+      barcodeLower: (item.barcode ?? '').toLowerCase(),
+      kategoriLower: item.kategori.toLowerCase(),
+      satuanLower: item.satuan.toLowerCase(),
+    }));
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return products.filter((item) => {
+    const matched: ProductItem[] = [];
+    for (const entry of searchableProducts) {
+      const {item} = entry;
       if (filterType !== 'semua' && item.jenis !== filterType) {
-        return false;
+        continue;
       }
-      if (!q) return true;
-      return (
-        item.nama.toLowerCase().includes(q) ||
-        (item.kode?.toLowerCase().includes(q) ?? false) ||
-        (item.barcode?.toLowerCase().includes(q) ?? false) ||
-        item.kategori.toLowerCase().includes(q) ||
-        item.satuan.toLowerCase().includes(q)
-      );
-    });
-  }, [products, filterType, searchQuery]);
+      if (q) {
+        const hit =
+          entry.namaLower.includes(q) ||
+          entry.kodeLower.includes(q) ||
+          entry.barcodeLower.includes(q) ||
+          entry.kategoriLower.includes(q) ||
+          entry.satuanLower.includes(q);
+        if (!hit) continue;
+      }
+      matched.push(item);
+    }
+    return matched;
+  }, [searchableProducts, filterType, searchQuery]);
+
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+    setScrollTop(0);
+  }, [searchQuery, filterType]);
+
+  const totalCount = filteredProducts.length;
+  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN_ROWS);
+  const visibleCapacity = Math.ceil(viewportHeight / ROW_HEIGHT);
+  const endIndex = Math.min(totalCount, startIndex + visibleCapacity + OVERSCAN_ROWS * 2);
+
+  const topSpacerHeight = startIndex * ROW_HEIGHT;
+  const bottomSpacerHeight = Math.max(0, (totalCount - endIndex) * ROW_HEIGHT);
+
+  useLayoutEffect(() => {
+    if (topSpacerRef.current) {
+      topSpacerRef.current.style.height = `${topSpacerHeight}px`;
+    }
+    if (bottomSpacerRef.current) {
+      bottomSpacerRef.current.style.height = `${bottomSpacerHeight}px`;
+    }
+  }, [topSpacerHeight, bottomSpacerHeight]);
+
+  const visibleProducts = useMemo(
+    () => filteredProducts.slice(startIndex, endIndex),
+    [filteredProducts, startIndex, endIndex],
+  );
 
   const openAddForm = () => {
     setForm({
@@ -211,11 +291,11 @@ export const ProductsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2.5">
+    <div className="font-kasir space-y-2.5">
+      <div className="flex items-center gap-2">
         <div className="relative flex-1 min-w-0">
           <Search
-            className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -224,14 +304,14 @@ export const ProductsPage: React.FC = () => {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama, kode, barcode, atau kategori..."
             aria-label="Cari produk atau jasa"
-            className="w-full min-h-[44px] rounded-xl bg-surface border border-line pl-10 pr-10 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+            className="w-full min-h-[44px] bg-surface border border-line pl-9 pr-9 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Hapus pencarian"
-              className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-muted hover:text-ink cursor-pointer"
+              className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -241,19 +321,15 @@ export const ProductsPage: React.FC = () => {
         <button
           type="button"
           onClick={openAddForm}
-          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Tambah</span>
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-surface-subtle border border-line"
-          role="tablist"
-          aria-label="Filter jenis"
-        >
+      <div className="flex items-center justify-between gap-2 border-b border-line">
+        <div className="flex items-center" role="tablist" aria-label="Filter jenis">
           {(['semua', 'produk', 'jasa'] as const).map((typeKey) => {
             const isSelected = filterType === typeKey;
             const label =
@@ -265,10 +341,10 @@ export const ProductsPage: React.FC = () => {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setFilterType(typeKey)}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-surface text-ink shadow-xs'
-                    : 'text-muted hover:text-ink'
+                    ? 'border-ink text-ink font-bold'
+                    : 'border-transparent text-muted hover:text-ink font-medium'
                 }`}
               >
                 {label}
@@ -277,8 +353,8 @@ export const ProductsPage: React.FC = () => {
           })}
         </div>
 
-        <p className="text-xs font-medium text-muted tabular-nums">
-          {filteredProducts.length} dari {products.length} item
+        <p className="font-kasir-num text-right text-xs font-medium text-muted whitespace-nowrap shrink-0 pr-1">
+          {filteredProducts.length.toLocaleString('id-ID')} / {products.length.toLocaleString('id-ID')} item
         </p>
       </div>
 
@@ -286,7 +362,7 @@ export const ProductsPage: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className={`flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
+          className={`flex items-center justify-between gap-3 px-3 py-2 text-xs sm:text-sm font-medium border ${
             feedback.type === 'ok'
               ? 'bg-ok-bg text-ok-fg border-ok-line'
               : 'bg-danger-bg text-danger-fg border-danger-line'
@@ -297,7 +373,7 @@ export const ProductsPage: React.FC = () => {
             type="button"
             onClick={() => setFeedback(null)}
             aria-label="Tutup pemberitahuan"
-            className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg opacity-80 hover:opacity-100 cursor-pointer"
+            className="min-h-[32px] min-w-[32px] flex items-center justify-center opacity-80 hover:opacity-100 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -307,9 +383,9 @@ export const ProductsPage: React.FC = () => {
       {isLoading ? (
         <div className="py-16 text-center text-sm text-muted">Memuat daftar produk...</div>
       ) : products.length === 0 ? (
-        <section className="flex flex-col items-center justify-center text-center py-14 px-6 rounded-2xl bg-surface border border-line">
-          <div className="w-14 h-14 rounded-2xl bg-accent-soft text-accent-soft-fg flex items-center justify-center mb-4">
-            <Package className="w-7 h-7" aria-hidden="true" />
+        <section className="flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line">
+          <div className="w-12 h-12 bg-surface-subtle border border-line text-ink flex items-center justify-center mb-4">
+            <Package className="w-6 h-6" aria-hidden="true" />
           </div>
           <h2 className="text-base font-bold text-ink">Belum ada produk atau jasa</h2>
           <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted">
@@ -318,14 +394,14 @@ export const ProductsPage: React.FC = () => {
           <button
             type="button"
             onClick={openAddForm}
-            className="mt-5 min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-accent text-accent-fg px-5 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="mt-5 min-h-[44px] inline-flex items-center gap-2 bg-accent text-accent-fg px-5 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Tambah Pertama</span>
           </button>
         </section>
       ) : filteredProducts.length === 0 ? (
-        <section className="flex flex-col items-center justify-center text-center py-12 px-6 rounded-2xl bg-surface border border-line">
+        <section className="flex flex-col items-center justify-center text-center py-12 px-6 bg-surface border border-line">
           <h2 className="text-base font-bold text-ink">Tidak ditemukan</h2>
           <p className="mt-1.5 max-w-xs text-sm text-muted">
             Tidak ada produk atau jasa yang cocok dengan kata kunci atau filter saat ini.
@@ -336,132 +412,119 @@ export const ProductsPage: React.FC = () => {
               setSearchQuery('');
               setFilterType('semua');
             }}
-            className="mt-4 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line px-4 py-2 text-sm font-semibold hover:border-accent/60 transition-colors cursor-pointer"
+            className="mt-4 min-h-[44px] bg-surface-subtle text-ink border border-line px-4 py-2 text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
           >
             Tampilkan Semua
           </button>
         </section>
       ) : (
-        <ul className="rounded-2xl bg-surface border border-line divide-y divide-line overflow-hidden">
-          {filteredProducts.map((item) => (
-            <li
-              key={item.id}
-              className="px-4 py-3.5 flex items-center justify-between gap-3"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  {item.favorit && (
-                    <Star
-                      className="w-3.5 h-3.5 text-accent fill-current shrink-0"
-                      aria-label="Favorit"
-                    />
-                  )}
-                  <p className="text-sm sm:text-base font-bold text-ink truncate">{item.nama}</p>
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
-                  <span>{item.jenis === 'jasa' ? 'Jasa' : 'Produk'}</span>
-                  {item.kode && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">Kode {item.kode}</span>
-                    </>
-                  )}
-                  {item.barcode && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">Barcode {item.barcode}</span>
-                    </>
-                  )}
-                  {item.kategori && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{item.kategori}</span>
-                    </>
-                  )}
-                  {item.satuan && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{item.satuan}</span>
-                    </>
-                  )}
-                  {item.jenis === 'produk' && item.stok !== null && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={`tabular-nums ${
-                          item.stok === 0 ? 'text-danger-fg font-semibold' : ''
+        <div className="bg-surface border border-line">
+          <div
+            ref={scrollContainerRef}
+            onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+            className="h-[calc(100dvh-16rem)] min-h-[360px] overflow-y-auto overscroll-contain"
+          >
+            <div ref={topSpacerRef} aria-hidden="true" />
+            <ul className="divide-y divide-line">
+              {visibleProducts.map((item) => {
+                const tracksStock = item.jenis === 'produk' && item.stok !== null;
+                const isOutOfStock = tracksStock && (item.stok ?? 0) <= 0;
+                const metaParts: string[] = [item.jenis === 'jasa' ? 'Jasa' : 'Produk'];
+                if (item.kode) metaParts.push(item.kode);
+                if (item.barcode) metaParts.push(item.barcode);
+                if (item.kategori) metaParts.push(item.kategori);
+                if (item.satuan) metaParts.push(item.satuan);
+                if (tracksStock) {
+                  metaParts.push(isOutOfStock ? 'Habis (0)' : `Stok ${item.stok}`);
+                }
+                if (item.hargaModal !== null) {
+                  metaParts.push(`Modal ${formatRupiah(item.hargaModal)}`);
+                }
+
+                return (
+                  <li
+                    key={item.id}
+                    className="h-[60px] px-3 py-2 flex items-center justify-between gap-2 hover:bg-surface-subtle/60 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {item.favorit && (
+                          <Star
+                            className="w-3.5 h-3.5 text-accent fill-current shrink-0"
+                            aria-label="Favorit"
+                          />
+                        )}
+                        <p className="text-sm sm:text-[15px] font-semibold text-ink truncate leading-tight">
+                          {item.nama}
+                        </p>
+                      </div>
+                      <p
+                        className={`mt-0.5 text-[11px] truncate leading-tight ${
+                          isOutOfStock ? 'text-danger-fg font-semibold' : 'text-muted'
                         }`}
                       >
-                        {item.stok === 0 ? 'Stok habis (0)' : `Stok ${item.stok}`}
+                        {metaParts.join(' · ')}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="font-kasir-num text-right text-sm sm:text-[15px] font-bold text-ink whitespace-nowrap mr-1">
+                        {formatRupiah(item.hargaJual)}
                       </span>
-                    </>
-                  )}
-                  {item.hargaModal !== null && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">Modal {formatRupiah(item.hargaModal)}</span>
-                    </>
-                  )}
-                </div>
-              </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-sm sm:text-base font-bold text-ink tabular-nums whitespace-nowrap mr-1">
-                  {formatRupiah(item.hargaJual)}
-                </span>
+                      <button
+                        type="button"
+                        onClick={() => openEditForm(item)}
+                        aria-label={`Ubah ${item.nama}`}
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ink"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
 
-                <button
-                  type="button"
-                  onClick={() => openEditForm(item)}
-                  aria-label={`Ubah ${item.nama}`}
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <Pencil className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setItemToDelete(item)}
-                  aria-label={`Hapus ${item.nama}`}
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-danger-fg hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+                      <button
+                        type="button"
+                        onClick={() => setItemToDelete(item)}
+                        aria-label={`Hapus ${item.nama}`}
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center text-danger-fg hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ink"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <div ref={bottomSpacerRef} aria-hidden="true" />
+          </div>
+        </div>
       )}
 
       {isFormOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="product-form-title"
         >
-          <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl">
-            <div className="pt-3 px-5 pb-3 border-b border-line shrink-0">
-              <div className="w-10 h-1.5 bg-line rounded-full mx-auto mb-3 sm:hidden" />
-              <div className="flex items-center justify-between gap-3">
-                <h2 id="product-form-title" className="text-base font-bold text-ink">
-                  {form.id ? 'Ubah Produk / Jasa' : 'Tambah Produk / Jasa'}
-                </h2>
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  aria-label="Tutup formulir"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-muted hover:text-ink cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+          <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col bg-surface border border-line text-ink">
+            <div className="px-4 py-3 border-b border-line shrink-0 flex items-center justify-between gap-3">
+              <h2 id="product-form-title" className="text-base font-bold text-ink">
+                {form.id ? 'Ubah Produk / Jasa' : 'Tambah Produk / Jasa'}
+              </h2>
+              <button
+                type="button"
+                onClick={closeForm}
+                aria-label="Tutup formulir"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            <form onSubmit={handleSubmitForm} className="flex-1 overflow-y-auto p-5 space-y-4">
+            <form onSubmit={handleSubmitForm} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
               <div>
-                <span className="block text-sm font-semibold text-ink mb-2">Jenis</span>
-                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-surface-subtle border border-line">
+                <span className="block text-xs font-bold uppercase text-muted mb-1.5">Jenis</span>
+                <div className="grid grid-cols-2 border border-line bg-surface-subtle">
                   {(['produk', 'jasa'] as const).map((jenisKey) => {
                     const active = form.jenis === jenisKey;
                     return (
@@ -476,9 +539,9 @@ export const ProductsPage: React.FC = () => {
                           }))
                         }
                         aria-pressed={active}
-                        className={`min-h-[40px] rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                        className={`min-h-[40px] text-sm font-semibold transition-colors cursor-pointer ${
                           active
-                            ? 'bg-accent text-accent-fg'
+                            ? 'bg-ink text-surface'
                             : 'text-muted hover:text-ink'
                         }`}
                       >
@@ -508,7 +571,7 @@ export const ProductsPage: React.FC = () => {
                   }
                   maxLength={100}
                   autoFocus
-                  className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                  className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
                 />
               </div>
 
@@ -537,11 +600,11 @@ export const ProductsPage: React.FC = () => {
                         setFormError(null);
                       }}
                       placeholder="0"
-                      className="w-full min-h-[44px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2.5 text-sm text-ink tabular-nums placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                      className="w-full min-h-[44px] bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
                     />
                   </div>
                   {form.hargaJual !== '' && (
-                    <p className="mt-1 text-xs text-muted tabular-nums">
+                    <p className="mt-1 font-kasir-num text-right text-xs text-muted">
                       {formatRupiah(Number(form.hargaJual))}
                     </p>
                   )}
@@ -570,11 +633,11 @@ export const ProductsPage: React.FC = () => {
                         }))
                       }
                       placeholder="Kosongkan jika tidak perlu"
-                      className="w-full min-h-[44px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2.5 text-sm text-ink tabular-nums placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                      className="w-full min-h-[44px] bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
                     />
                   </div>
                   {form.hargaModal !== '' && (
-                    <p className="mt-1 text-xs text-muted tabular-nums">
+                    <p className="mt-1 font-kasir-num text-right text-xs text-muted">
                       {formatRupiah(Number(form.hargaModal))}
                     </p>
                   )}
@@ -599,7 +662,7 @@ export const ProductsPage: React.FC = () => {
                     }
                     placeholder="Contoh: Minuman, Sembako, Jasa"
                     maxLength={50}
-                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                    className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
                   />
                   <datalist id="kategori-saran">
                     {categorySuggestions.map((cat) => (
@@ -629,7 +692,7 @@ export const ProductsPage: React.FC = () => {
                         : 'Contoh: pcs, cup, bungkus, kg'
                     }
                     maxLength={30}
-                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                    className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
                   />
                   <datalist id="satuan-saran">
                     {SUGGESTED_UNITS.map((unit) => (
@@ -653,11 +716,11 @@ export const ProductsPage: React.FC = () => {
                       setForm((prev) => ({...prev, stok: parseDigitsInput(e.target.value)}))
                     }
                     placeholder="Kosongkan jika tidak melacak stok"
-                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink tabular-nums placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                    className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
                   />
                 </div>
               ) : (
-                <p className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 text-xs text-muted">
+                <p className="bg-surface-subtle border border-line px-3.5 py-2.5 text-xs text-muted">
                   Untuk layanan jasa, kolom stok tidak diperlukan.
                 </p>
               )}
@@ -674,7 +737,7 @@ export const ProductsPage: React.FC = () => {
                     onChange={(e) => setForm((prev) => ({...prev, kode: e.target.value}))}
                     placeholder="Contoh: MNM-01"
                     maxLength={40}
-                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                    className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
                   />
                 </div>
 
@@ -690,14 +753,14 @@ export const ProductsPage: React.FC = () => {
                       onChange={(e) => setForm((prev) => ({...prev, barcode: e.target.value}))}
                       placeholder="Contoh: 8991234567890"
                       maxLength={80}
-                      className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink tabular-nums placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                      className="flex-1 min-w-0 min-h-[44px] bg-field border border-line px-3.5 py-2 font-kasir-num text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
                     />
                     {scannerSupported && (
                       <button
                         type="button"
                         onClick={() => setIsScannerOpen(true)}
                         aria-label="Scan barcode dengan kamera"
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-surface-subtle border border-line text-ink hover:border-accent/60 cursor-pointer shrink-0"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center bg-surface-subtle border border-line text-ink hover:border-ink/50 cursor-pointer shrink-0"
                       >
                         <Camera className="w-4 h-4" />
                       </button>
@@ -706,7 +769,7 @@ export const ProductsPage: React.FC = () => {
                 </div>
               </div>
 
-              <label className="flex items-center gap-3 rounded-xl bg-surface-subtle border border-line px-3.5 py-3 cursor-pointer">
+              <label className="flex items-center gap-3 bg-surface-subtle border border-line px-3.5 py-3 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.favorit}
@@ -721,7 +784,7 @@ export const ProductsPage: React.FC = () => {
               {formError && (
                 <p
                   role="alert"
-                  className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2.5 text-sm font-medium"
+                  className="bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2.5 text-sm font-medium"
                 >
                   {formError}
                 </p>
@@ -732,14 +795,14 @@ export const ProductsPage: React.FC = () => {
                   type="button"
                   onClick={closeForm}
                   disabled={isSaving}
-                  className="flex-1 min-h-[48px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-accent/60 transition-colors cursor-pointer"
+                  className="flex-1 min-h-[48px] bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="flex-1 min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+                  className="flex-1 min-h-[48px] bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   {isSaving ? 'Menyimpan...' : form.id ? 'Simpan Perubahan' : 'Simpan'}
                 </button>
@@ -751,12 +814,12 @@ export const ProductsPage: React.FC = () => {
 
       {itemToDelete && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-confirm-title"
         >
-          <div className="w-full max-w-sm rounded-2xl bg-surface border border-line text-ink p-5 shadow-xl">
+          <div className="w-full max-w-sm bg-surface border border-line text-ink p-5">
             <h3 id="delete-confirm-title" className="text-base font-bold text-ink">
               Hapus {itemToDelete.jenis === 'jasa' ? 'Jasa' : 'Produk'}?
             </h3>
@@ -770,7 +833,7 @@ export const ProductsPage: React.FC = () => {
                 type="button"
                 onClick={() => setItemToDelete(null)}
                 disabled={isDeleting}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
+                className="flex-1 min-h-[44px] bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
               >
                 Batal
               </button>
@@ -778,7 +841,7 @@ export const ProductsPage: React.FC = () => {
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={isDeleting}
-                className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
+                className="flex-1 min-h-[44px] bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {isDeleting ? 'Menghapus...' : 'Hapus'}
               </button>
@@ -786,6 +849,7 @@ export const ProductsPage: React.FC = () => {
           </div>
         </div>
       )}
+
       {isScannerOpen && (
         <BarcodeScannerModal
           title="Scan Barcode Produk"
