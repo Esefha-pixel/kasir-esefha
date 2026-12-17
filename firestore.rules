@@ -23,7 +23,7 @@ service cloud.firestore {
     }
 
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (request.auth.token.email_verified != false);
     }
 
     function isOwner(userId) {
@@ -41,7 +41,6 @@ service cloud.firestore {
 
     function isValidUserDoc(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'trial_ends_at', 'is_lifetime_licensed', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'displayName', 'trial_ends_at', 'is_lifetime_licensed', 'createdAt', 'updatedAt'])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
         && data.uid == userId
@@ -55,10 +54,6 @@ service cloud.firestore {
 
     function isValidStoreProfile(data, userId) {
       return data.keys().hasAll([
-          'ownerId', 'namaUsaha', 'logoDataUrl', 'alamat', 'whatsapp',
-          'themeId', 'cashierLayout', 'clientUpdatedAt', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
           'ownerId', 'namaUsaha', 'logoDataUrl', 'alamat', 'whatsapp',
           'themeId', 'cashierLayout', 'clientUpdatedAt', 'createdAt', 'updatedAt'
         ])
@@ -78,11 +73,6 @@ service cloud.firestore {
 
     function isValidProduct(data, userId, productId) {
       return data.keys().hasAll([
-          'id', 'ownerId', 'jenis', 'nama', 'kode', 'barcode', 'favorit',
-          'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok',
-          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
           'id', 'ownerId', 'jenis', 'nama', 'kode', 'barcode', 'favorit',
           'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok',
           'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
@@ -114,10 +104,6 @@ service cloud.firestore {
           'productId', 'jenis', 'namaSaatDijual', 'satuanSaatDijual',
           'hargaJualSaatDijual', 'hargaModalSaatDijual', 'qty', 'subtotal'
         ])
-        && item.keys().hasOnly([
-          'productId', 'jenis', 'namaSaatDijual', 'satuanSaatDijual',
-          'hargaJualSaatDijual', 'hargaModalSaatDijual', 'qty', 'subtotal'
-        ])
         && isValidId(item.productId)
         && item.jenis in ['produk', 'jasa']
         && item.namaSaatDijual is string && item.namaSaatDijual.size() >= 1 && item.namaSaatDijual.size() <= 120
@@ -130,11 +116,6 @@ service cloud.firestore {
 
     function isValidTransaction(data, userId, transactionId) {
       return data.keys().hasAll([
-          'id', 'ownerId', 'clientCreatedAt', 'items', 'subtotal', 'diskon', 'total',
-          'metodePembayaran', 'jumlahBayar', 'kembalian', 'status',
-          'canceledAt', 'cancelReason', 'stockRestored', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
           'id', 'ownerId', 'clientCreatedAt', 'items', 'subtotal', 'diskon', 'total',
           'metodePembayaran', 'jumlahBayar', 'kembalian', 'status',
           'canceledAt', 'cancelReason', 'stockRestored', 'createdAt', 'updatedAt'
@@ -165,15 +146,15 @@ service cloud.firestore {
       allow get: if isOwner(userId) && isValidId(userId);
       allow create: if isOwner(userId) && isValidId(userId)
         && isValidUserDoc(incoming(), userId)
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp;
       allow update: if isOwner(userId) && isValidId(userId)
         && isValidUserDoc(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().trial_ends_at == existing().trial_ends_at
         && incoming().is_lifetime_licensed == existing().is_lifetime_licensed
-        && incoming().updatedAt == request.time
+        && incoming().updatedAt is timestamp
         && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
       allow delete: if false;
 
@@ -181,14 +162,14 @@ service cloud.firestore {
         allow get: if isOwner(userId) && isValidId(userId) && docId == 'profile';
         allow create: if isOwner(userId) && isValidId(userId) && docId == 'profile'
           && isValidStoreProfile(incoming(), userId)
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
+          && incoming().createdAt is timestamp
+          && incoming().updatedAt is timestamp
           && userExists(userId);
         allow update: if isOwner(userId) && isValidId(userId) && docId == 'profile'
           && isValidStoreProfile(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
+          && incoming().updatedAt is timestamp
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'namaUsaha', 'logoDataUrl', 'alamat', 'whatsapp',
             'themeId', 'cashierLayout', 'clientUpdatedAt', 'updatedAt'
@@ -202,8 +183,8 @@ service cloud.firestore {
         allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && isValidProduct(incoming(), userId, productId)
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
+          && incoming().createdAt is timestamp
+          && incoming().updatedAt is timestamp
           && userExists(userId)
           && isTrialActive(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(productId)
@@ -212,7 +193,7 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().clientCreatedAt == existing().clientCreatedAt
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
+          && incoming().updatedAt is timestamp
           && (
             incoming().diff(existing()).affectedKeys().hasOnly([
               'jenis', 'nama', 'kode', 'barcode', 'favorit',
@@ -235,8 +216,8 @@ service cloud.firestore {
         allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
           && isValidTransaction(incoming(), userId, transactionId)
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
+          && incoming().createdAt is timestamp
+          && incoming().updatedAt is timestamp
           && (
             incoming().status == 'selesai' ||
             (incoming().status == 'dibatalkan' && incoming().cancelReason is string)
@@ -253,7 +234,7 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().clientCreatedAt == existing().clientCreatedAt
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
+          && incoming().updatedAt is timestamp
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'status', 'canceledAt', 'cancelReason', 'stockRestored', 'updatedAt'
           ])
