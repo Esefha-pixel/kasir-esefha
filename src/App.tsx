@@ -18,6 +18,7 @@ import {SettingsPage} from './components/SettingsPage';
 import {
   DEFAULT_STORE_SETTINGS,
   loadStoreSettings,
+  removeSeededTestProducts,
   saveStoreSettings,
   type CashierLayout,
   type StoreSettings,
@@ -25,7 +26,6 @@ import {
 import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {usePWAUpdate} from './hooks/usePWAUpdate';
 import {applyThemeToDocument, type ThemeId} from './themes';
-import {ensureTestProductsSeeded} from './utils/sampleProducts';
 
 type TabKey = 'kasir' | 'produk' | 'riwayat' | 'laporan' | 'pengaturan';
 
@@ -52,7 +52,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadStoreSettings(), ensureTestProductsSeeded()]).then(([loaded]) => {
+    Promise.all([loadStoreSettings(), removeSeededTestProducts()]).then(([loaded]) => {
       if (!active) return;
       setSettings(loaded);
       applyThemeToDocument(loaded.themeId);

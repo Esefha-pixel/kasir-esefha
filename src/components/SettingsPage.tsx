@@ -15,7 +15,6 @@ import {
   getDataCounts,
   resetStoreData,
   restoreAllDataSnapshot,
-  saveProductsBatch,
   type CashierLayout,
   type DataCounts,
   type ResetMode,
@@ -30,7 +29,6 @@ import {
   type ValidatedBackupPreview,
 } from '../utils/backup';
 import {formatDateTimeId} from '../utils/format';
-import {generateRandomProducts} from '../utils/sampleProducts';
 import {PWAInstallButton} from './PWAInstallButton';
 
 interface SettingsPageProps {
@@ -113,11 +111,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [isPreparingReset, setIsPreparingReset] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [resetStatus, setResetStatus] = useState<{
-    type: 'ok' | 'error';
-    text: string;
-  } | null>(null);
-  const [isSeedingProducts, setIsSeedingProducts] = useState(false);
-  const [seedStatus, setSeedStatus] = useState<{
     type: 'ok' | 'error';
     text: string;
   } | null>(null);
@@ -352,28 +345,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     } finally {
       resettingLockRef.current = false;
       setIsResetting(false);
-    }
-  };
-
-  const handleSeedTestProducts = async () => {
-    if (isSeedingProducts) return;
-    setIsSeedingProducts(true);
-    setSeedStatus(null);
-    try {
-      const items = generateRandomProducts(1000);
-      await saveProductsBatch(items);
-      const counts = await getDataCounts();
-      setSeedStatus({
-        type: 'ok',
-        text: `1.000 produk acak berhasil ditambahkan. Total produk saat ini: ${counts.productCount.toLocaleString('id-ID')} item.`,
-      });
-    } catch {
-      setSeedStatus({
-        type: 'error',
-        text: 'Gagal menambahkan produk uji coba ke perangkat.',
-      });
-    } finally {
-      setIsSeedingProducts(false);
     }
   };
 
@@ -655,38 +626,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </section>
 
       <PWAInstallButton />
-
-      <section className="rounded-2xl bg-surface border border-line p-5 space-y-3">
-        <div>
-          <h2 className="text-base font-bold text-ink">Data Uji Coba</h2>
-          <p className="mt-1 text-sm text-muted">
-            Tambahkan 1.000 produk acak untuk menguji kecepatan pencarian dan daftar di Kasir tanpa menghapus data yang sudah ada.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleSeedTestProducts}
-          disabled={isSeedingProducts}
-          className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center rounded-xl bg-surface-subtle text-ink border border-line px-4 py-2 text-sm font-bold hover:border-accent/60 transition-colors disabled:opacity-60 cursor-pointer"
-        >
-          {isSeedingProducts ? 'Menambahkan 1.000 produk...' : 'Tambah 1.000 Produk Acak'}
-        </button>
-
-        {seedStatus && (
-          <p
-            role="status"
-            aria-live="polite"
-            className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
-              seedStatus.type === 'ok'
-                ? 'bg-ok-bg text-ok-fg border-ok-line'
-                : 'bg-danger-bg text-danger-fg border-danger-line'
-            }`}
-          >
-            {seedStatus.text}
-          </p>
-        )}
-      </section>
 
       <section className="rounded-2xl bg-surface border border-danger-line p-5 space-y-4">
         <div>
