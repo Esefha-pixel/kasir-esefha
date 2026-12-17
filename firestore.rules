@@ -1,0 +1,253 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserDoc(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.email is string && data.email.size() <= 320
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoreProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'namaUsaha', 'logoDataUrl', 'alamat', 'whatsapp',
+          'themeId', 'cashierLayout', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'namaUsaha', 'logoDataUrl', 'alamat', 'whatsapp',
+          'themeId', 'cashierLayout', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.namaUsaha is string && data.namaUsaha.size() >= 1 && data.namaUsaha.size() <= 80
+        && (data.logoDataUrl == null || (data.logoDataUrl is string && data.logoDataUrl.size() <= 350000))
+        && data.alamat is string && data.alamat.size() <= 240
+        && data.whatsapp is string && data.whatsapp.size() <= 30
+        && data.themeId in ['zamrud', 'biru', 'merah', 'kopi', 'nila', 'oranye', 'grafit', 'malam']
+        && data.cashierLayout in ['daftar', 'kotak']
+        && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, userId, productId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'jenis', 'nama', 'kode', 'barcode', 'favorit',
+          'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'jenis', 'nama', 'kode', 'barcode', 'favorit',
+          'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == productId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.jenis in ['produk', 'jasa']
+        && data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120
+        && data.kode is string && data.kode.size() <= 64
+        && data.barcode is string && data.barcode.size() <= 80
+        && data.favorit is bool
+        && data.hargaJual is number && data.hargaJual >= 0
+        && (data.hargaModal == null || (data.hargaModal is number && data.hargaModal >= 0))
+        && data.kategori is string && data.kategori.size() <= 64
+        && data.satuan is string && data.satuan.size() <= 40
+        && (data.stok == null || (data.stok is number && data.stok >= 0))
+        && data.clientCreatedAt is number && data.clientCreatedAt >= 0
+        && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransactionItem(item) {
+      return item is map
+        && item.keys().hasAll([
+          'productId', 'jenis', 'namaSaatDijual', 'satuanSaatDijual',
+          'hargaJualSaatDijual', 'hargaModalSaatDijual', 'qty', 'subtotal'
+        ])
+        && item.keys().hasOnly([
+          'productId', 'jenis', 'namaSaatDijual', 'satuanSaatDijual',
+          'hargaJualSaatDijual', 'hargaModalSaatDijual', 'qty', 'subtotal'
+        ])
+        && isValidId(item.productId)
+        && item.jenis in ['produk', 'jasa']
+        && item.namaSaatDijual is string && item.namaSaatDijual.size() >= 1 && item.namaSaatDijual.size() <= 120
+        && item.satuanSaatDijual is string && item.satuanSaatDijual.size() <= 40
+        && item.hargaJualSaatDijual is number && item.hargaJualSaatDijual >= 0
+        && (item.hargaModalSaatDijual == null || (item.hargaModalSaatDijual is number && item.hargaModalSaatDijual >= 0))
+        && item.qty is int && item.qty >= 1 && item.qty <= 100000
+        && item.subtotal is number && item.subtotal >= 0;
+    }
+
+    function isValidTransaction(data, userId, transactionId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'clientCreatedAt', 'items', 'subtotal', 'diskon', 'total',
+          'metodePembayaran', 'jumlahBayar', 'kembalian', 'status',
+          'canceledAt', 'cancelReason', 'stockRestored', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'clientCreatedAt', 'items', 'subtotal', 'diskon', 'total',
+          'metodePembayaran', 'jumlahBayar', 'kembalian', 'status',
+          'canceledAt', 'cancelReason', 'stockRestored', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == transactionId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.clientCreatedAt is number && data.clientCreatedAt >= 0
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 200
+        && isValidTransactionItem(data.items[0])
+        && data.subtotal is number && data.subtotal >= 0
+        && data.diskon is number && data.diskon >= 0 && data.diskon <= data.subtotal
+        && data.total is number && data.total >= 0
+        && data.metodePembayaran in ['tunai', 'transfer', 'qris']
+        && data.jumlahBayar is number && data.jumlahBayar >= 0
+        && data.kembalian is number && data.kembalian >= 0
+        && data.status in ['selesai', 'dibatalkan']
+        && (data.canceledAt == null || (data.canceledAt is number && data.canceledAt >= 0))
+        && (data.cancelReason == null || (data.cancelReason is string && data.cancelReason.size() >= 1 && data.cancelReason.size() <= 250))
+        && data.stockRestored is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId) && isValidId(userId)
+        && isValidUserDoc(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isValidId(userId)
+        && isValidUserDoc(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+      allow delete: if false;
+
+      match /store/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'profile';
+        allow create: if isOwner(userId) && isValidId(userId) && docId == 'profile'
+          && isValidStoreProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && docId == 'profile'
+          && isValidStoreProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'namaUsaha', 'logoDataUrl', 'alamat', 'whatsapp',
+            'themeId', 'cashierLayout', 'clientUpdatedAt', 'updatedAt'
+          ])
+          && userExists(userId);
+        allow delete: if false;
+      }
+
+      match /products/{productId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(productId);
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(productId)
+          && isValidProduct(incoming(), userId, productId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(productId)
+          && isValidProduct(incoming(), userId, productId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().clientCreatedAt == existing().clientCreatedAt
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'jenis', 'nama', 'kode', 'barcode', 'favorit',
+              'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok',
+              'clientUpdatedAt', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'stok', 'clientUpdatedAt', 'updatedAt'
+            ])
+          )
+          && userExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(productId)
+          && userExists(userId);
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId, transactionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            incoming().status == 'selesai' ||
+            (incoming().status == 'dibatalkan' && incoming().cancelReason is string)
+          )
+          && userExists(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId, transactionId)
+          && existing().status == 'selesai'
+          && incoming().status == 'dibatalkan'
+          && incoming().cancelReason is string
+          && incoming().canceledAt is number
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().clientCreatedAt == existing().clientCreatedAt
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'canceledAt', 'cancelReason', 'stockRestored', 'updatedAt'
+          ])
+          && userExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
+          && userExists(userId);
+      }
+    }
+  }
+}

@@ -12,7 +12,8 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import {useCallback, useEffect, useState} from 'react';
+import {onAuthStateChanged, type User} from 'firebase/auth';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {CashierPage} from './components/CashierPage';
 import {HelpModal} from './components/HelpModal';
 import {HistoryPage} from './components/HistoryPage';
@@ -21,15 +22,23 @@ import {ProductsPage} from './components/ProductsPage';
 import {ReportsPage} from './components/ReportsPage';
 import {SettingsPage} from './components/SettingsPage';
 import {
+  getLastCloudSyncAt,
+  hasPendingCloudChanges,
+  processLocalChangeForCloud,
+  syncAllWithCloud,
+} from './db/firebaseSync';
+import {
   DEFAULT_STORE_SETTINGS,
   exportAllDataSnapshot,
   getDataCounts,
   loadStoreSettings,
+  registerLocalChangeListener,
   removeSeededTestProducts,
   saveStoreSettings,
   type CashierLayout,
   type StoreSettings,
 } from './db/indexedDb';
+import {auth, signInWithGoogle, signOutFromFirebase} from './firebase';
 import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {usePWAUpdate} from './hooks/usePWAUpdate';
 import {applyThemeToDocument, type ThemeId} from './themes';
@@ -77,6 +86,18 @@ export default function App() {
   });
   const [isQuickBackingUp, setIsQuickBackingUp] = useState(false);
 
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(() => getLastCloudSyncAt());
+  const [hasPendingCloud, setHasPendingCloud] = useState<boolean>(() => hasPendingCloudChanges());
+  const [cloudSyncRevision, setCloudSyncRevision] = useState(0);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<{
+    type: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+  const hasActiveTransactionRef = useRef(false);
+
   const isOnline = useOnlineStatus();
   const {needRefresh, isUpdating, applyUpdate} = usePWAUpdate();
 
@@ -113,6 +134,91 @@ export default function App() {
     };
   }, []);
 
+  const runCloudSync = useCallback(async (showFeedback: boolean) => {
+    if (!auth.currentUser) return;
+    setIsSyncingCloud(true);
+    if (showFeedback) setCloudSyncStatus(null);
+    try {
+      const summary = await syncAllWithCloud();
+      setLastCloudSyncAt(summary.syncedAt);
+      setHasPendingCloud(hasPendingCloudChanges());
+      if (summary.updatedSettings) {
+        setSettings(summary.updatedSettings);
+        applyThemeToDocument(summary.updatedSettings.themeId);
+      }
+      if (
+        (summary.downloadedProducts > 0 ||
+          summary.downloadedTransactions > 0 ||
+          summary.updatedSettings !== null) &&
+        !hasActiveTransactionRef.current
+      ) {
+        setCloudSyncRevision((prev) => prev + 1);
+      }
+      if (showFeedback) {
+        setCloudSyncStatus({
+          type: 'ok',
+          text: `Sinkronisasi selesai (${summary.uploadedProducts + summary.downloadedProducts} produk, ${summary.uploadedTransactions + summary.downloadedTransactions} transaksi diperbarui).`,
+        });
+      }
+    } catch (error) {
+      setHasPendingCloud(hasPendingCloudChanges());
+      if (showFeedback) {
+        setCloudSyncStatus({
+          type: 'error',
+          text:
+            error instanceof Error
+              ? error.message
+              : 'Gagal menyinkronkan data ke Firebase. Data lokal tetap aman.',
+        });
+      }
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+      if (user && user.emailVerified && navigator.onLine) {
+        void runCloudSync(false);
+      }
+    });
+
+    const unsubscribeLocal = registerLocalChangeListener((event) => {
+      if (!auth.currentUser) return;
+      setHasPendingCloud(true);
+      void processLocalChangeForCloud(event)
+        .then((synced) => {
+          setHasPendingCloud(hasPendingCloudChanges());
+          if (synced) {
+            setLastCloudSyncAt(getLastCloudSyncAt());
+          }
+        })
+        .catch((error) => {
+          setHasPendingCloud(hasPendingCloudChanges());
+          setCloudSyncStatus({
+            type: 'error',
+            text:
+              error instanceof Error
+                ? error.message
+                : 'Gagal mengirim perubahan ke Firebase.',
+          });
+        });
+    });
+
+    return () => {
+      unsubscribeAuth();
+      unsubscribeLocal();
+    };
+  }, [runCloudSync]);
+
+  useEffect(() => {
+    if (authReady && firebaseUser && firebaseUser.emailVerified && isOnline && hasPendingCloud) {
+      void runCloudSync(false);
+    }
+  }, [authReady, firebaseUser, isOnline, hasPendingCloud, runCloudSync]);
+
   const handleSaveProfile = async (profile: {
     namaUsaha: string;
     logoDataUrl: string | null;
@@ -142,8 +248,41 @@ export default function App() {
   };
 
   const handleTransactionStateChange = useCallback((active: boolean) => {
+    hasActiveTransactionRef.current = active;
     setHasActiveTransaction(active);
   }, []);
+
+  const handleGoogleSignIn = async () => {
+    setCloudSyncStatus(null);
+    try {
+      await signInWithGoogle();
+      await runCloudSync(true);
+    } catch (error) {
+      setCloudSyncStatus({
+        type: 'error',
+        text:
+          error instanceof Error
+            ? error.message
+            : 'Gagal masuk dengan akun Google.',
+      });
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    setCloudSyncStatus(null);
+    try {
+      await signOutFromFirebase();
+      setCloudSyncStatus({
+        type: 'ok',
+        text: 'Berhasil keluar dari akun Google. Data lokal tetap tersimpan di perangkat.',
+      });
+    } catch {
+      setCloudSyncStatus({
+        type: 'error',
+        text: 'Gagal keluar dari akun Google.',
+      });
+    }
+  };
 
   const handleOnboardingSkip = () => {
     markOnboardingDone();
@@ -335,6 +474,7 @@ export default function App() {
           <>
             {activeTab === 'kasir' && (
               <CashierPage
+                key={`kasir-${cloudSyncRevision}`}
                 settings={settings}
                 onGoToProducts={() => setActiveTab('produk')}
                 onTransactionStateChange={handleTransactionStateChange}
@@ -343,14 +483,17 @@ export default function App() {
 
             {activeTab === 'produk' && (
               <ProductsPage
+                key={`produk-${cloudSyncRevision}`}
                 initialOpenAddNonce={openAddProductNonce}
                 onInitialAddHandled={() => setOpenAddProductNonce(0)}
               />
             )}
 
-            {activeTab === 'riwayat' && <HistoryPage settings={settings} />}
+            {activeTab === 'riwayat' && (
+              <HistoryPage key={`riwayat-${cloudSyncRevision}`} settings={settings} />
+            )}
 
-            {activeTab === 'laporan' && <ReportsPage />}
+            {activeTab === 'laporan' && <ReportsPage key={`laporan-${cloudSyncRevision}`} />}
 
             {activeTab === 'pengaturan' && (
               <SettingsPage
@@ -361,6 +504,15 @@ export default function App() {
                 onRestoreComplete={handleRestoreComplete}
                 onBackupCompleted={handleBackupCompleted}
                 onOpenHelp={() => setIsHelpOpen(true)}
+                firebaseUser={firebaseUser}
+                authReady={authReady}
+                isSyncingCloud={isSyncingCloud}
+                lastCloudSyncAt={lastCloudSyncAt}
+                hasPendingCloud={hasPendingCloud}
+                cloudSyncStatus={cloudSyncStatus}
+                onGoogleSignIn={handleGoogleSignIn}
+                onGoogleSignOut={handleGoogleSignOut}
+                onSyncCloudNow={() => void runCloudSync(true)}
               />
             )}
           </>

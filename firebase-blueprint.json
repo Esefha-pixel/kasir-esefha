@@ -1,0 +1,294 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private root user account record anchoring ownership for Kasir Esefha cloud sync.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "StoreProfile": {
+      "title": "StoreProfile",
+      "description": "Business profile, theme color, receipt footer details, and cashier layout preference.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "namaUsaha": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "logoDataUrl": {
+          "type": "string",
+          "maxLength": 350000
+        },
+        "alamat": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "themeId": {
+          "type": "string",
+          "enum": ["zamrud", "biru", "merah", "kopi", "nila", "oranye", "grafit", "malam"],
+          "maxLength": 24
+        },
+        "cashierLayout": {
+          "type": "string",
+          "enum": ["daftar", "kotak"],
+          "maxLength": 16
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "namaUsaha",
+        "logoDataUrl",
+        "alamat",
+        "whatsapp",
+        "themeId",
+        "cashierLayout",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Product or service item sold at Kasir Esefha.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jenis": {
+          "type": "string",
+          "enum": ["produk", "jasa"],
+          "maxLength": 16
+        },
+        "nama": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "kode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "barcode": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "favorit": {
+          "type": "boolean"
+        },
+        "hargaJual": {
+          "type": "number"
+        },
+        "hargaModal": {
+          "type": "number"
+        },
+        "kategori": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "satuan": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "stok": {
+          "type": "number"
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "jenis",
+        "nama",
+        "kode",
+        "barcode",
+        "favorit",
+        "hargaJual",
+        "hargaModal",
+        "kategori",
+        "satuan",
+        "stok",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Completed or canceled POS transaction record with bounded line items.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array",
+          "description": "Line items (1 to 200 entries)"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "diskon": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "metodePembayaran": {
+          "type": "string",
+          "enum": ["tunai", "transfer", "qris"],
+          "maxLength": 16
+        },
+        "jumlahBayar": {
+          "type": "number"
+        },
+        "kembalian": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["selesai", "dibatalkan"],
+          "maxLength": 16
+        },
+        "canceledAt": {
+          "type": "number"
+        },
+        "cancelReason": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "stockRestored": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "clientCreatedAt",
+        "items",
+        "subtotal",
+        "diskon",
+        "total",
+        "metodePembayaran",
+        "jumlahBayar",
+        "kembalian",
+        "status",
+        "canceledAt",
+        "cancelReason",
+        "stockRestored",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-only user root document containing verified Google account metadata."
+    },
+    "/users/{userId}/store/{docId}": {
+      "schema": {
+        "$ref": "#/entities/StoreProfile"
+      },
+      "description": "Owner-only store profile document (docId fixed to 'profile')."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": {
+        "$ref": "#/entities/Product"
+      },
+      "description": "Owner-only catalog of products and services."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": {
+        "$ref": "#/entities/Transaction"
+      },
+      "description": "Owner-only POS transaction history records."
+    }
+  }
+}

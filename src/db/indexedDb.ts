@@ -105,6 +105,35 @@ const STORE_PRODUCTS = 'products';
 const STORE_TRANSACTIONS = 'transactions';
 const SETTINGS_KEY = 'store_profile';
 
+export type LocalChangeEvent =
+  | {type: 'settings'; settings: StoreSettings}
+  | {type: 'product_upsert'; product: ProductItem}
+  | {type: 'product_delete'; productId: string}
+  | {type: 'transaction_create'; transaction: TransactionRecord; updatedProducts: ProductItem[]}
+  | {type: 'transaction_cancel'; transaction: TransactionRecord; updatedProducts: ProductItem[]}
+  | {type: 'restore'; snapshot: AllDatabaseSnapshot}
+  | {type: 'reset'; mode: ResetMode};
+
+type LocalChangeListener = (event: LocalChangeEvent) => void;
+const localChangeListeners = new Set<LocalChangeListener>();
+
+export function registerLocalChangeListener(listener: LocalChangeListener): () => void {
+  localChangeListeners.add(listener);
+  return () => {
+    localChangeListeners.delete(listener);
+  };
+}
+
+function emitLocalChange(event: LocalChangeEvent): void {
+  for (const listener of localChangeListeners) {
+    try {
+      listener(event);
+    } catch {
+      // ignore listener errors so local IndexedDB flow never breaks
+    }
+  }
+}
+
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
@@ -192,7 +221,10 @@ export async function saveStoreSettings(
     const store = tx.objectStore(STORE_SETTINGS);
     const req = store.put(next);
 
-    req.onsuccess = () => resolve(next);
+    req.onsuccess = () => {
+      emitLocalChange({type: 'settings', settings: next});
+      resolve(next);
+    };
     req.onerror = () => reject(req.error ?? new Error('Gagal menyimpan pengaturan'));
     tx.oncomplete = () => db.close();
   });
@@ -275,7 +307,10 @@ export async function saveProduct(input: ProductInput): Promise<ProductItem> {
       };
 
       const putReq = store.put(record);
-      putReq.onsuccess = () => resolve(record);
+      putReq.onsuccess = () => {
+        emitLocalChange({type: 'product_upsert', product: record});
+        resolve(record);
+      };
       putReq.onerror = () => reject(putReq.error ?? new Error('Gagal menyimpan produk'));
     };
 
@@ -301,7 +336,10 @@ export async function deleteProduct(id: string): Promise<void> {
     const store = tx.objectStore(STORE_PRODUCTS);
     const req = store.delete(id);
 
-    req.onsuccess = () => resolve();
+    req.onsuccess = () => {
+      emitLocalChange({type: 'product_delete', productId: id});
+      resolve();
+    };
     req.onerror = () => reject(req.error ?? new Error('Gagal menghapus produk'));
     tx.oncomplete = () => db.close();
   });
@@ -468,6 +506,11 @@ export async function createTransaction(
           putTxReq.onerror = () => fail('Gagal menyimpan transaksi ke IndexedDB.');
           putTxReq.onsuccess = () => {
             settled = true;
+            emitLocalChange({
+              type: 'transaction_create',
+              transaction: record,
+              updatedProducts: productsToUpdate,
+            });
             resolve(record);
           };
           return;
@@ -609,6 +652,7 @@ export async function cancelTransaction(
       }
 
       const entries = Array.from(qtyByProduct.entries());
+      const restoredProducts: ProductItem[] = [];
       const now = Date.now();
       let idx = 0;
 
@@ -626,6 +670,11 @@ export async function cancelTransaction(
           putReq.onerror = () => fail('Gagal menyimpan status batal transaksi.');
           putReq.onsuccess = () => {
             settled = true;
+            emitLocalChange({
+              type: 'transaction_cancel',
+              transaction: updatedRecord,
+              updatedProducts: restoredProducts,
+            });
             resolve(updatedRecord);
           };
           return;
@@ -639,11 +688,13 @@ export async function cancelTransaction(
         prodReq.onsuccess = () => {
           const product = prodReq.result as ProductItem | undefined;
           if (product && product.jenis === 'produk' && product.stok !== null) {
-            productStore.put({
+            const updatedProduct: ProductItem = {
               ...product,
               stok: Math.max(0, Math.trunc(product.stok)) + restoreQty,
               updatedAt: now,
-            });
+            };
+            restoredProducts.push(updatedProduct);
+            productStore.put(updatedProduct);
           }
           restoreNextProduct();
         };
@@ -776,6 +827,7 @@ export async function restoreAllDataSnapshot(
       db.close();
       if (!settled) {
         settled = true;
+        emitLocalChange({type: 'restore', snapshot});
         resolve(snapshot.settings);
       }
     };
@@ -865,6 +917,7 @@ export async function resetStoreData(mode: ResetMode): Promise<void> {
       db.close();
       if (!settled) {
         settled = true;
+        emitLocalChange({type: 'reset', mode});
         resolve();
       }
     };
@@ -884,6 +937,49 @@ export async function resetStoreData(mode: ResetMode): Promise<void> {
         }
         reject(new Error('Gagal menghapus data dari perangkat.'));
       }
+    }
+  });
+}
+
+export async function mergeCloudSnapshotIntoLocal(
+  settingsToApply: StoreSettings | null,
+  productsToUpsert: ProductItem[],
+  transactionsToUpsert: TransactionRecord[],
+): Promise<void> {
+  if (!settingsToApply && productsToUpsert.length === 0 && transactionsToUpsert.length === 0) {
+    return;
+  }
+
+  const db = await openDatabase();
+  return await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(
+      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS],
+      'readwrite',
+    );
+    const settingsStore = tx.objectStore(STORE_SETTINGS);
+    const productStore = tx.objectStore(STORE_PRODUCTS);
+    const txStore = tx.objectStore(STORE_TRANSACTIONS);
+
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal menggabungkan data cloud ke lokal.'));
+    tx.onabort = () => reject(new Error('Penggabungan data cloud dibatalkan.'));
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+
+    if (settingsToApply) {
+      settingsStore.put({
+        ...settingsToApply,
+        id: 'store_profile',
+      });
+    }
+
+    for (const product of productsToUpsert) {
+      productStore.put(product);
+    }
+
+    for (const record of transactionsToUpsert) {
+      txStore.put(record);
     }
   });
 }

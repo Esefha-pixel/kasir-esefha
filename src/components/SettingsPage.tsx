@@ -1,11 +1,16 @@
+import type {User} from 'firebase/auth';
 import {
   AlertTriangle,
   Check,
+  Cloud,
   Download,
   HelpCircle,
   ImagePlus,
   LayoutGrid,
   List,
+  LogIn,
+  LogOut,
+  RefreshCw,
   Store,
   Trash2,
   Upload,
@@ -47,6 +52,15 @@ interface SettingsPageProps {
   onRestoreComplete: (restoredSettings: StoreSettings) => void;
   onBackupCompleted?: () => void;
   onOpenHelp?: () => void;
+  firebaseUser?: User | null;
+  authReady?: boolean;
+  isSyncingCloud?: boolean;
+  lastCloudSyncAt?: number | null;
+  hasPendingCloud?: boolean;
+  cloudSyncStatus?: {type: 'ok' | 'error'; text: string} | null;
+  onGoogleSignIn?: () => void;
+  onGoogleSignOut?: () => void;
+  onSyncCloudNow?: () => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -57,6 +71,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onRestoreComplete,
   onBackupCompleted,
   onOpenHelp,
+  firebaseUser = null,
+  authReady = true,
+  isSyncingCloud = false,
+  lastCloudSyncAt = null,
+  hasPendingCloud = false,
+  cloudSyncStatus = null,
+  onGoogleSignIn,
+  onGoogleSignOut,
+  onSyncCloudNow,
 }) => {
   const [namaUsaha, setNamaUsaha] = useState(settings.namaUsaha);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
@@ -604,6 +627,94 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               }`}
             >
               {backupStatus.text}
+            </p>
+          )}
+        </div>
+      </section>
+
+      <section className="bg-surface border border-line">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+              Sinkronisasi Cloud (Firebase)
+            </h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Hubungkan akun Google untuk menyimpan profil, produk, dan riwayat transaksi ke cloud
+              secara otomatis.
+            </p>
+          </div>
+          <Cloud className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+        </div>
+
+        <div className="p-4 space-y-3">
+          {!authReady ? (
+            <p className="text-xs text-muted">Memeriksa status akun Google...</p>
+          ) : !firebaseUser ? (
+            <button
+              type="button"
+              onClick={onGoogleSignIn}
+              disabled={isSyncingCloud}
+              className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
+            </button>
+          ) : (
+            <>
+              <div className="bg-surface-subtle border border-line px-3.5 py-2.5 space-y-1">
+                <p className="text-sm font-bold text-ink truncate">
+                  {firebaseUser.displayName || firebaseUser.email || 'Akun Google'}
+                </p>
+                {firebaseUser.email && (
+                  <p className="text-xs text-muted truncate">{firebaseUser.email}</p>
+                )}
+                <p className="font-kasir-num text-xs text-muted pt-0.5">
+                  {hasPendingCloud
+                    ? 'Ada perubahan lokal menunggu koneksi untuk disinkronkan.'
+                    : lastCloudSyncAt
+                      ? `Terakhir sinkron: ${formatDateTimeId(lastCloudSyncAt)}`
+                      : 'Siap menyinkronkan data dengan cloud.'}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={onSyncCloudNow}
+                  disabled={isSyncingCloud}
+                  className="min-h-[48px] flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <RefreshCw
+                    className={`w-4 h-4 shrink-0 ${isSyncingCloud ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{isSyncingCloud ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onGoogleSignOut}
+                  disabled={isSyncingCloud}
+                  className="min-h-[48px] flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Keluar Akun</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          {cloudSyncStatus && (
+            <p
+              role="status"
+              aria-live="polite"
+              className={`px-3.5 py-2.5 text-sm font-medium border ${
+                cloudSyncStatus.type === 'ok'
+                  ? 'bg-ok-bg text-ok-fg border-ok-line'
+                  : 'bg-danger-bg text-danger-fg border-danger-line'
+              }`}
+            >
+              {cloudSyncStatus.text}
             </p>
           )}
         </div>
