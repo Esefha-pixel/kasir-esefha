@@ -150,27 +150,33 @@ export default function App() {
     void requestPersistentStorage();
 
     (async () => {
-      await removeSeededTestProducts();
-      const [loaded, counts, reminder] = await Promise.all([
-        loadStoreSettings(),
-        getDataCounts(),
-        evaluateBackupReminder(),
-      ]);
-      if (!active) return;
-      setSettings(loaded);
-      applyThemeToDocument(loaded.themeId);
-      setBackupReminder(reminder);
+      try {
+        await removeSeededTestProducts();
+        const [loaded, counts, reminder] = await Promise.all([
+          loadStoreSettings(),
+          getDataCounts(),
+          evaluateBackupReminder(),
+        ]);
+        if (!active) return;
+        setSettings(loaded);
+        applyThemeToDocument(loaded.themeId);
+        setBackupReminder(reminder);
 
-      if (
-        !isOnboardingDone() &&
-        loaded.updatedAt === 0 &&
-        counts.productCount === 0 &&
-        counts.transactionCount === 0
-      ) {
-        setShowOnboarding(true);
+        if (
+          !isOnboardingDone() &&
+          loaded.updatedAt === 0 &&
+          counts.productCount === 0 &&
+          counts.transactionCount === 0
+        ) {
+          setShowOnboarding(true);
+        }
+      } catch (err) {
+        console.error('Failed to initialize local store settings:', err);
+      } finally {
+        if (active) {
+          setIsLoaded(true);
+        }
       }
-
-      setIsLoaded(true);
     })();
 
     return () => {

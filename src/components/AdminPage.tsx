@@ -3,6 +3,7 @@ import {
   CheckCircle,
   Clock,
   KeyRound,
+  LogIn,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -11,6 +12,7 @@ import {
   UserX,
 } from 'lucide-react';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {onAuthStateChanged, type User} from 'firebase/auth';
 import {
   collection,
   doc,
@@ -18,7 +20,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import {auth, db, handleFirestoreError, OperationType} from '../firebase';
+import {auth, db, handleFirestoreError, OperationType, signInWithGoogle} from '../firebase';
 import {formatDateTimeId} from '../utils/format';
 
 export const ADMIN_EMAIL = 'ringgozsfh@gmail.com';
@@ -37,6 +39,9 @@ export interface AdminUserData {
 }
 
 export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
+  const [currentUser, setCurrentUser] = useState<User | null>(() => auth.currentUser);
+  const [authReady, setAuthReady] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [users, setUsers] = useState<AdminUserData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,9 +50,31 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     null,
   );
 
-  const currentUser = auth.currentUser;
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setCurrentUser(u);
+      setAuthReady(true);
+    });
+    return () => unsub();
+  }, []);
+
   const isAuthorizedAdmin =
     Boolean(currentUser?.email) && currentUser?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+
+  const handleLoginAdmin = async () => {
+    setIsLoggingIn(true);
+    setStatusNotice(null);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setStatusNotice({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal login Google.',
+      });
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
 
   const loadAllUsers = useCallback(async () => {
     if (!isAuthorizedAdmin) {
@@ -142,6 +169,54 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     );
   }, [users, searchQuery]);
 
+  if (!authReady) {
+    return (
+      <div className="font-kasir min-h-[70dvh] flex flex-col items-center justify-center p-4">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <RefreshCw className="w-6 h-6 animate-spin text-accent" />
+          <p className="text-sm font-semibold text-muted">Memeriksa hak akses admin...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <div className="font-kasir min-h-[70dvh] flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-md bg-surface border border-line p-6 text-center space-y-4">
+          <div className="w-12 h-12 mx-auto bg-surface-subtle text-ink flex items-center justify-center">
+            <ShieldAlert className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-base font-bold text-ink">Login Admin Diperlukan</h1>
+            <p className="text-xs sm:text-sm text-muted leading-relaxed">
+              Halaman ini dikhususkan untuk akun <strong className="text-ink">{ADMIN_EMAIL}</strong>. Silakan masuk dengan akun Google admin Anda.
+            </p>
+          </div>
+          <div className="space-y-2 pt-1">
+            <button
+              type="button"
+              onClick={handleLoginAdmin}
+              disabled={isLoggingIn}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-xs sm:text-sm font-bold hover:bg-accent-hover cursor-pointer disabled:opacity-60"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>{isLoggingIn ? 'Menghubungkan...' : 'Masuk dengan Google (Admin)'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs sm:text-sm font-bold hover:border-ink/50 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Kembali ke Aplikasi Utama</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!isAuthorizedAdmin) {
     return (
       <div className="font-kasir min-h-[70dvh] flex flex-col items-center justify-center p-4">
@@ -152,17 +227,28 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           <div className="space-y-1.5">
             <h1 className="text-base font-bold text-ink">Akses Ditolak</h1>
             <p className="text-xs sm:text-sm text-muted leading-relaxed">
-              Halaman ini dikhususkan untuk Administrator Sistem ({ADMIN_EMAIL}). Akun yang saat ini masuk tidak memiliki izin akses.
+              Anda sedang masuk sebagai <strong className="text-ink">{currentUser.email || 'user biasa'}</strong>. Halaman ini hanya dapat diakses oleh administrator (<strong className="text-ink">{ADMIN_EMAIL}</strong>).
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs sm:text-sm font-bold hover:border-ink/50 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Aplikasi Utama</span>
-          </button>
+          <div className="space-y-2 pt-1">
+            <button
+              type="button"
+              onClick={handleLoginAdmin}
+              disabled={isLoggingIn}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs sm:text-sm font-bold hover:border-ink/50 cursor-pointer"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>{isLoggingIn ? 'Menghubungkan...' : 'Ganti Akun ke Admin'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs sm:text-sm font-bold hover:border-ink/50 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Kembali ke Aplikasi Utama</span>
+            </button>
+          </div>
         </div>
       </div>
     );
