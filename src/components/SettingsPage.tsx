@@ -11,11 +11,13 @@ import {
   LogIn,
   LogOut,
   RefreshCw,
+  ShieldCheck,
   Store,
   Trash2,
   Upload,
 } from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
+import {ADMIN_EMAIL} from './AdminPage';
 import {
   exportAllDataSnapshot,
   getDataCounts,
@@ -62,6 +64,7 @@ interface SettingsPageProps {
   onGoogleSignIn?: () => void;
   onGoogleSignOut?: () => void;
   onSyncCloudNow?: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -81,6 +84,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onGoogleSignIn,
   onGoogleSignOut,
   onSyncCloudNow,
+  onOpenAdmin,
 }) => {
   const [namaUsaha, setNamaUsaha] = useState(settings.namaUsaha);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
@@ -728,6 +732,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <span>Keluar Akun</span>
                 </button>
               </div>
+
+              {Boolean(firebaseUser.email) &&
+                firebaseUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
+                onOpenAdmin && (
+                  <div className="pt-2 border-t border-line">
+                    <button
+                      type="button"
+                      onClick={onOpenAdmin}
+                      className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-ink/50 transition-colors cursor-pointer"
+                    >
+                      <ShieldCheck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                      <span>Buka Dashboard Admin Lisensi</span>
+                    </button>
+                  </div>
+                )}
             </>
           )}
 

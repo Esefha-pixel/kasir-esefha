@@ -30,6 +30,12 @@ service cloud.firestore {
       return isVerified() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn()
+        && (request.auth.token.email_verified != false)
+        && (request.auth.token.email.lower() == 'ringgozsfh@gmail.com');
+    }
+
     function userExists(userId) {
       return exists(/databases/$(database)/documents/users/$(userId));
     }
@@ -143,19 +149,28 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if isAdmin();
       allow create: if isOwner(userId) && isValidId(userId)
         && isValidUserDoc(incoming(), userId)
         && incoming().createdAt is timestamp
         && incoming().updatedAt is timestamp;
-      allow update: if isOwner(userId) && isValidId(userId)
-        && isValidUserDoc(incoming(), userId)
-        && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
-        && incoming().trial_ends_at == existing().trial_ends_at
-        && incoming().is_lifetime_licensed == existing().is_lifetime_licensed
-        && incoming().updatedAt is timestamp
-        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+      allow update: if isValidId(userId) && (
+        (isOwner(userId)
+          && isValidUserDoc(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().trial_ends_at == existing().trial_ends_at
+          && incoming().is_lifetime_licensed == existing().is_lifetime_licensed
+          && incoming().updatedAt is timestamp
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']))
+        ||
+        (isAdmin()
+          && incoming().uid == existing().uid
+          && incoming().updatedAt is timestamp
+          && incoming().diff(existing()).affectedKeys().hasOnly(['is_lifetime_licensed', 'updatedAt'])
+          && incoming().is_lifetime_licensed is bool)
+      );
       allow delete: if false;
 
       match /store/{docId} {

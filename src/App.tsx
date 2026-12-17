@@ -16,6 +16,7 @@ import {
 import {onAuthStateChanged, type User} from 'firebase/auth';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {CashierPage} from './components/CashierPage';
+import {AdminPage} from './components/AdminPage';
 import {HelpModal} from './components/HelpModal';
 import {HistoryPage} from './components/HistoryPage';
 import {OnboardingModal} from './components/OnboardingModal';
@@ -100,10 +101,49 @@ export default function App() {
     type: 'ok' | 'error';
     text: string;
   } | null>(null);
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const path = window.location.pathname;
+    const hash = window.location.hash;
+    return path === '/admin' || path.startsWith('/admin/') || hash === '#admin' || hash === '#/admin';
+  });
   const hasActiveTransactionRef = useRef(false);
 
   const isOnline = useOnlineStatus();
   const {needRefresh, isUpdating, applyUpdate} = usePWAUpdate();
+
+  useEffect(() => {
+    const handleLocationCheck = () => {
+      const path = window.location.pathname;
+      const hash = window.location.hash;
+      setIsAdminRoute(path === '/admin' || path.startsWith('/admin/') || hash === '#admin' || hash === '#/admin');
+    };
+
+    window.addEventListener('popstate', handleLocationCheck);
+    window.addEventListener('hashchange', handleLocationCheck);
+    return () => {
+      window.removeEventListener('popstate', handleLocationCheck);
+      window.removeEventListener('hashchange', handleLocationCheck);
+    };
+  }, []);
+
+  const navigateToAdmin = useCallback(() => {
+    try {
+      window.history.pushState(null, '', '/admin');
+    } catch {
+      window.location.hash = '#admin';
+    }
+    setIsAdminRoute(true);
+  }, []);
+
+  const navigateFromAdmin = useCallback(() => {
+    try {
+      window.history.pushState(null, '', '/');
+    } catch {
+      window.location.hash = '';
+    }
+    setIsAdminRoute(false);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -334,6 +374,14 @@ export default function App() {
   const activeNav = NAV_ITEMS.find((item) => item.key === activeTab) ?? NAV_ITEMS[0];
   const containerWidthClass = activeTab === 'kasir' ? 'max-w-5xl' : 'max-w-3xl';
 
+  if (isAdminRoute) {
+    return (
+      <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
+        <AdminPage onBack={navigateFromAdmin} />
+      </div>
+    );
+  }
+
   return (
     <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
       <header className="bg-surface border-b border-line">
@@ -532,6 +580,7 @@ export default function App() {
                 onGoogleSignIn={handleGoogleSignIn}
                 onGoogleSignOut={handleGoogleSignOut}
                 onSyncCloudNow={() => void runCloudSync(true)}
+                onOpenAdmin={navigateToAdmin}
               />
             )}
           </>
