@@ -1,6 +1,8 @@
 import {
   BarChart3,
   Calculator,
+  Download,
+  HelpCircle,
   Package,
   ReceiptText,
   RefreshCw,
@@ -8,15 +10,20 @@ import {
   Store,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import {useCallback, useEffect, useState} from 'react';
 import {CashierPage} from './components/CashierPage';
+import {HelpModal} from './components/HelpModal';
 import {HistoryPage} from './components/HistoryPage';
+import {OnboardingModal} from './components/OnboardingModal';
 import {ProductsPage} from './components/ProductsPage';
 import {ReportsPage} from './components/ReportsPage';
 import {SettingsPage} from './components/SettingsPage';
 import {
   DEFAULT_STORE_SETTINGS,
+  exportAllDataSnapshot,
+  getDataCounts,
   loadStoreSettings,
   removeSeededTestProducts,
   saveStoreSettings,
@@ -26,6 +33,20 @@ import {
 import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {usePWAUpdate} from './hooks/usePWAUpdate';
 import {applyThemeToDocument, type ThemeId} from './themes';
+import {
+  buildBackupPayload,
+  createBackupFilename,
+  downloadBackupFile,
+} from './utils/backup';
+import {
+  evaluateBackupReminder,
+  isOnboardingDone,
+  markOnboardingDone,
+  recordBackupCompleted,
+  requestPersistentStorage,
+  snoozeBackupReminder,
+  type BackupReminderInfo,
+} from './utils/storagePersistence';
 
 type TabKey = 'kasir' | 'produk' | 'riwayat' | 'laporan' | 'pengaturan';
 
@@ -46,18 +67,47 @@ export default function App() {
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasActiveTransaction, setHasActiveTransaction] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [openAddProductNonce, setOpenAddProductNonce] = useState(0);
+  const [backupReminder, setBackupReminder] = useState<BackupReminderInfo>({
+    shouldRemind: false,
+    daysSinceBackup: 0,
+    hasNeverBackedUp: true,
+  });
+  const [isQuickBackingUp, setIsQuickBackingUp] = useState(false);
 
   const isOnline = useOnlineStatus();
   const {needRefresh, isUpdating, applyUpdate} = usePWAUpdate();
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadStoreSettings(), removeSeededTestProducts()]).then(([loaded]) => {
+    void requestPersistentStorage();
+
+    (async () => {
+      await removeSeededTestProducts();
+      const [loaded, counts, reminder] = await Promise.all([
+        loadStoreSettings(),
+        getDataCounts(),
+        evaluateBackupReminder(),
+      ]);
       if (!active) return;
       setSettings(loaded);
       applyThemeToDocument(loaded.themeId);
+      setBackupReminder(reminder);
+
+      if (
+        !isOnboardingDone() &&
+        loaded.updatedAt === 0 &&
+        counts.productCount === 0 &&
+        counts.transactionCount === 0
+      ) {
+        setShowOnboarding(true);
+      }
+
       setIsLoaded(true);
-    });
+    })();
+
     return () => {
       active = false;
     };
@@ -95,6 +145,46 @@ export default function App() {
     setHasActiveTransaction(active);
   }, []);
 
+  const handleOnboardingSkip = () => {
+    markOnboardingDone();
+    setShowOnboarding(false);
+    void requestPersistentStorage();
+  };
+
+  const handleOnboardingAddFirstProduct = () => {
+    markOnboardingDone();
+    setShowOnboarding(false);
+    setActiveTab('produk');
+    setOpenAddProductNonce((prev) => prev + 1);
+    void requestPersistentStorage();
+  };
+
+  const handleQuickBackup = async () => {
+    if (isQuickBackingUp) return;
+    setIsQuickBackingUp(true);
+    try {
+      const snapshot = await exportAllDataSnapshot();
+      const payload = buildBackupPayload(snapshot);
+      const filename = createBackupFilename(snapshot.settings.namaUsaha, 'backup');
+      downloadBackupFile(payload, filename);
+      recordBackupCompleted();
+      setBackupReminder({shouldRemind: false, daysSinceBackup: 0, hasNeverBackedUp: false});
+    } catch {
+      setActiveTab('pengaturan');
+    } finally {
+      setIsQuickBackingUp(false);
+    }
+  };
+
+  const handleSnoozeBackupReminder = () => {
+    snoozeBackupReminder(24);
+    setBackupReminder((prev) => ({...prev, shouldRemind: false}));
+  };
+
+  const handleBackupCompleted = useCallback(() => {
+    setBackupReminder({shouldRemind: false, daysSinceBackup: 0, hasNeverBackedUp: false});
+  }, []);
+
   const activeNav = NAV_ITEMS.find((item) => item.key === activeTab) ?? NAV_ITEMS[0];
   const containerWidthClass = activeTab === 'kasir' ? 'max-w-5xl' : 'max-w-3xl';
 
@@ -102,9 +192,9 @@ export default function App() {
     <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
       <header className="bg-surface border-b border-line">
         <div
-          className={`${containerWidthClass} mx-auto px-3 sm:px-4 h-15 flex items-center justify-between gap-3`}
+          className={`${containerWidthClass} mx-auto px-3 sm:px-4 h-15 flex items-center justify-between gap-2.5`}
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 bg-surface-subtle border border-line text-ink flex items-center justify-center overflow-hidden shrink-0">
               {settings.logoDataUrl ? (
                 <img
@@ -138,6 +228,15 @@ export default function App() {
               ·
             </span>
             <span className="hidden sm:inline text-muted">{activeNav.label}</span>
+            <button
+              type="button"
+              onClick={() => setIsHelpOpen(true)}
+              aria-label="Buka panduan bantuan"
+              className="min-h-[38px] inline-flex items-center gap-1.5 bg-surface-subtle border border-line px-2.5 py-1 text-xs font-bold text-ink hover:border-ink/50 transition-colors cursor-pointer"
+            >
+              <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Bantuan</span>
+            </button>
           </div>
         </div>
       </header>
@@ -182,6 +281,44 @@ export default function App() {
           </p>
         )}
 
+        {backupReminder.shouldRemind && !hasActiveTransaction && !showOnboarding && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="bg-warn-bg border border-warn-line px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+          >
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-warn-fg">
+                {backupReminder.hasNeverBackedUp
+                  ? `Sudah ${backupReminder.daysSinceBackup} hari belum backup data`
+                  : `Sudah ${backupReminder.daysSinceBackup} hari sejak backup terakhir`}
+              </p>
+              <p className="text-xs text-ink/80">
+                Simpan salinan data usaha ke file JSON agar aman jika perangkat bermasalah.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleQuickBackup()}
+                disabled={isQuickBackingUp}
+                className="min-h-[38px] inline-flex items-center gap-1.5 bg-accent text-accent-fg px-3 py-1.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{isQuickBackingUp ? 'Menyiapkan...' : 'Backup Sekarang'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSnoozeBackupReminder}
+                aria-label="Ingatkan nanti"
+                className="min-h-[38px] min-w-[38px] flex items-center justify-center border border-warn-line bg-surface text-ink hover:border-ink/40 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {!isLoaded ? (
           <div className="py-16 text-center text-sm text-muted">Memuat data usaha...</div>
         ) : (
@@ -194,7 +331,12 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'produk' && <ProductsPage />}
+            {activeTab === 'produk' && (
+              <ProductsPage
+                initialOpenAddNonce={openAddProductNonce}
+                onInitialAddHandled={() => setOpenAddProductNonce(0)}
+              />
+            )}
 
             {activeTab === 'riwayat' && <HistoryPage settings={settings} />}
 
@@ -207,11 +349,25 @@ export default function App() {
                 onSelectTheme={handleSelectTheme}
                 onSelectCashierLayout={handleSelectCashierLayout}
                 onRestoreComplete={handleRestoreComplete}
+                onBackupCompleted={handleBackupCompleted}
+                onOpenHelp={() => setIsHelpOpen(true)}
               />
             )}
           </>
         )}
       </main>
+
+      {showOnboarding && (
+        <OnboardingModal
+          settings={settings}
+          onSaveProfile={handleSaveProfile}
+          onSelectTheme={handleSelectTheme}
+          onSkip={handleOnboardingSkip}
+          onAddFirstProduct={handleOnboardingAddFirstProduct}
+        />
+      )}
+
+      {isHelpOpen && <HelpModal onClose={() => setIsHelpOpen(false)} />}
 
       <nav
         aria-label="Menu utama"

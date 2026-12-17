@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Check,
   Download,
+  HelpCircle,
   ImagePlus,
   LayoutGrid,
   List,
@@ -29,6 +30,8 @@ import {
   type ValidatedBackupPreview,
 } from '../utils/backup';
 import {formatDateTimeId} from '../utils/format';
+import {resizeLogoFile} from '../utils/image';
+import {recordBackupCompleted} from '../utils/storagePersistence';
 import {PWAInstallButton} from './PWAInstallButton';
 
 interface SettingsPageProps {
@@ -42,41 +45,8 @@ interface SettingsPageProps {
   onSelectTheme: (themeId: ThemeId) => Promise<void>;
   onSelectCashierLayout: (layout: CashierLayout) => Promise<void>;
   onRestoreComplete: (restoredSettings: StoreSettings) => void;
-}
-
-function resizeLogoFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (!file.type.startsWith('image/')) {
-      reject(new Error('Pilih file gambar seperti PNG, JPG, atau WebP.'));
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Format gambar tidak dapat diproses.'));
-      img.onload = () => {
-        const maxSide = 256;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Browser tidak mendukung pemrosesan gambar.'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/png'));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
+  onBackupCompleted?: () => void;
+  onOpenHelp?: () => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -85,6 +55,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onSelectTheme,
   onSelectCashierLayout,
   onRestoreComplete,
+  onBackupCompleted,
+  onOpenHelp,
 }) => {
   const [namaUsaha, setNamaUsaha] = useState(settings.namaUsaha);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
@@ -194,6 +166,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       const payload = buildBackupPayload(snapshot);
       const filename = createBackupFilename(snapshot.settings.namaUsaha, 'backup');
       downloadBackupFile(payload, filename);
+      recordBackupCompleted();
+      onBackupCompleted?.();
       setBackupStatus({
         type: 'ok',
         text: `File backup "${filename}" berhasil diunduh.`,
@@ -302,6 +276,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       const payload = buildBackupPayload(snapshot);
       const filename = createBackupFilename(snapshot.settings.namaUsaha, 'backup');
       downloadBackupFile(payload, filename);
+      recordBackupCompleted();
+      onBackupCompleted?.();
       setResetModalBackupDone(true);
     } catch {
       setResetStatus({
@@ -634,6 +610,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </section>
 
       <PWAInstallButton />
+
+      {onOpenHelp && (
+        <button
+          type="button"
+          onClick={onOpenHelp}
+          className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-surface border border-line text-ink px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        >
+          <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Bantuan &amp; Panduan Penggunaan</span>
+        </button>
+      )}
 
       <section className="bg-surface border border-danger-line">
         <div className="px-4 py-3 border-b border-danger-line">

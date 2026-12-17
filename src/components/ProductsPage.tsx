@@ -14,7 +14,13 @@ import {
   type ProductType,
 } from '../db/indexedDb';
 import {formatRupiah, parseDigitsInput} from '../utils/format';
+import {requestPersistentStorage} from '../utils/storagePersistence';
 import {BarcodeScannerModal, isBarcodeScannerSupported} from './BarcodeScannerModal';
+
+interface ProductsPageProps {
+  initialOpenAddNonce?: number;
+  onInitialAddHandled?: () => void;
+}
 
 type FilterType = 'semua' | ProductType;
 
@@ -51,7 +57,10 @@ const SUGGESTED_UNITS = ['pcs', 'bungkus', 'porsi', 'cup', 'botol', 'kg', 'liter
 const ROW_HEIGHT = 60;
 const OVERSCAN_ROWS = 4;
 
-export const ProductsPage: React.FC = () => {
+export const ProductsPage: React.FC<ProductsPageProps> = ({
+  initialOpenAddNonce = 0,
+  onInitialAddHandled,
+}) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -89,6 +98,19 @@ export const ProductsPage: React.FC = () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (initialOpenAddNonce > 0) {
+      setForm({
+        ...EMPTY_FORM,
+        jenis: 'produk',
+      });
+      setFormError(null);
+      setFeedback(null);
+      setIsFormOpen(true);
+      onInitialAddHandled?.();
+    }
+  }, [initialOpenAddNonce, onInitialAddHandled]);
 
   useEffect(() => {
     const el = scrollContainerRef.current;
@@ -263,6 +285,7 @@ export const ProductsPage: React.FC = () => {
       });
 
       setIsFormOpen(false);
+      void requestPersistentStorage();
       setFeedback({
         type: 'ok',
         text: form.id ? 'Data berhasil diperbarui.' : 'Produk atau jasa berhasil ditambahkan.',
