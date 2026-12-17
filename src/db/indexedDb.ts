@@ -38,6 +38,8 @@ export type ProductInput = {
 
 export type PaymentMethod = 'tunai' | 'transfer' | 'qris';
 
+export type TransactionStatus = 'selesai' | 'dibatalkan';
+
 export interface TransactionLineItem {
   productId: string;
   jenis: ProductType;
@@ -59,6 +61,10 @@ export interface TransactionRecord {
   metodePembayaran: PaymentMethod;
   jumlahBayar: number;
   kembalian: number;
+  status?: TransactionStatus;
+  canceledAt?: number | null;
+  cancelReason?: string | null;
+  stockRestored?: boolean;
 }
 
 export interface CreateTransactionInput {
@@ -388,6 +394,10 @@ export async function createTransaction(
             metodePembayaran: input.metodePembayaran,
             jumlahBayar,
             kembalian,
+            status: 'selesai',
+            canceledAt: null,
+            cancelReason: null,
+            stockRestored: false,
           };
 
           for (const updatedProduct of productsToUpdate) {
@@ -471,6 +481,117 @@ export async function loadTransactions(): Promise<TransactionRecord[]> {
   } catch {
     return [];
   }
+}
+
+export async function cancelTransaction(
+  transactionId: string,
+  reason: string,
+): Promise<TransactionRecord> {
+  const trimmedReason = reason.trim();
+  if (!trimmedReason) {
+    throw new Error('Alasan pembatalan wajib diisi.');
+  }
+
+  const db = await openDatabase();
+  return await new Promise<TransactionRecord>((resolve, reject) => {
+    const tx = db.transaction([STORE_TRANSACTIONS, STORE_PRODUCTS], 'readwrite');
+    const txStore = tx.objectStore(STORE_TRANSACTIONS);
+    const productStore = tx.objectStore(STORE_PRODUCTS);
+
+    let settled = false;
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      try {
+        tx.abort();
+      } catch {
+        // ignore
+      }
+      reject(new Error(message));
+    };
+
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Pembatalan transaksi dibatalkan.'));
+      }
+    };
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error ?? new Error('Gagal membatalkan transaksi.'));
+      }
+    };
+    tx.oncomplete = () => {
+      db.close();
+    };
+
+    const getTxReq = txStore.get(transactionId);
+    getTxReq.onerror = () => fail('Gagal membaca transaksi.');
+    getTxReq.onsuccess = () => {
+      const record = getTxReq.result as TransactionRecord | undefined;
+      if (!record) {
+        fail('Transaksi tidak ditemukan.');
+        return;
+      }
+
+      if (record.status === 'dibatalkan' || record.stockRestored === true) {
+        fail('Transaksi ini sudah pernah dibatalkan.');
+        return;
+      }
+
+      const qtyByProduct = new Map<string, number>();
+      for (const line of record.items) {
+        const q = Math.max(0, Math.trunc(line.qty));
+        if (q > 0) {
+          qtyByProduct.set(line.productId, (qtyByProduct.get(line.productId) ?? 0) + q);
+        }
+      }
+
+      const entries = Array.from(qtyByProduct.entries());
+      const now = Date.now();
+      let idx = 0;
+
+      const restoreNextProduct = () => {
+        if (idx >= entries.length) {
+          const updatedRecord: TransactionRecord = {
+            ...record,
+            status: 'dibatalkan',
+            canceledAt: now,
+            cancelReason: trimmedReason,
+            stockRestored: true,
+          };
+
+          const putReq = txStore.put(updatedRecord);
+          putReq.onerror = () => fail('Gagal menyimpan status batal transaksi.');
+          putReq.onsuccess = () => {
+            settled = true;
+            resolve(updatedRecord);
+          };
+          return;
+        }
+
+        const [productId, restoreQty] = entries[idx];
+        idx += 1;
+
+        const prodReq = productStore.get(productId);
+        prodReq.onerror = () => restoreNextProduct();
+        prodReq.onsuccess = () => {
+          const product = prodReq.result as ProductItem | undefined;
+          if (product && product.jenis === 'produk' && product.stok !== null) {
+            productStore.put({
+              ...product,
+              stok: Math.max(0, Math.trunc(product.stok)) + restoreQty,
+              updatedAt: now,
+            });
+          }
+          restoreNextProduct();
+        };
+      };
+
+      restoreNextProduct();
+    };
+  });
 }
 
 export interface AllDatabaseSnapshot {

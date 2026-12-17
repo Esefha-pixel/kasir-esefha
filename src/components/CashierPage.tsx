@@ -1,6 +1,5 @@
 import {
   Banknote,
-  CheckCircle2,
   Landmark,
   Minus,
   Package,
@@ -19,11 +18,14 @@ import {
   type PaymentMethod,
   type ProductItem,
   type ProductType,
+  type StoreSettings,
   type TransactionRecord,
 } from '../db/indexedDb';
-import {formatDateTimeId, formatRupiah, parseDigitsInput} from '../utils/format';
+import {formatRupiah, parseDigitsInput} from '../utils/format';
+import {ReceiptModal} from './ReceiptModal';
 
 interface CashierPageProps {
+  settings: StoreSettings;
   onGoToProducts: () => void;
 }
 
@@ -38,7 +40,7 @@ type MobileSection = 'katalog' | 'keranjang';
 
 const QUICK_CASH_AMOUNTS = [10000, 20000, 50000, 100000];
 
-export const CashierPage: React.FC<CashierPageProps> = ({onGoToProducts}) => {
+export const CashierPage: React.FC<CashierPageProps> = ({settings, onGoToProducts}) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -267,12 +269,6 @@ export const CashierPage: React.FC<CashierPageProps> = ({onGoToProducts}) => {
       submittingLockRef.current = false;
       setIsSubmitting(false);
     }
-  };
-
-  const paymentLabel = (method: PaymentMethod): string => {
-    if (method === 'tunai') return 'Tunai';
-    if (method === 'transfer') return 'Transfer';
-    return 'QRIS';
   };
 
   if (isLoading) {
@@ -814,84 +810,14 @@ export const CashierPage: React.FC<CashierPageProps> = ({onGoToProducts}) => {
       </div>
 
       {completedTx && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="receipt-title"
-        >
-          <div className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl">
-            <div className="p-5 overflow-y-auto space-y-4">
-              <div className="flex flex-col items-center text-center pt-1">
-                <div className="w-12 h-12 rounded-2xl bg-ok-bg text-ok-fg flex items-center justify-center mb-3">
-                  <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
-                </div>
-                <h2 id="receipt-title" className="text-lg font-bold text-ink">
-                  Transaksi Berhasil
-                </h2>
-                <p className="mt-1 text-xs text-muted tabular-nums">
-                  {completedTx.id} · {formatDateTimeId(completedTx.createdAt)}
-                </p>
-              </div>
-
-              <ul className="border-t border-b border-line divide-y divide-line text-sm">
-                {completedTx.items.map((line) => (
-                  <li key={line.productId} className="py-2.5 flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-ink truncate">{line.namaSaatDijual}</p>
-                      <p className="text-xs text-muted tabular-nums">
-                        {line.qty} {line.satuanSaatDijual || 'item'} x{' '}
-                        {formatRupiah(line.hargaJualSaatDijual)}
-                      </p>
-                    </div>
-                    <span className="font-semibold text-ink tabular-nums shrink-0">
-                      {formatRupiah(line.subtotal)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="space-y-1.5 text-sm">
-                <div className="flex items-center justify-between text-muted">
-                  <span>Subtotal</span>
-                  <span className="tabular-nums text-ink">{formatRupiah(completedTx.subtotal)}</span>
-                </div>
-                {completedTx.diskon > 0 && (
-                  <div className="flex items-center justify-between text-muted">
-                    <span>Diskon</span>
-                    <span className="tabular-nums text-danger-fg">
-                      -{formatRupiah(completedTx.diskon)}
-                    </span>
-                  </div>
-                )}
-                <div className="flex items-center justify-between font-bold text-base text-ink pt-1 border-t border-line">
-                  <span>Total</span>
-                  <span className="tabular-nums">{formatRupiah(completedTx.total)}</span>
-                </div>
-                <div className="flex items-center justify-between text-muted pt-1">
-                  <span>Bayar ({paymentLabel(completedTx.metodePembayaran)})</span>
-                  <span className="tabular-nums text-ink">
-                    {formatRupiah(completedTx.jumlahBayar)}
-                  </span>
-                </div>
-                {completedTx.metodePembayaran === 'tunai' && (
-                  <div className="flex items-center justify-between font-bold text-ok-fg">
-                    <span>Kembalian</span>
-                    <span className="tabular-nums">{formatRupiah(completedTx.kembalian)}</span>
-                  </div>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setCompletedTx(null)}
-                className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
-              >
-                Transaksi Baru
-              </button>
-            </div>
-          </div>
-        </div>
+        <ReceiptModal
+          transaction={completedTx}
+          settings={settings}
+          title="Transaksi Berhasil"
+          showSuccessBanner
+          closeLabel="Transaksi Baru"
+          onClose={() => setCompletedTx(null)}
+        />
       )}
     </div>
   );

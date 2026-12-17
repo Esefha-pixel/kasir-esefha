@@ -250,6 +250,17 @@ function normalizeTransaction(raw: unknown): TransactionRecord {
       ? Math.round(raw.kembalian)
       : Math.max(0, jumlahBayar - total);
 
+  const status = raw.status === 'dibatalkan' ? 'dibatalkan' : 'selesai';
+  const canceledAt =
+    typeof raw.canceledAt === 'number' && Number.isFinite(raw.canceledAt)
+      ? raw.canceledAt
+      : null;
+  const cancelReason =
+    typeof raw.cancelReason === 'string' && raw.cancelReason.trim().length > 0
+      ? raw.cancelReason.trim()
+      : null;
+  const stockRestored = raw.stockRestored === true || status === 'dibatalkan';
+
   return {
     id: raw.id,
     createdAt: raw.createdAt,
@@ -260,6 +271,10 @@ function normalizeTransaction(raw: unknown): TransactionRecord {
     metodePembayaran,
     jumlahBayar,
     kembalian,
+    status,
+    canceledAt,
+    cancelReason,
+    stockRestored,
   };
 }
 

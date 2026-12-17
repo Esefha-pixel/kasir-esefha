@@ -1,7 +1,15 @@
-import {BarChart3, Calculator, Package, Settings, Store} from 'lucide-react';
+import {
+  BarChart3,
+  Calculator,
+  Package,
+  ReceiptText,
+  Settings,
+  Store,
+} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {CashierPage} from './components/CashierPage';
 import {EmptyTabPage} from './components/EmptyTabPage';
+import {HistoryPage} from './components/HistoryPage';
 import {ProductsPage} from './components/ProductsPage';
 import {SettingsPage} from './components/SettingsPage';
 import {
@@ -12,7 +20,7 @@ import {
 } from './db/indexedDb';
 import {applyThemeToDocument, type ThemeId} from './themes';
 
-type TabKey = 'kasir' | 'produk' | 'laporan' | 'pengaturan';
+type TabKey = 'kasir' | 'produk' | 'riwayat' | 'laporan' | 'pengaturan';
 
 const NAV_ITEMS: Array<{
   key: TabKey;
@@ -21,6 +29,7 @@ const NAV_ITEMS: Array<{
 }> = [
   {key: 'kasir', label: 'Kasir', icon: Calculator},
   {key: 'produk', label: 'Produk', icon: Package},
+  {key: 'riwayat', label: 'Riwayat', icon: ReceiptText},
   {key: 'laporan', label: 'Laporan', icon: BarChart3},
   {key: 'pengaturan', label: 'Pengaturan', icon: Settings},
 ];
@@ -100,10 +109,15 @@ export default function App() {
         ) : (
           <>
             {activeTab === 'kasir' && (
-              <CashierPage onGoToProducts={() => setActiveTab('produk')} />
+              <CashierPage
+                settings={settings}
+                onGoToProducts={() => setActiveTab('produk')}
+              />
             )}
 
             {activeTab === 'produk' && <ProductsPage />}
+
+            {activeTab === 'riwayat' && <HistoryPage settings={settings} />}
 
             {activeTab === 'laporan' && (
               <EmptyTabPage
@@ -129,7 +143,7 @@ export default function App() {
         aria-label="Menu utama"
         className="fixed bottom-0 left-0 right-0 z-40 bg-nav backdrop-blur-md border-t border-line pb-safe"
       >
-        <div className="max-w-3xl mx-auto grid grid-cols-4 h-16">
+        <div className="max-w-3xl mx-auto grid grid-cols-5 h-16">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.key;
@@ -144,7 +158,7 @@ export default function App() {
                 }`}
               >
                 <span
-                  className={`flex items-center justify-center w-12 h-7 rounded-xl transition-colors ${
+                  className={`flex items-center justify-center w-11 h-7 rounded-xl transition-colors ${
                     isActive ? 'bg-accent-soft text-accent-soft-fg' : ''
                   }`}
                 >

@@ -187,3 +187,38 @@
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+.receipt-print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: 58mm auto;
+    margin: 0;
+  }
+
+  html,
+  body {
+    width: 58mm;
+    margin: 0;
+    padding: 0;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  body > #root {
+    display: none !important;
+  }
+
+  .receipt-print-root {
+    display: block !important;
+    width: 58mm;
+    padding: 3mm 3mm 6mm 3mm;
+    background: #ffffff;
+    color: #000000;
+    font-family: "Courier New", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+}
