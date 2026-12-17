@@ -38,6 +38,7 @@ interface CashierPageProps {
   settings: StoreSettings;
   onGoToProducts: () => void;
   onTransactionStateChange?: (hasActiveTransaction: boolean) => void;
+  isTrialExpired?: boolean;
 }
 
 interface CartEntry {
@@ -66,6 +67,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   settings,
   onGoToProducts,
   onTransactionStateChange,
+  isTrialExpired = false,
 }) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [soldCounts, setSoldCounts] = useState<Map<string, number>>(() => new Map());
@@ -472,6 +474,11 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   const handleCheckout = async () => {
     if (submittingLockRef.current || isSubmitting) return;
     setErrorMessage(null);
+
+    if (isTrialExpired) {
+      setErrorMessage('Masa trial Anda telah berakhir. Transaksi baru tidak dapat diproses.');
+      return;
+    }
 
     if (detailedCart.length === 0) {
       setErrorMessage('Pilih minimal satu produk atau jasa terlebih dahulu.');
@@ -1326,13 +1333,18 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                     type="button"
                     onClick={handleCheckout}
                     disabled={
+                      isTrialExpired ||
                       isSubmitting ||
                       detailedCart.length === 0 ||
                       (paymentMethod === 'tunai' && (cashInput.trim() === '' || isCashInsufficient))
                     }
                     className="w-full min-h-[52px] bg-accent text-accent-fg text-base font-bold hover:bg-accent-hover active:scale-[0.99] transition-colors duration-150 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    {isSubmitting ? 'Memproses...' : `Bayar ${formatRupiah(grandTotal)}`}
+                    {isTrialExpired
+                      ? 'Trial Berakhir'
+                      : isSubmitting
+                        ? 'Memproses...'
+                        : `Bayar ${formatRupiah(grandTotal)}`}
                   </button>
                 </div>
               )}

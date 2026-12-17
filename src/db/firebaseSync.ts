@@ -13,6 +13,7 @@ import {
   setDoc,
   startAfter,
   updateDoc,
+  Timestamp,
   where,
   writeBatch,
   type DocumentData,
@@ -319,6 +320,45 @@ function parseCloudStoreSettings(data: Record<string, unknown>): StoreSettings {
   };
 }
 
+export interface TrialStatusInfo {
+  isExpired: boolean;
+  trialEndsAt: number | null;
+  isLifetimeLicensed: boolean;
+}
+
+const TRIAL_STORAGE_KEY = 'kasir_esefha_trial_info_v1';
+
+export function cacheTrialStatusLocally(trialEndsAtMs: number, isLifetime: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      TRIAL_STORAGE_KEY,
+      JSON.stringify({trialEndsAt: trialEndsAtMs, isLifetime}),
+    );
+  } catch {
+    // ignore
+  }
+}
+
+export function getTrialStatus(): TrialStatusInfo {
+  if (typeof window === 'undefined') {
+    return {isExpired: false, trialEndsAt: null, isLifetimeLicensed: false};
+  }
+  try {
+    const raw = window.localStorage.getItem(TRIAL_STORAGE_KEY);
+    if (!raw) {
+      return {isExpired: false, trialEndsAt: null, isLifetimeLicensed: false};
+    }
+    const parsed = JSON.parse(raw) as {trialEndsAt?: number; isLifetime?: boolean};
+    const trialEndsAt = Number(parsed.trialEndsAt) || Date.now() + 14 * 86400000;
+    const isLifetimeLicensed = Boolean(parsed.isLifetime);
+    const isExpired = !isLifetimeLicensed && Date.now() > trialEndsAt;
+    return {isExpired, trialEndsAt, isLifetimeLicensed};
+  } catch {
+    return {isExpired: false, trialEndsAt: null, isLifetimeLicensed: false};
+  }
+}
+
 export async function ensureUserRootDocument(user: User): Promise<void> {
   const userPath = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
@@ -337,13 +377,17 @@ export async function ensureUserRootDocument(user: User): Promise<void> {
 
   if (!snap.exists()) {
     try {
+      const trialEndsAtDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
       await setDoc(userRef, {
         uid: user.uid,
         email,
         displayName,
+        trial_ends_at: Timestamp.fromDate(trialEndsAtDate),
+        is_lifetime_licensed: false,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      cacheTrialStatusLocally(trialEndsAtDate.getTime(), false);
     } catch (error) {
       if (isPermissionError(error)) {
         handleFirestoreError(error, OperationType.CREATE, userPath);
@@ -352,6 +396,14 @@ export async function ensureUserRootDocument(user: User): Promise<void> {
     }
   } else {
     const existing = snap.data();
+    const trialEndsAtMs = existing.trial_ends_at?.toMillis
+      ? existing.trial_ends_at.toMillis()
+      : existing.trial_ends_at?.seconds
+        ? existing.trial_ends_at.seconds * 1000
+        : Date.now() + 14 * 86400000;
+    const isLifetimeLicensed = Boolean(existing.is_lifetime_licensed);
+    cacheTrialStatusLocally(trialEndsAtMs, isLifetimeLicensed);
+
     if (existing.email !== email || existing.displayName !== displayName) {
       try {
         await updateDoc(userRef, {

@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   BarChart3,
   Calculator,
   Download,
@@ -23,9 +24,11 @@ import {ReportsPage} from './components/ReportsPage';
 import {SettingsPage} from './components/SettingsPage';
 import {
   getLastCloudSyncAt,
+  getTrialStatus,
   hasPendingCloudChanges,
   processLocalChangeForCloud,
   syncAllWithCloud,
+  type TrialStatusInfo,
 } from './db/firebaseSync';
 import {
   DEFAULT_STORE_SETTINGS,
@@ -91,6 +94,7 @@ export default function App() {
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(() => getLastCloudSyncAt());
   const [hasPendingCloud, setHasPendingCloud] = useState<boolean>(() => hasPendingCloudChanges());
+  const [trialStatus, setTrialStatus] = useState<TrialStatusInfo>(() => getTrialStatus());
   const [cloudSyncRevision, setCloudSyncRevision] = useState(0);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<{
     type: 'ok' | 'error';
@@ -142,6 +146,7 @@ export default function App() {
       const summary = await syncAllWithCloud();
       setLastCloudSyncAt(summary.syncedAt);
       setHasPendingCloud(hasPendingCloudChanges());
+      setTrialStatus(getTrialStatus());
       if (summary.updatedSettings) {
         setSettings(summary.updatedSettings);
         applyThemeToDocument(summary.updatedSettings.themeId);
@@ -162,6 +167,7 @@ export default function App() {
       }
     } catch (error) {
       setHasPendingCloud(hasPendingCloudChanges());
+      setTrialStatus(getTrialStatus());
       if (showFeedback) {
         setCloudSyncStatus({
           type: 'error',
@@ -180,6 +186,7 @@ export default function App() {
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
+      setTrialStatus(getTrialStatus());
       if (user && user.emailVerified && navigator.onLine) {
         void runCloudSync(false);
       }
@@ -458,6 +465,16 @@ export default function App() {
           </div>
         )}
 
+        {trialStatus.isExpired && (
+          <div
+            role="alert"
+            className="bg-danger-bg border border-danger-line text-danger-fg px-4 py-3 text-sm font-bold flex items-center gap-2"
+          >
+            <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span>⚠️ Masa trial Anda telah berakhir. Hubungi admin untuk aktivasi lisensi lifetime.</span>
+          </div>
+        )}
+
         {!isLoaded ? (
           <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
             <img
@@ -478,6 +495,7 @@ export default function App() {
                 settings={settings}
                 onGoToProducts={() => setActiveTab('produk')}
                 onTransactionStateChange={handleTransactionStateChange}
+                isTrialExpired={trialStatus.isExpired}
               />
             )}
 
@@ -486,6 +504,7 @@ export default function App() {
                 key={`produk-${cloudSyncRevision}`}
                 initialOpenAddNonce={openAddProductNonce}
                 onInitialAddHandled={() => setOpenAddProductNonce(0)}
+                isTrialExpired={trialStatus.isExpired}
               />
             )}
 

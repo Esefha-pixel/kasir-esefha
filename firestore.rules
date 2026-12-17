@@ -34,14 +34,21 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/users/$(userId));
     }
 
+    function isTrialActive(userId) {
+      let userDoc = get(/databases/$(database)/documents/users/$(userId));
+      return (userDoc.data.trial_ends_at > request.time) || (userDoc.data.is_lifetime_licensed == true);
+    }
+
     function isValidUserDoc(data, userId) {
-      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'trial_ends_at', 'is_lifetime_licensed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'trial_ends_at', 'is_lifetime_licensed', 'createdAt', 'updatedAt'])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
         && data.uid == userId
         && data.email is string && data.email.size() <= 320
         && data.displayName is string && data.displayName.size() <= 120
+        && data.trial_ends_at is timestamp
+        && data.is_lifetime_licensed is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -164,6 +171,8 @@ service cloud.firestore {
         && isValidUserDoc(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
+        && incoming().trial_ends_at == existing().trial_ends_at
+        && incoming().is_lifetime_licensed == existing().is_lifetime_licensed
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
       allow delete: if false;
@@ -195,7 +204,8 @@ service cloud.firestore {
           && isValidProduct(incoming(), userId, productId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && userExists(userId);
+          && userExists(userId)
+          && isTrialActive(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && isValidProduct(incoming(), userId, productId)
           && incoming().id == existing().id
@@ -213,9 +223,11 @@ service cloud.firestore {
               'stok', 'clientUpdatedAt', 'updatedAt'
             ])
           )
-          && userExists(userId);
+          && userExists(userId)
+          && isTrialActive(userId);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(productId)
-          && userExists(userId);
+          && userExists(userId)
+          && isTrialActive(userId);
       }
 
       match /transactions/{transactionId} {
@@ -229,7 +241,8 @@ service cloud.firestore {
             incoming().status == 'selesai' ||
             (incoming().status == 'dibatalkan' && incoming().cancelReason is string)
           )
-          && userExists(userId);
+          && userExists(userId)
+          && isTrialActive(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
           && isValidTransaction(incoming(), userId, transactionId)
           && existing().status == 'selesai'
@@ -244,7 +257,8 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'status', 'canceledAt', 'cancelReason', 'stockRestored', 'updatedAt'
           ])
-          && userExists(userId);
+          && userExists(userId)
+          && isTrialActive(userId);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
           && userExists(userId);
       }

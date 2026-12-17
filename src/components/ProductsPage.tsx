@@ -20,6 +20,7 @@ import {BarcodeScannerModal, isBarcodeScannerSupported} from './BarcodeScannerMo
 interface ProductsPageProps {
   initialOpenAddNonce?: number;
   onInitialAddHandled?: () => void;
+  isTrialExpired?: boolean;
 }
 
 type FilterType = 'semua' | ProductType;
@@ -60,6 +61,7 @@ const OVERSCAN_ROWS = 4;
 export const ProductsPage: React.FC<ProductsPageProps> = ({
   initialOpenAddNonce = 0,
   onInitialAddHandled,
+  isTrialExpired = false,
 }) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -202,6 +204,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   );
 
   const openAddForm = () => {
+    if (isTrialExpired) {
+      setFeedback({type: 'error', text: 'Masa trial Anda telah berakhir. Tambah produk dinonaktifkan.'});
+      return;
+    }
     setForm({
       ...EMPTY_FORM,
       jenis: filterType === 'jasa' ? 'jasa' : 'produk',
@@ -212,6 +218,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   };
 
   const openEditForm = (item: ProductItem) => {
+    if (isTrialExpired) {
+      setFeedback({type: 'error', text: 'Masa trial Anda telah berakhir. Edit produk dinonaktifkan.'});
+      return;
+    }
     setForm({
       id: item.id,
       jenis: item.jenis,
@@ -506,7 +516,13 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => setItemToDelete(item)}
+                        onClick={() => {
+                          if (isTrialExpired) {
+                            setFeedback({type: 'error', text: 'Masa trial Anda telah berakhir. Hapus produk dinonaktifkan.'});
+                            return;
+                          }
+                          setItemToDelete(item);
+                        }}
                         aria-label={`Hapus ${item.nama}`}
                         className="min-h-[40px] min-w-[40px] flex items-center justify-center text-danger-fg hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ink"
                       >
