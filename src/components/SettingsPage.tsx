@@ -37,6 +37,7 @@ import {
 import {formatDateTimeId} from '../utils/format';
 import {resizeLogoFile} from '../utils/image';
 import {recordBackupCompleted} from '../utils/storagePersistence';
+import {getTrialDaysRemaining, getTrialStatus} from '../db/firebaseSync';
 import {PWAInstallButton} from './PWAInstallButton';
 
 interface SettingsPageProps {
@@ -661,21 +662,47 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </button>
           ) : (
             <>
-              <div className="bg-surface-subtle border border-line px-3.5 py-2.5 space-y-1">
-                <p className="text-sm font-bold text-ink truncate">
-                  {firebaseUser.displayName || firebaseUser.email || 'Akun Google'}
-                </p>
-                {firebaseUser.email && (
-                  <p className="text-xs text-muted truncate">{firebaseUser.email}</p>
-                )}
-                <p className="font-kasir-num text-xs text-muted pt-0.5">
-                  {hasPendingCloud
-                    ? 'Ada perubahan lokal menunggu koneksi untuk disinkronkan.'
-                    : lastCloudSyncAt
-                      ? `Terakhir sinkron: ${formatDateTimeId(lastCloudSyncAt)}`
-                      : 'Siap menyinkronkan data dengan cloud.'}
-                </p>
-              </div>
+              {(() => {
+                const trialDays = getTrialDaysRemaining();
+                const trialStatus = getTrialStatus();
+                return (
+                  <div className="bg-surface-subtle border border-line px-3.5 py-2.5 space-y-1">
+                    <p className="text-sm font-bold text-ink truncate">
+                      {firebaseUser.displayName || firebaseUser.email || 'Akun Google'}
+                    </p>
+                    {firebaseUser.email && (
+                      <p className="text-xs text-muted truncate">{firebaseUser.email}</p>
+                    )}
+                    <p className="font-kasir-num text-xs text-muted pt-0.5">
+                      {hasPendingCloud
+                        ? 'Ada perubahan lokal menunggu koneksi untuk disinkronkan.'
+                        : lastCloudSyncAt
+                          ? `Terakhir sinkron: ${formatDateTimeId(lastCloudSyncAt)}`
+                          : 'Siap menyinkronkan data dengan cloud.'}
+                    </p>
+                    <div className="pt-2 mt-1 border-t border-line flex items-center justify-between text-xs">
+                      <span className="text-muted font-medium">Status Lisensi</span>
+                      <span
+                        className={`font-bold ${
+                          trialStatus.isExpired
+                            ? 'text-danger-fg'
+                            : trialDays >= 0 && trialDays <= 3
+                              ? 'text-warn-fg'
+                              : 'text-ok-fg'
+                        }`}
+                      >
+                        {trialStatus.isLifetimeLicensed
+                          ? 'Lisensi Lifetime Aktif'
+                          : trialStatus.isExpired
+                            ? 'Masa Trial Berakhir'
+                            : trialDays === 0
+                              ? 'Trial Berakhir Hari Ini'
+                              : `Masa Trial · Sisa ${trialDays} hari`}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button

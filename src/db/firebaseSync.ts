@@ -359,6 +359,15 @@ export function getTrialStatus(): TrialStatusInfo {
   }
 }
 
+export function getTrialDaysRemaining(): number {
+  const status = getTrialStatus();
+  if (status.isLifetimeLicensed) return -1;
+  if (!status.trialEndsAt) return 14;
+  const diffMs = status.trialEndsAt - Date.now();
+  if (diffMs <= 0) return 0;
+  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+}
+
 export async function ensureUserRootDocument(user: User): Promise<void> {
   const userPath = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
