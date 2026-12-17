@@ -1,0 +1,323 @@
+import {
+  DEFAULT_STORE_SETTINGS,
+  type AllDatabaseSnapshot,
+  type PaymentMethod,
+  type ProductItem,
+  type ProductType,
+  type StoreSettings,
+  type TransactionLineItem,
+  type TransactionRecord,
+} from '../db/indexedDb';
+import {THEMES, type ThemeId} from '../themes';
+
+export const BACKUP_APP_ID = 'kasir-esefha';
+export const BACKUP_SCHEMA_VERSION = 1;
+
+export interface KasirBackupFile {
+  app: typeof BACKUP_APP_ID;
+  version: number;
+  exportedAt: number;
+  data: AllDatabaseSnapshot;
+}
+
+export interface ValidatedBackupPreview {
+  version: number;
+  exportedAt: number | null;
+  namaUsaha: string;
+  productCount: number;
+  transactionCount: number;
+  snapshot: AllDatabaseSnapshot;
+}
+
+const VALID_THEME_IDS = new Set<ThemeId>(THEMES.map((t) => t.id));
+const VALID_PRODUCT_TYPES = new Set<ProductType>(['produk', 'jasa']);
+const VALID_PAYMENT_METHODS = new Set<PaymentMethod>(['tunai', 'transfer', 'qris']);
+
+export function buildBackupPayload(snapshot: AllDatabaseSnapshot): KasirBackupFile {
+  return {
+    app: BACKUP_APP_ID,
+    version: BACKUP_SCHEMA_VERSION,
+    exportedAt: Date.now(),
+    data: snapshot,
+  };
+}
+
+function sanitizeFilenamePart(raw: string): string {
+  const cleaned = raw
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  return cleaned || 'kasir-esefha';
+}
+
+function formatDateForFilename(timestamp: number): string {
+  const d = new Date(timestamp);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function createBackupFilename(namaUsaha: string, prefix = 'backup'): string {
+  const slug = sanitizeFilenamePart(namaUsaha);
+  const datePart = formatDateForFilename(Date.now());
+  return `${prefix}-${slug}-${datePart}.json`;
+}
+
+export function downloadBackupFile(payload: KasirBackupFile, filename: string): void {
+  const jsonString = JSON.stringify(payload, null, 2);
+  const blob = new Blob([jsonString], {type: 'application/json;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+
+  try {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeSettings(raw: unknown): StoreSettings {
+  if (!isRecord(raw)) {
+    throw new Error('Data pengaturan di file backup tidak valid.');
+  }
+
+  const themeCandidate = raw.themeId as ThemeId;
+  const themeId: ThemeId = VALID_THEME_IDS.has(themeCandidate)
+    ? themeCandidate
+    : DEFAULT_STORE_SETTINGS.themeId;
+
+  return {
+    id: 'store_profile',
+    namaUsaha:
+      typeof raw.namaUsaha === 'string' && raw.namaUsaha.trim().length > 0
+        ? raw.namaUsaha.trim().slice(0, 80)
+        : DEFAULT_STORE_SETTINGS.namaUsaha,
+    logoDataUrl:
+      typeof raw.logoDataUrl === 'string' && raw.logoDataUrl.startsWith('data:image/')
+        ? raw.logoDataUrl
+        : null,
+    alamat: typeof raw.alamat === 'string' ? raw.alamat.slice(0, 240) : '',
+    whatsapp: typeof raw.whatsapp === 'string' ? raw.whatsapp.slice(0, 30) : '',
+    themeId,
+    updatedAt: typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt)
+      ? raw.updatedAt
+      : Date.now(),
+  };
+}
+
+function normalizeProduct(raw: unknown): ProductItem {
+  if (!isRecord(raw)) {
+    throw new Error('Format data produk di file backup tidak valid.');
+  }
+  if (typeof raw.id !== 'string' || !raw.id.trim()) {
+    throw new Error('Ada produk tanpa ID di file backup.');
+  }
+  if (typeof raw.nama !== 'string' || !raw.nama.trim()) {
+    throw new Error('Ada produk tanpa nama di file backup.');
+  }
+  if (typeof raw.hargaJual !== 'number' || !Number.isFinite(raw.hargaJual) || raw.hargaJual < 0) {
+    throw new Error(`Harga jual produk "${raw.nama}" tidak valid.`);
+  }
+
+  const jenis: ProductType = VALID_PRODUCT_TYPES.has(raw.jenis as ProductType)
+    ? (raw.jenis as ProductType)
+    : 'produk';
+
+  const hargaModal =
+    typeof raw.hargaModal === 'number' && Number.isFinite(raw.hargaModal) && raw.hargaModal >= 0
+      ? Math.round(raw.hargaModal)
+      : null;
+
+  const stok =
+    jenis === 'jasa'
+      ? null
+      : typeof raw.stok === 'number' && Number.isFinite(raw.stok) && raw.stok >= 0
+        ? Math.round(raw.stok)
+        : null;
+
+  const now = Date.now();
+  return {
+    id: raw.id,
+    jenis,
+    nama: raw.nama.trim(),
+    hargaJual: Math.round(raw.hargaJual),
+    hargaModal,
+    kategori: typeof raw.kategori === 'string' ? raw.kategori.trim() : '',
+    satuan: typeof raw.satuan === 'string' ? raw.satuan.trim() : '',
+    stok,
+    createdAt:
+      typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : now,
+    updatedAt:
+      typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
+  };
+}
+
+function normalizeTransactionLine(raw: unknown): TransactionLineItem {
+  if (!isRecord(raw)) {
+    throw new Error('Format rincian item transaksi tidak valid.');
+  }
+  if (typeof raw.productId !== 'string' || typeof raw.namaSaatDijual !== 'string') {
+    throw new Error('Rincian produk pada transaksi tidak lengkap.');
+  }
+  if (
+    typeof raw.hargaJualSaatDijual !== 'number' ||
+    !Number.isFinite(raw.hargaJualSaatDijual) ||
+    typeof raw.qty !== 'number' ||
+    !Number.isFinite(raw.qty) ||
+    raw.qty <= 0
+  ) {
+    throw new Error('Harga atau jumlah item transaksi tidak valid.');
+  }
+
+  const jenis: ProductType = VALID_PRODUCT_TYPES.has(raw.jenis as ProductType)
+    ? (raw.jenis as ProductType)
+    : 'produk';
+  const hargaJualSaatDijual = Math.max(0, Math.round(raw.hargaJualSaatDijual));
+  const qty = Math.max(1, Math.trunc(raw.qty));
+
+  return {
+    productId: raw.productId,
+    jenis,
+    namaSaatDijual: raw.namaSaatDijual,
+    satuanSaatDijual: typeof raw.satuanSaatDijual === 'string' ? raw.satuanSaatDijual : '',
+    hargaJualSaatDijual,
+    hargaModalSaatDijual:
+      typeof raw.hargaModalSaatDijual === 'number' &&
+      Number.isFinite(raw.hargaModalSaatDijual) &&
+      raw.hargaModalSaatDijual >= 0
+        ? Math.round(raw.hargaModalSaatDijual)
+        : null,
+    qty,
+    subtotal:
+      typeof raw.subtotal === 'number' && Number.isFinite(raw.subtotal) && raw.subtotal >= 0
+        ? Math.round(raw.subtotal)
+        : hargaJualSaatDijual * qty,
+  };
+}
+
+function normalizeTransaction(raw: unknown): TransactionRecord {
+  if (!isRecord(raw)) {
+    throw new Error('Format data transaksi di file backup tidak valid.');
+  }
+  if (typeof raw.id !== 'string' || !raw.id.trim()) {
+    throw new Error('Ada transaksi tanpa ID di file backup.');
+  }
+  if (typeof raw.createdAt !== 'number' || !Number.isFinite(raw.createdAt)) {
+    throw new Error(`Waktu transaksi "${raw.id}" tidak valid.`);
+  }
+  if (!Array.isArray(raw.items)) {
+    throw new Error(`Daftar item transaksi "${raw.id}" tidak valid.`);
+  }
+
+  const metodePembayaran: PaymentMethod = VALID_PAYMENT_METHODS.has(
+    raw.metodePembayaran as PaymentMethod,
+  )
+    ? (raw.metodePembayaran as PaymentMethod)
+    : 'tunai';
+
+  const items = raw.items.map(normalizeTransactionLine);
+  const subtotal =
+    typeof raw.subtotal === 'number' && Number.isFinite(raw.subtotal) && raw.subtotal >= 0
+      ? Math.round(raw.subtotal)
+      : items.reduce((sum, line) => sum + line.subtotal, 0);
+  const diskon =
+    typeof raw.diskon === 'number' && Number.isFinite(raw.diskon) && raw.diskon >= 0
+      ? Math.min(subtotal, Math.round(raw.diskon))
+      : 0;
+  const total =
+    typeof raw.total === 'number' && Number.isFinite(raw.total) && raw.total >= 0
+      ? Math.round(raw.total)
+      : Math.max(0, subtotal - diskon);
+  const jumlahBayar =
+    typeof raw.jumlahBayar === 'number' && Number.isFinite(raw.jumlahBayar) && raw.jumlahBayar >= 0
+      ? Math.round(raw.jumlahBayar)
+      : total;
+  const kembalian =
+    typeof raw.kembalian === 'number' && Number.isFinite(raw.kembalian) && raw.kembalian >= 0
+      ? Math.round(raw.kembalian)
+      : Math.max(0, jumlahBayar - total);
+
+  return {
+    id: raw.id,
+    createdAt: raw.createdAt,
+    items,
+    subtotal,
+    diskon,
+    total,
+    metodePembayaran,
+    jumlahBayar,
+    kembalian,
+  };
+}
+
+export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('File bukan format JSON yang valid.');
+  }
+
+  if (!isRecord(parsed)) {
+    throw new Error('Struktur file backup tidak dikenali.');
+  }
+
+  if (parsed.app !== BACKUP_APP_ID) {
+    throw new Error('File ini bukan file backup resmi dari Kasir Esefha.');
+  }
+
+  if (
+    typeof parsed.version !== 'number' ||
+    !Number.isInteger(parsed.version) ||
+    parsed.version < 1
+  ) {
+    throw new Error('Nomor versi file backup tidak valid.');
+  }
+
+  if (parsed.version > BACKUP_SCHEMA_VERSION) {
+    throw new Error(
+      `Versi file backup (${parsed.version}) lebih baru dari versi aplikasi ini. Perbarui aplikasi terlebih dahulu.`,
+    );
+  }
+
+  if (!isRecord(parsed.data)) {
+    throw new Error('Isi data pada file backup tidak ditemukan.');
+  }
+
+  if (!Array.isArray(parsed.data.products) || !Array.isArray(parsed.data.transactions)) {
+    throw new Error('Daftar produk atau transaksi pada file backup tidak valid.');
+  }
+
+  const settings = normalizeSettings(parsed.data.settings);
+  const products = parsed.data.products.map(normalizeProduct);
+  const transactions = parsed.data.transactions.map(normalizeTransaction);
+
+  return {
+    version: parsed.version,
+    exportedAt:
+      typeof parsed.exportedAt === 'number' && Number.isFinite(parsed.exportedAt)
+        ? parsed.exportedAt
+        : null,
+    namaUsaha: settings.namaUsaha,
+    productCount: products.length,
+    transactionCount: transactions.length,
+    snapshot: {
+      settings,
+      products,
+      transactions,
+    },
+  };
+}

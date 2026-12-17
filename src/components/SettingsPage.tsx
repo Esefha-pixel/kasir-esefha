@@ -1,0 +1,552 @@
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  ImagePlus,
+  Store,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import React, {useEffect, useRef, useState} from 'react';
+import {
+  exportAllDataSnapshot,
+  restoreAllDataSnapshot,
+  type StoreSettings,
+} from '../db/indexedDb';
+import {THEMES, type ThemeId} from '../themes';
+import {
+  buildBackupPayload,
+  createBackupFilename,
+  downloadBackupFile,
+  parseAndValidateBackup,
+  type ValidatedBackupPreview,
+} from '../utils/backup';
+import {formatDateTimeId} from '../utils/format';
+import {PWAInstallButton} from './PWAInstallButton';
+
+interface SettingsPageProps {
+  settings: StoreSettings;
+  onSaveProfile: (profile: {
+    namaUsaha: string;
+    logoDataUrl: string | null;
+    alamat: string;
+    whatsapp: string;
+  }) => Promise<void>;
+  onSelectTheme: (themeId: ThemeId) => Promise<void>;
+  onRestoreComplete: (restoredSettings: StoreSettings) => void;
+}
+
+function resizeLogoFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      reject(new Error('Pilih file gambar seperti PNG, JPG, atau WebP.'));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Format gambar tidak dapat diproses.'));
+      img.onload = () => {
+        const maxSide = 256;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Browser tidak mendukung pemrosesan gambar.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export const SettingsPage: React.FC<SettingsPageProps> = ({
+  settings,
+  onSaveProfile,
+  onSelectTheme,
+  onRestoreComplete,
+}) => {
+  const [namaUsaha, setNamaUsaha] = useState(settings.namaUsaha);
+  const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
+  const [alamat, setAlamat] = useState(settings.alamat);
+  const [whatsapp, setWhatsapp] = useState(settings.whatsapp);
+  const [isSaving, setIsSaving] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{
+    type: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+
+  const [isBackingUp, setIsBackingUp] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<ValidatedBackupPreview | null>(null);
+  const [backupStatus, setBackupStatus] = useState<{
+    type: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setNamaUsaha(settings.namaUsaha);
+    setLogoDataUrl(settings.logoDataUrl);
+    setAlamat(settings.alamat);
+    setWhatsapp(settings.whatsapp);
+  }, [settings.namaUsaha, settings.logoDataUrl, settings.alamat, settings.whatsapp]);
+
+  const handleLogoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    try {
+      setStatusMessage(null);
+      const resized = await resizeLogoFile(file);
+      setLogoDataUrl(resized);
+      await onSaveProfile({
+        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
+        logoDataUrl: resized,
+        alamat: alamat.trim(),
+        whatsapp: whatsapp.trim(),
+      });
+      setStatusMessage({type: 'ok', text: 'Logo usaha tersimpan.'});
+    } catch (err) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal memuat logo.',
+      });
+    }
+  };
+
+  const handleRemoveLogo = async () => {
+    setLogoDataUrl(null);
+    setStatusMessage(null);
+    try {
+      await onSaveProfile({
+        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
+        logoDataUrl: null,
+        alamat: alamat.trim(),
+        whatsapp: whatsapp.trim(),
+      });
+      setStatusMessage({type: 'ok', text: 'Logo usaha dihapus.'});
+    } catch {
+      setStatusMessage({type: 'error', text: 'Gagal menghapus logo.'});
+    }
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setIsSaving(true);
+    setStatusMessage(null);
+    try {
+      await onSaveProfile({
+        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
+        logoDataUrl,
+        alamat: alamat.trim(),
+        whatsapp: whatsapp.trim(),
+      });
+      setStatusMessage({type: 'ok', text: 'Pengaturan usaha berhasil disimpan.'});
+    } catch {
+      setStatusMessage({type: 'error', text: 'Gagal menyimpan pengaturan ke perangkat.'});
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleBackupDownload = async () => {
+    if (isBackingUp) return;
+    setIsBackingUp(true);
+    setBackupStatus(null);
+    try {
+      const snapshot = await exportAllDataSnapshot();
+      const payload = buildBackupPayload(snapshot);
+      const filename = createBackupFilename(snapshot.settings.namaUsaha, 'backup');
+      downloadBackupFile(payload, filename);
+      setBackupStatus({
+        type: 'ok',
+        text: `File backup "${filename}" berhasil diunduh.`,
+      });
+    } catch {
+      setBackupStatus({
+        type: 'error',
+        text: 'Gagal membuat file backup. Silakan coba lagi.',
+      });
+    } finally {
+      setIsBackingUp(false);
+    }
+  };
+
+  const handleRestoreFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setBackupStatus(null);
+    try {
+      const rawText = await file.text();
+      const preview = parseAndValidateBackup(rawText);
+      setPendingRestore(preview);
+    } catch (err) {
+      setBackupStatus({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'File backup tidak valid. Data Anda tidak diubah.',
+      });
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!pendingRestore || isRestoring) return;
+    setIsRestoring(true);
+    setBackupStatus(null);
+
+    try {
+      // Buat backup otomatis dari data saat ini sebelum mengganti
+      const currentSnapshot = await exportAllDataSnapshot();
+      const autoBackupPayload = buildBackupPayload(currentSnapshot);
+      const autoFilename = createBackupFilename(
+        currentSnapshot.settings.namaUsaha,
+        'backup-otomatis',
+      );
+      downloadBackupFile(autoBackupPayload, autoFilename);
+
+      // Ganti seluruh data secara atomik di IndexedDB
+      const restoredSettings = await restoreAllDataSnapshot(pendingRestore.snapshot);
+      onRestoreComplete(restoredSettings);
+      setPendingRestore(null);
+      setBackupStatus({
+        type: 'ok',
+        text: `Data berhasil dipulihkan. Backup otomatis data lama (${autoFilename}) ikut diunduh.`,
+      });
+    } catch (err) {
+      setPendingRestore(null);
+      setBackupStatus({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Pemulihan gagal. Data lama Anda tetap utuh.',
+      });
+    } finally {
+      setIsRestoring(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <section className="rounded-2xl bg-surface border border-line p-5">
+        <h2 className="text-base font-bold text-ink">Profil Usaha</h2>
+        <p className="mt-1 text-sm text-muted">
+          Data usaha disimpan langsung di HP atau browser Anda.
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+          <div>
+            <span className="block text-sm font-semibold text-ink mb-2">Logo Usaha</span>
+            <div className="flex items-center gap-4">
+              <div className="w-18 h-18 rounded-2xl bg-surface-subtle border border-line flex items-center justify-center overflow-hidden shrink-0">
+                {logoDataUrl ? (
+                  <img
+                    src={logoDataUrl}
+                    alt="Logo usaha"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <Store className="w-8 h-8 text-muted" aria-hidden="true" />
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLogoChange}
+                  className="sr-only"
+                  aria-label="Unggah logo usaha"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-accent-soft text-accent-soft-fg px-4 py-2 text-sm font-semibold transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <ImagePlus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{logoDataUrl ? 'Ganti Logo' : 'Pilih Logo'}</span>
+                </button>
+
+                {logoDataUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveLogo}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2 text-sm font-semibold transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Hapus</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="nama-usaha" className="block text-sm font-semibold text-ink mb-1.5">
+              Nama Usaha
+            </label>
+            <input
+              id="nama-usaha"
+              type="text"
+              value={namaUsaha}
+              onChange={(e) => {
+                setNamaUsaha(e.target.value);
+                setStatusMessage(null);
+              }}
+              placeholder="Contoh: Warung Mba Sari / Kopi Senja"
+              maxLength={80}
+              className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="alamat-usaha" className="block text-sm font-semibold text-ink mb-1.5">
+              Alamat
+            </label>
+            <textarea
+              id="alamat-usaha"
+              rows={3}
+              value={alamat}
+              onChange={(e) => {
+                setAlamat(e.target.value);
+                setStatusMessage(null);
+              }}
+              placeholder="Contoh: Jl. Merdeka No. 12, Kecamatan Coblong, Bandung"
+              maxLength={240}
+              className="w-full rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent resize-y"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="whatsapp-usaha" className="block text-sm font-semibold text-ink mb-1.5">
+              Nomor WhatsApp
+            </label>
+            <input
+              id="whatsapp-usaha"
+              type="tel"
+              inputMode="tel"
+              value={whatsapp}
+              onChange={(e) => {
+                setWhatsapp(e.target.value);
+                setStatusMessage(null);
+              }}
+              placeholder="Contoh: 081234567890"
+              maxLength={30}
+              className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink tabular-nums placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+            />
+          </div>
+
+          {statusMessage && (
+            <p
+              role="status"
+              aria-live="polite"
+              className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
+                statusMessage.type === 'ok'
+                  ? 'bg-ok-bg text-ok-fg border-ok-line'
+                  : 'bg-danger-bg text-danger-fg border-danger-line'
+              }`}
+            >
+              {statusMessage.text}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {isSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
+          </button>
+        </form>
+      </section>
+
+      <section className="rounded-2xl bg-surface border border-line p-5">
+        <h2 className="text-base font-bold text-ink">Warna Tema</h2>
+        <p className="mt-1 text-sm text-muted">
+          Pilih salah satu dari 8 tema warna. Tampilan langsung berubah.
+        </p>
+
+        <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {THEMES.map((theme) => {
+            const isSelected = settings.themeId === theme.id;
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                onClick={() => onSelectTheme(theme.id)}
+                aria-pressed={isSelected}
+                className={`min-h-[52px] flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  isSelected
+                    ? 'bg-accent-soft border-accent text-accent-soft-fg font-bold'
+                    : 'bg-surface-subtle border-line text-ink hover:border-accent/60 font-medium'
+                }`}
+              >
+                <span
+                  className={`w-6 h-6 rounded-full shrink-0 flex items-center justify-center ${theme.swatchClass}`}
+                  aria-hidden="true"
+                >
+                  {isSelected && <Check className="w-3.5 h-3.5 text-white" strokeWidth={3} />}
+                </span>
+                <span className="text-xs sm:text-sm leading-tight truncate">{theme.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="rounded-2xl bg-surface border border-line p-5 space-y-4">
+        <div>
+          <h2 className="text-base font-bold text-ink">Cadangan Data</h2>
+          <p className="mt-1 text-sm text-muted">
+            Simpan seluruh data usaha (pengaturan, logo, tema, produk, dan transaksi) ke satu file
+            JSON atau pulihkan dari file sebelumnya.
+          </p>
+        </div>
+
+        <input
+          ref={restoreInputRef}
+          type="file"
+          accept=".json,application/json"
+          onChange={handleRestoreFileSelected}
+          className="sr-only"
+          aria-label="Pilih file backup JSON untuk dipulihkan"
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={handleBackupDownload}
+            disabled={isBackingUp || isRestoring}
+            className="min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{isBackingUp ? 'Menyiapkan...' : 'Backup Data'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => restoreInputRef.current?.click()}
+            disabled={isBackingUp || isRestoring}
+            className="min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-accent/60 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Pulihkan Data</span>
+          </button>
+        </div>
+
+        {backupStatus && (
+          <p
+            role="status"
+            aria-live="polite"
+            className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
+              backupStatus.type === 'ok'
+                ? 'bg-ok-bg text-ok-fg border-ok-line'
+                : 'bg-danger-bg text-danger-fg border-danger-line'
+            }`}
+          >
+            {backupStatus.text}
+          </p>
+        )}
+      </section>
+
+      <PWAInstallButton />
+
+      <footer className="pt-2 pb-4 text-center">
+        <p className="text-sm font-medium text-muted">by Esefha Labs</p>
+      </footer>
+
+      {pendingRestore && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="restore-confirm-title"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-surface border border-line text-ink p-5 shadow-xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h3 id="restore-confirm-title" className="text-base font-bold text-ink">
+                  Konfirmasi Pulihkan Data
+                </h3>
+                <p className="mt-1 text-xs text-muted">
+                  Versi backup {pendingRestore.version}
+                  {pendingRestore.exportedAt
+                    ? ` · ${formatDateTimeId(pendingRestore.exportedAt)}`
+                    : ''}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Nama Usaha</span>
+                <span className="font-bold text-ink truncate">{pendingRestore.namaUsaha}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Jumlah Produk / Jasa</span>
+                <span className="font-bold text-ink tabular-nums">
+                  {pendingRestore.productCount} item
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Jumlah Transaksi</span>
+                <span className="font-bold text-ink tabular-nums">
+                  {pendingRestore.transactionCount} transaksi
+                </span>
+              </div>
+            </div>
+
+            <p className="text-sm leading-relaxed text-muted">
+              Semua data saat ini (pengaturan, logo, tema, produk, dan transaksi) akan{' '}
+              <strong className="text-ink">diganti seluruhnya</strong> dengan isi file backup ini.
+              Sebelum mengganti, aplikasi akan mengunduh backup otomatis dari data Anda sekarang.
+            </p>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingRestore(null)}
+                disabled={isRestoring}
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRestore}
+                disabled={isRestoring}
+                className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {isRestoring ? 'Memulihkan...' : 'Ya, Pulihkan'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
