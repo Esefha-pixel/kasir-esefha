@@ -2,6 +2,8 @@
 
 @theme {
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-kasir: "Barlow", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-kasir-num: "Barlow Semi Condensed", "Barlow", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
   --color-surface-subtle: var(--bg-surface-subtle);
@@ -21,6 +23,9 @@
   --color-ok-fg: var(--success-text);
   --color-ok-bg: var(--success-bg);
   --color-ok-line: var(--success-border);
+  --color-warn-fg: var(--warn-text);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-line: var(--warn-border);
 }
 
 :root,
@@ -44,6 +49,9 @@
   --success-text: #065f46;
   --success-bg: #ecfdf5;
   --success-border: #a7f3d0;
+  --warn-text: #92400e;
+  --warn-bg: #fffbeb;
+  --warn-border: #fde68a;
 }
 
 [data-theme="biru"] {
@@ -163,6 +171,9 @@
   --success-text: #6ee7b7;
   --success-bg: rgba(4, 120, 87, 0.22);
   --success-border: #065f46;
+  --warn-text: #fcd34d;
+  --warn-bg: rgba(180, 83, 9, 0.24);
+  --warn-border: #92400e;
 }
 
 @layer base {
@@ -184,8 +195,116 @@
   }
 }
 
+@keyframes kasirPopIn {
+  from {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kasirTotalBump {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes kasirSheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kasirSuccessPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-pop-in {
+  animation: kasirPopIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-total-bump {
+  display: inline-block;
+  animation: kasirTotalBump 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-sheet-up {
+  animation: kasirSheetUp 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-success-pop {
+  animation: kasirSuccessPop 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.font-kasir {
+  font-family: var(--font-kasir);
+}
+
+.font-kasir-num {
+  font-family: var(--font-kasir-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.receipt-torn-edge {
+  height: 8px;
+  width: 100%;
+  background-image: conic-gradient(
+    from 135deg at 50% 0,
+    var(--bg-surface) 90deg,
+    transparent 0
+  );
+  background-position: top left;
+  background-size: 16px 8px;
+  background-repeat: repeat-x;
 }
 
 .receipt-print-root {

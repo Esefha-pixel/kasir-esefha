@@ -1,4 +1,4 @@
-import {Package, Pencil, Plus, Search, Trash2, X} from 'lucide-react';
+import {Camera, Package, Pencil, Plus, Search, Star, Trash2, X} from 'lucide-react';
 import React, {useEffect, useMemo, useState} from 'react';
 import {
   deleteProduct,
@@ -8,6 +8,7 @@ import {
   type ProductType,
 } from '../db/indexedDb';
 import {formatRupiah, parseDigitsInput} from '../utils/format';
+import {BarcodeScannerModal, isBarcodeScannerSupported} from './BarcodeScannerModal';
 
 type FilterType = 'semua' | ProductType;
 
@@ -15,6 +16,9 @@ interface FormState {
   id?: string;
   jenis: ProductType;
   nama: string;
+  kode: string;
+  barcode: string;
+  favorit: boolean;
   hargaJual: string;
   hargaModal: string;
   kategori: string;
@@ -25,6 +29,9 @@ interface FormState {
 const EMPTY_FORM: FormState = {
   jenis: 'produk',
   nama: '',
+  kode: '',
+  barcode: '',
+  favorit: false,
   hargaJual: '',
   hargaModal: '',
   kategori: '',
@@ -48,8 +55,10 @@ export const ProductsPage: React.FC = () => {
 
   const [itemToDelete, setItemToDelete] = useState<ProductItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
 
   const [feedback, setFeedback] = useState<{type: 'ok' | 'error'; text: string} | null>(null);
+  const scannerSupported = useMemo(() => isBarcodeScannerSupported(), []);
 
   useEffect(() => {
     let active = true;
@@ -82,6 +91,8 @@ export const ProductsPage: React.FC = () => {
       if (!q) return true;
       return (
         item.nama.toLowerCase().includes(q) ||
+        (item.kode?.toLowerCase().includes(q) ?? false) ||
+        (item.barcode?.toLowerCase().includes(q) ?? false) ||
         item.kategori.toLowerCase().includes(q) ||
         item.satuan.toLowerCase().includes(q)
       );
@@ -103,6 +114,9 @@ export const ProductsPage: React.FC = () => {
       id: item.id,
       jenis: item.jenis,
       nama: item.nama,
+      kode: item.kode ?? '',
+      barcode: item.barcode ?? '',
+      favorit: item.favorit === true,
       hargaJual: String(item.hargaJual),
       hargaModal: item.hargaModal !== null ? String(item.hargaModal) : '',
       kategori: item.kategori,
@@ -150,6 +164,9 @@ export const ProductsPage: React.FC = () => {
         id: form.id,
         jenis: form.jenis,
         nama: trimmedName,
+        kode: form.kode.trim(),
+        barcode: form.barcode.trim(),
+        favorit: form.favorit,
         hargaJual: hargaJualNum,
         hargaModal: hargaModalNum,
         kategori: form.kategori.trim(),
@@ -205,7 +222,7 @@ export const ProductsPage: React.FC = () => {
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama, kategori, atau satuan..."
+            placeholder="Cari nama, kode, barcode, atau kategori..."
             aria-label="Cari produk atau jasa"
             className="w-full min-h-[44px] rounded-xl bg-surface border border-line pl-10 pr-10 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
           />
@@ -332,9 +349,29 @@ export const ProductsPage: React.FC = () => {
               className="px-4 py-3.5 flex items-center justify-between gap-3"
             >
               <div className="min-w-0 flex-1">
-                <p className="text-sm sm:text-base font-bold text-ink truncate">{item.nama}</p>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {item.favorit && (
+                    <Star
+                      className="w-3.5 h-3.5 text-accent fill-current shrink-0"
+                      aria-label="Favorit"
+                    />
+                  )}
+                  <p className="text-sm sm:text-base font-bold text-ink truncate">{item.nama}</p>
+                </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
                   <span>{item.jenis === 'jasa' ? 'Jasa' : 'Produk'}</span>
+                  {item.kode && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">Kode {item.kode}</span>
+                    </>
+                  )}
+                  {item.barcode && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">Barcode {item.barcode}</span>
+                    </>
+                  )}
                   {item.kategori && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -403,7 +440,7 @@ export const ProductsPage: React.FC = () => {
           aria-modal="true"
           aria-labelledby="product-form-title"
         >
-          <div className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl">
+          <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl">
             <div className="pt-3 px-5 pb-3 border-b border-line shrink-0">
               <div className="w-10 h-1.5 bg-line rounded-full mx-auto mb-3 sm:hidden" />
               <div className="flex items-center justify-between gap-3">
@@ -625,6 +662,62 @@ export const ProductsPage: React.FC = () => {
                 </p>
               )}
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="prd-kode" className="block text-sm font-semibold text-ink mb-1.5">
+                    Kode Barang <span className="font-normal text-muted">(opsional)</span>
+                  </label>
+                  <input
+                    id="prd-kode"
+                    type="text"
+                    value={form.kode}
+                    onChange={(e) => setForm((prev) => ({...prev, kode: e.target.value}))}
+                    placeholder="Contoh: MNM-01"
+                    maxLength={40}
+                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="prd-barcode" className="block text-sm font-semibold text-ink mb-1.5">
+                    Barcode <span className="font-normal text-muted">(opsional)</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="prd-barcode"
+                      type="text"
+                      value={form.barcode}
+                      onChange={(e) => setForm((prev) => ({...prev, barcode: e.target.value}))}
+                      placeholder="Contoh: 8991234567890"
+                      maxLength={80}
+                      className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink tabular-nums placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                    />
+                    {scannerSupported && (
+                      <button
+                        type="button"
+                        onClick={() => setIsScannerOpen(true)}
+                        aria-label="Scan barcode dengan kamera"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-surface-subtle border border-line text-ink hover:border-accent/60 cursor-pointer shrink-0"
+                      >
+                        <Camera className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-3 rounded-xl bg-surface-subtle border border-line px-3.5 py-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.favorit}
+                  onChange={(e) => setForm((prev) => ({...prev, favorit: e.target.checked}))}
+                  className="w-4 h-4 accent-accent cursor-pointer"
+                />
+                <span className="text-sm font-semibold text-ink">
+                  Tampilkan di tab Favorit Kasir
+                </span>
+              </label>
+
               {formError && (
                 <p
                   role="alert"
@@ -692,6 +785,16 @@ export const ProductsPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+      {isScannerOpen && (
+        <BarcodeScannerModal
+          title="Scan Barcode Produk"
+          onDetected={(code) => {
+            setForm((prev) => ({...prev, barcode: code}));
+            setIsScannerOpen(false);
+          }}
+          onClose={() => setIsScannerOpen(false)}
+        />
       )}
     </div>
   );

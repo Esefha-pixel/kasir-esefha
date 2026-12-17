@@ -171,13 +171,16 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         aria-modal="true"
         aria-labelledby="receipt-modal-title"
       >
-        <div className="w-full max-w-md max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl">
+        <div className="animate-sheet-up w-full max-w-md max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl">
           <div className="pt-3 px-5 pb-3 border-b border-line shrink-0">
             <div className="w-10 h-1.5 bg-line rounded-full mx-auto mb-3 sm:hidden" />
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 {showSuccessBanner && (
-                  <CheckCircle2 className="w-5 h-5 text-ok-fg shrink-0" aria-hidden="true" />
+                  <CheckCircle2
+                    className="animate-success-pop w-6 h-6 text-ok-fg shrink-0"
+                    aria-hidden="true"
+                  />
                 )}
                 <h2 id="receipt-modal-title" className="text-base font-bold text-ink truncate">
                   {title}

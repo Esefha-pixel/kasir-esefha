@@ -112,6 +112,7 @@ function normalizeSettings(raw: unknown): StoreSettings {
     alamat: typeof raw.alamat === 'string' ? raw.alamat.slice(0, 240) : '',
     whatsapp: typeof raw.whatsapp === 'string' ? raw.whatsapp.slice(0, 30) : '',
     themeId,
+    cashierLayout: raw.cashierLayout === 'kotak' ? 'kotak' : 'daftar',
     updatedAt: typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt)
       ? raw.updatedAt
       : Date.now(),
@@ -148,11 +149,18 @@ function normalizeProduct(raw: unknown): ProductItem {
         ? Math.round(raw.stok)
         : null;
 
+  const kode = typeof raw.kode === 'string' ? raw.kode.trim().slice(0, 40) : '';
+  const barcode = typeof raw.barcode === 'string' ? raw.barcode.trim().slice(0, 80) : '';
+  const favorit = raw.favorit === true;
+
   const now = Date.now();
   return {
     id: raw.id,
     jenis,
     nama: raw.nama.trim(),
+    ...(kode ? {kode} : {}),
+    ...(barcode ? {barcode} : {}),
+    ...(favorit ? {favorit: true} : {}),
     hargaJual: Math.round(raw.hargaJual),
     hargaModal,
     kategori: typeof raw.kategori === 'string' ? raw.kategori.trim() : '',

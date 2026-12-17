@@ -1,5 +1,7 @@
 import type {ThemeId} from '../themes';
 
+export type CashierLayout = 'daftar' | 'kotak';
+
 export interface StoreSettings {
   id: 'store_profile';
   namaUsaha: string;
@@ -7,6 +9,7 @@ export interface StoreSettings {
   alamat: string;
   whatsapp: string;
   themeId: ThemeId;
+  cashierLayout?: CashierLayout;
   updatedAt: number;
 }
 
@@ -16,6 +19,9 @@ export interface ProductItem {
   id: string;
   jenis: ProductType;
   nama: string;
+  kode?: string;
+  barcode?: string;
+  favorit?: boolean;
   hargaJual: number;
   hargaModal: number | null;
   kategori: string;
@@ -29,6 +35,9 @@ export type ProductInput = {
   id?: string;
   jenis: ProductType;
   nama: string;
+  kode?: string;
+  barcode?: string;
+  favorit?: boolean;
   hargaJual: number;
   hargaModal: number | null;
   kategori: string;
@@ -85,6 +94,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   alamat: '',
   whatsapp: '',
   themeId: 'zamrud',
+  cashierLayout: 'daftar',
   updatedAt: 0,
 };
 
@@ -148,6 +158,7 @@ export async function loadStoreSettings(): Promise<StoreSettings> {
           alamat: typeof record.alamat === 'string' ? record.alamat : '',
           whatsapp: typeof record.whatsapp === 'string' ? record.whatsapp : '',
           themeId: record.themeId ?? DEFAULT_STORE_SETTINGS.themeId,
+          cashierLayout: record.cashierLayout === 'kotak' ? 'kotak' : 'daftar',
           updatedAt: typeof record.updatedAt === 'number' ? record.updatedAt : Date.now(),
         });
       };
@@ -237,10 +248,15 @@ export async function saveProduct(input: ProductInput): Promise<ProductItem> {
     const store = tx.objectStore(STORE_PRODUCTS);
 
     const finalizeSave = (existingCreatedAt?: number) => {
+      const trimmedKode = input.kode?.trim() ?? '';
+      const trimmedBarcode = input.barcode?.trim() ?? '';
       const record: ProductItem = {
         id: input.id ?? generateUniqueId('prd'),
         jenis: input.jenis,
         nama: input.nama.trim(),
+        ...(trimmedKode ? {kode: trimmedKode} : {}),
+        ...(trimmedBarcode ? {barcode: trimmedBarcode} : {}),
+        ...(input.favorit ? {favorit: true} : {}),
         hargaJual: Math.max(0, Math.round(input.hargaJual)),
         hargaModal:
           input.hargaModal !== null && Number.isFinite(input.hargaModal)
@@ -288,6 +304,26 @@ export async function deleteProduct(id: string): Promise<void> {
     req.onsuccess = () => resolve();
     req.onerror = () => reject(req.error ?? new Error('Gagal menghapus produk'));
     tx.oncomplete = () => db.close();
+  });
+}
+
+export async function saveProductsBatch(items: ProductItem[]): Promise<void> {
+  if (items.length === 0) return;
+  const db = await openDatabase();
+  return await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_PRODUCTS, 'readwrite');
+    const store = tx.objectStore(STORE_PRODUCTS);
+
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal menyimpan daftar produk'));
+    tx.onabort = () => reject(new Error('Penyimpanan daftar produk dibatalkan'));
+
+    for (const item of items) {
+      store.put(item);
+    }
   });
 }
 
@@ -659,6 +695,7 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
             ? settingsResult.whatsapp
             : '',
         themeId: settingsResult?.themeId ?? DEFAULT_STORE_SETTINGS.themeId,
+        cashierLayout: settingsResult?.cashierLayout === 'kotak' ? 'kotak' : 'daftar',
         updatedAt:
           settingsResult && typeof settingsResult.updatedAt === 'number'
             ? settingsResult.updatedAt
@@ -738,6 +775,91 @@ export async function restoreAllDataSnapshot(
       }
     } catch {
       fail(new Error('Terjadi kesalahan saat menulis data backup. Data lama tetap utuh.'));
+    }
+  });
+}
+
+export type ResetMode = 'transactions_only' | 'transactions_and_products';
+
+export interface DataCounts {
+  productCount: number;
+  transactionCount: number;
+}
+
+export async function getDataCounts(): Promise<DataCounts> {
+  const db = await openDatabase();
+  return await new Promise<DataCounts>((resolve, reject) => {
+    const tx = db.transaction([STORE_PRODUCTS, STORE_TRANSACTIONS], 'readonly');
+    const productStore = tx.objectStore(STORE_PRODUCTS);
+    const txStore = tx.objectStore(STORE_TRANSACTIONS);
+
+    let productCount = 0;
+    let transactionCount = 0;
+
+    const reqProd = productStore.count();
+    reqProd.onsuccess = () => {
+      productCount = reqProd.result;
+    };
+
+    const reqTx = txStore.count();
+    reqTx.onsuccess = () => {
+      transactionCount = reqTx.result;
+    };
+
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal menghitung jumlah data.'));
+    tx.oncomplete = () => {
+      db.close();
+      resolve({productCount, transactionCount});
+    };
+  });
+}
+
+export async function resetStoreData(mode: ResetMode): Promise<void> {
+  const db = await openDatabase();
+  const stores =
+    mode === 'transactions_only'
+      ? [STORE_TRANSACTIONS]
+      : [STORE_TRANSACTIONS, STORE_PRODUCTS];
+
+  return await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(stores, 'readwrite');
+    let settled = false;
+
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error ?? new Error('Gagal menghapus data.'));
+      }
+    };
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Penghapusan data dibatalkan.'));
+      }
+    };
+    tx.oncomplete = () => {
+      db.close();
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    };
+
+    try {
+      tx.objectStore(STORE_TRANSACTIONS).clear();
+      if (mode === 'transactions_and_products') {
+        tx.objectStore(STORE_PRODUCTS).clear();
+      }
+    } catch {
+      if (!settled) {
+        settled = true;
+        try {
+          tx.abort();
+        } catch {
+          // ignore
+        }
+        reject(new Error('Gagal menghapus data dari perangkat.'));
+      }
     }
   });
 }

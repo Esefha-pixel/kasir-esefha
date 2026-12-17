@@ -3,6 +3,8 @@ import {
   Check,
   Download,
   ImagePlus,
+  LayoutGrid,
+  List,
   Store,
   Trash2,
   Upload,
@@ -10,7 +12,13 @@ import {
 import React, {useEffect, useRef, useState} from 'react';
 import {
   exportAllDataSnapshot,
+  getDataCounts,
+  resetStoreData,
   restoreAllDataSnapshot,
+  saveProductsBatch,
+  type CashierLayout,
+  type DataCounts,
+  type ResetMode,
   type StoreSettings,
 } from '../db/indexedDb';
 import {THEMES, type ThemeId} from '../themes';
@@ -22,6 +30,7 @@ import {
   type ValidatedBackupPreview,
 } from '../utils/backup';
 import {formatDateTimeId} from '../utils/format';
+import {generateRandomProducts} from '../utils/sampleProducts';
 import {PWAInstallButton} from './PWAInstallButton';
 
 interface SettingsPageProps {
@@ -33,6 +42,7 @@ interface SettingsPageProps {
     whatsapp: string;
   }) => Promise<void>;
   onSelectTheme: (themeId: ThemeId) => Promise<void>;
+  onSelectCashierLayout: (layout: CashierLayout) => Promise<void>;
   onRestoreComplete: (restoredSettings: StoreSettings) => void;
 }
 
@@ -75,6 +85,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
   onSaveProfile,
   onSelectTheme,
+  onSelectCashierLayout,
   onRestoreComplete,
 }) => {
   const [namaUsaha, setNamaUsaha] = useState(settings.namaUsaha);
@@ -94,6 +105,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     type: 'ok' | 'error';
     text: string;
   } | null>(null);
+
+  const [pendingResetMode, setPendingResetMode] = useState<ResetMode | null>(null);
+  const [resetCounts, setResetCounts] = useState<DataCounts | null>(null);
+  const [resetConfirmInput, setResetConfirmInput] = useState('');
+  const [resetModalBackupDone, setResetModalBackupDone] = useState(false);
+  const [isPreparingReset, setIsPreparingReset] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const [resetStatus, setResetStatus] = useState<{
+    type: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+  const [isSeedingProducts, setIsSeedingProducts] = useState(false);
+  const [seedStatus, setSeedStatus] = useState<{
+    type: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+  const resettingLockRef = useRef(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
@@ -242,6 +270,110 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       });
     } finally {
       setIsRestoring(false);
+    }
+  };
+
+  const openResetModal = async (mode: ResetMode) => {
+    if (isPreparingReset || isResetting) return;
+    setIsPreparingReset(true);
+    setResetStatus(null);
+    try {
+      const counts = await getDataCounts();
+      setResetCounts(counts);
+      setPendingResetMode(mode);
+      setResetConfirmInput('');
+      setResetModalBackupDone(false);
+    } catch {
+      setResetStatus({
+        type: 'error',
+        text: 'Gagal membaca jumlah data sebelum reset.',
+      });
+    } finally {
+      setIsPreparingReset(false);
+    }
+  };
+
+  const closeResetModal = () => {
+    if (isResetting) return;
+    setPendingResetMode(null);
+    setResetCounts(null);
+    setResetConfirmInput('');
+    setResetModalBackupDone(false);
+  };
+
+  const handleDownloadBackupBeforeReset = async () => {
+    if (isBackingUp || isResetting) return;
+    setIsBackingUp(true);
+    try {
+      const snapshot = await exportAllDataSnapshot();
+      const payload = buildBackupPayload(snapshot);
+      const filename = createBackupFilename(snapshot.settings.namaUsaha, 'backup');
+      downloadBackupFile(payload, filename);
+      setResetModalBackupDone(true);
+    } catch {
+      setResetStatus({
+        type: 'error',
+        text: 'Gagal mengunduh file backup.',
+      });
+    } finally {
+      setIsBackingUp(false);
+    }
+  };
+
+  const handleConfirmReset = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!pendingResetMode || resettingLockRef.current || isResetting) return;
+    if (resetConfirmInput.trim() !== 'HAPUS') return;
+
+    resettingLockRef.current = true;
+    setIsResetting(true);
+    setResetStatus(null);
+
+    try {
+      const mode = pendingResetMode;
+      await resetStoreData(mode);
+      setPendingResetMode(null);
+      setResetCounts(null);
+      setResetConfirmInput('');
+      setResetModalBackupDone(false);
+      setResetStatus({
+        type: 'ok',
+        text:
+          mode === 'transactions_only'
+            ? 'Semua transaksi berhasil dihapus. Produk, pengaturan usaha, logo, dan tema tetap aman.'
+            : 'Semua transaksi dan produk berhasil dihapus. Pengaturan usaha, logo, dan tema tetap aman.',
+      });
+    } catch {
+      setPendingResetMode(null);
+      setResetStatus({
+        type: 'error',
+        text: 'Gagal menghapus data. Silakan coba lagi.',
+      });
+    } finally {
+      resettingLockRef.current = false;
+      setIsResetting(false);
+    }
+  };
+
+  const handleSeedTestProducts = async () => {
+    if (isSeedingProducts) return;
+    setIsSeedingProducts(true);
+    setSeedStatus(null);
+    try {
+      const items = generateRandomProducts(1000);
+      await saveProductsBatch(items);
+      const counts = await getDataCounts();
+      setSeedStatus({
+        type: 'ok',
+        text: `1.000 produk acak berhasil ditambahkan. Total produk saat ini: ${counts.productCount.toLocaleString('id-ID')} item.`,
+      });
+    } catch {
+      setSeedStatus({
+        type: 'error',
+        text: 'Gagal menambahkan produk uji coba ke perangkat.',
+      });
+    } finally {
+      setIsSeedingProducts(false);
     }
   };
 
@@ -415,6 +547,58 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
+      <section className="rounded-2xl bg-surface border border-line p-5">
+        <h2 className="text-base font-bold text-ink">Tampilan Kasir</h2>
+        <p className="mt-1 text-sm text-muted">
+          Pilih bentuk daftar produk di menu Kasir. Daftar Padat memuat lebih banyak barang di layar HP.
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {(
+            [
+              {
+                key: 'daftar',
+                label: 'Daftar Padat',
+                desc: 'Baris ringkas, cepat untuk ribuan barang',
+                icon: List,
+              },
+              {
+                key: 'kotak',
+                label: 'Kotak',
+                desc: 'Susunan kotak 2–3 kolom',
+                icon: LayoutGrid,
+              },
+            ] as const
+          ).map((option) => {
+            const Icon = option.icon;
+            const currentLayout: CashierLayout =
+              settings.cashierLayout === 'kotak' ? 'kotak' : 'daftar';
+            const isSelected = currentLayout === option.key;
+            return (
+              <button
+                key={option.key}
+                type="button"
+                onClick={() => onSelectCashierLayout(option.key)}
+                aria-pressed={isSelected}
+                className={`min-h-[60px] flex items-center gap-3 rounded-xl px-3.5 py-3 text-left border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  isSelected
+                    ? 'bg-accent-soft border-accent text-accent-soft-fg'
+                    : 'bg-surface-subtle border-line text-ink hover:border-accent/60'
+                }`}
+              >
+                <span className="w-9 h-9 rounded-lg bg-surface border border-line flex items-center justify-center shrink-0 text-ink">
+                  <Icon className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold leading-tight">{option.label}</span>
+                  <span className="block mt-0.5 text-xs opacity-80 leading-snug">{option.desc}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       <section className="rounded-2xl bg-surface border border-line p-5 space-y-4">
         <div>
           <h2 className="text-base font-bold text-ink">Cadangan Data</h2>
@@ -471,6 +655,84 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </section>
 
       <PWAInstallButton />
+
+      <section className="rounded-2xl bg-surface border border-line p-5 space-y-3">
+        <div>
+          <h2 className="text-base font-bold text-ink">Data Uji Coba</h2>
+          <p className="mt-1 text-sm text-muted">
+            Tambahkan 1.000 produk acak untuk menguji kecepatan pencarian dan daftar di Kasir tanpa menghapus data yang sudah ada.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleSeedTestProducts}
+          disabled={isSeedingProducts}
+          className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center rounded-xl bg-surface-subtle text-ink border border-line px-4 py-2 text-sm font-bold hover:border-accent/60 transition-colors disabled:opacity-60 cursor-pointer"
+        >
+          {isSeedingProducts ? 'Menambahkan 1.000 produk...' : 'Tambah 1.000 Produk Acak'}
+        </button>
+
+        {seedStatus && (
+          <p
+            role="status"
+            aria-live="polite"
+            className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
+              seedStatus.type === 'ok'
+                ? 'bg-ok-bg text-ok-fg border-ok-line'
+                : 'bg-danger-bg text-danger-fg border-danger-line'
+            }`}
+          >
+            {seedStatus.text}
+          </p>
+        )}
+      </section>
+
+      <section className="rounded-2xl bg-surface border border-danger-line p-5 space-y-4">
+        <div>
+          <h2 className="text-base font-bold text-danger-fg">Reset Data</h2>
+          <p className="mt-1 text-sm text-muted">
+            Kosongkan riwayat transaksi atau hapus bersama daftar produk. Pengaturan usaha, logo,
+            dan warna tema tidak akan dihapus.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => openResetModal('transactions_only')}
+            disabled={isPreparingReset || isResetting}
+            className="min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Hapus Transaksi Saja</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openResetModal('transactions_and_products')}
+            disabled={isPreparingReset || isResetting}
+            className="min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Hapus Transaksi &amp; Produk</span>
+          </button>
+        </div>
+
+        {resetStatus && (
+          <p
+            role="status"
+            aria-live="polite"
+            className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
+              resetStatus.type === 'ok'
+                ? 'bg-ok-bg text-ok-fg border-ok-line'
+                : 'bg-danger-bg text-danger-fg border-danger-line'
+            }`}
+          >
+            {resetStatus.text}
+          </p>
+        )}
+      </section>
 
       <footer className="pt-2 pb-4 text-center">
         <p className="text-sm font-medium text-muted">by Esefha Labs</p>
@@ -545,6 +807,118 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {pendingResetMode && resetCounts && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-confirm-title"
+        >
+          <form
+            onSubmit={handleConfirmReset}
+            className="w-full max-w-md rounded-2xl bg-surface border border-line text-ink p-5 shadow-xl space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h3 id="reset-confirm-title" className="text-base font-bold text-ink">
+                  {pendingResetMode === 'transactions_only'
+                    ? 'Hapus Transaksi Saja?'
+                    : 'Hapus Transaksi & Produk?'}
+                </h3>
+                <p className="mt-0.5 text-xs text-muted">
+                  Tindakan ini permanen dan tidak bisa dibatalkan.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Transaksi akan dihapus</span>
+                <span className="font-bold text-danger-fg tabular-nums">
+                  {resetCounts.transactionCount} transaksi
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">
+                  {pendingResetMode === 'transactions_and_products'
+                    ? 'Produk / jasa akan dihapus'
+                    : 'Produk / jasa (tetap aman)'}
+                </span>
+                <span
+                  className={`font-bold tabular-nums ${
+                    pendingResetMode === 'transactions_and_products'
+                      ? 'text-danger-fg'
+                      : 'text-ok-fg'
+                  }`}
+                >
+                  {resetCounts.productCount} item
+                </span>
+              </div>
+              <p className="pt-1.5 border-t border-line text-xs text-muted">
+                Pengaturan usaha, logo, dan warna tema tidak akan dihapus.
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-accent-soft/50 border border-line p-3 space-y-2">
+              <p className="text-xs leading-relaxed text-ink">
+                Sebaiknya simpan cadangan data terlebih dahulu sebelum menghapus.
+              </p>
+              <button
+                type="button"
+                onClick={handleDownloadBackupBeforeReset}
+                disabled={isBackingUp || isResetting}
+                className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-accent/60 transition-colors cursor-pointer"
+              >
+                <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{isBackingUp ? 'Menyiapkan Backup...' : 'Unduh Backup Sekarang'}</span>
+              </button>
+              {resetModalBackupDone && (
+                <p className="text-xs font-semibold text-ok-fg">
+                  File backup berhasil diunduh.
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="reset-confirm-input" className="block text-sm font-semibold text-ink mb-1.5">
+                Ketik <strong className="font-mono text-danger-fg">HAPUS</strong> untuk melanjutkan
+              </label>
+              <input
+                id="reset-confirm-input"
+                type="text"
+                value={resetConfirmInput}
+                onChange={(e) => setResetConfirmInput(e.target.value)}
+                placeholder="HAPUS"
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
+              />
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={closeResetModal}
+                disabled={isResetting}
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={resetConfirmInput.trim() !== 'HAPUS' || isResetting}
+                className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {isResetting ? 'Menghapus...' : 'Hapus Permanen'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
