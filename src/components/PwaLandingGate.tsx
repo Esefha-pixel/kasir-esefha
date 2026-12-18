@@ -1,11 +1,8 @@
 import React from 'react';
 import {
-  CheckCircle2,
   Download,
   KeyRound,
-  QrCode,
   Smartphone,
-  Sparkles,
 } from 'lucide-react';
 
 interface PwaLandingGateProps {
@@ -38,12 +35,6 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({onOpenLicense}) =
 
       {/* Main Hero Section */}
       <main className="max-w-4xl mx-auto w-full px-6 py-12 sm:py-16 my-auto text-center space-y-8">
-        {/* Badge */}
-        <div className="inline-flex items-center gap-2 rounded-full px-4 py-1.5 bg-accent-soft text-accent-soft-fg text-xs font-bold uppercase tracking-wider shadow-xs">
-          <Sparkles className="w-4 h-4" />
-          <span>Aplikasi Kasir Seluler (PWA)</span>
-        </div>
-
         {/* Hero Branding & Title */}
         <div className="space-y-4 max-w-2xl mx-auto">
           <div className="flex justify-center mb-6">
@@ -54,56 +45,38 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({onOpenLicense}) =
             />
           </div>
           <h1 className="text-3xl sm:text-5xl font-extrabold text-ink tracking-tight leading-tight">
-            Khusus Perangkat Seluler &amp; Tablet
+            Solusi Kasir Modern untuk Usahamu
           </h1>
           <p className="text-base sm:text-lg text-muted leading-relaxed">
-            Mode Uji Coba (Trial) dan Demo <strong className="text-ink">Kasir Esefha</strong> dirancang khusus untuk operasional kasir harian yang cepat dan fleksibel di smartphone atau tablet Anda.
+            Catat transaksi penjualan dengan cepat, kelola produk dan stok, cetak struk profesional, serta amankan data usahamu langsung dari genggaman.
           </p>
         </div>
 
-        {/* Instructions Card */}
-        <div className="max-w-xl mx-auto bg-surface border border-line rounded-3xl p-6 sm:p-8 text-left space-y-6 shadow-[0_4px_20px_rgba(23,43,77,0.04)]">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-muted text-center">
-            Cara Menggunakan Aplikasi:
-          </h2>
-
-          <div className="space-y-4">
-            <div className="flex items-start gap-3.5">
-              <div className="w-8 h-8 rounded-xl bg-accent text-white flex items-center justify-center font-bold text-sm shrink-0">
-                1
-              </div>
-              <div>
-                <p className="text-sm font-bold text-ink">Buka di Smartphone atau Tablet</p>
-                <p className="text-xs text-muted mt-0.5">
-                  Akses tautan aplikasi ini menggunakan peramban di HP Android atau iPhone/iPad Anda.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5">
-              <div className="w-8 h-8 rounded-xl bg-accent text-white flex items-center justify-center font-bold text-sm shrink-0">
-                2
-              </div>
-              <div>
-                <p className="text-sm font-bold text-ink">Instal Aplikasi (PWA)</p>
-                <p className="text-xs text-muted mt-0.5">
-                  Pilih menu &quot;Tambahkan ke Layar Utama&quot; / &quot;Install App&quot; pada menu browser Anda.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5">
-              <div className="w-8 h-8 rounded-xl bg-accent text-white flex items-center justify-center font-bold text-sm shrink-0">
-                3
-              </div>
-              <div>
-                <p className="text-sm font-bold text-ink">Masuk &amp; Mulai Berjualan</p>
-                <p className="text-xs text-muted mt-0.5">
-                  Masuk menggunakan akun Google Anda setelah aplikasi terpasang di perangkat seluler.
-                </p>
-              </div>
-            </div>
+        {/* Download Action Card */}
+        <div className="max-w-md mx-auto bg-surface border border-line rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-[0_4px_20px_rgba(23,43,77,0.04)]">
+          <div className="w-12 h-12 rounded-2xl bg-accent-soft text-accent-soft-fg flex items-center justify-center mx-auto">
+            <Smartphone className="w-6 h-6" />
           </div>
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-ink">Buka dan Instal di HP Androidmu</h2>
+            <p className="text-xs text-muted leading-relaxed">
+              Silakan buka tautan aplikasi ini langsung dari peramban HP Androidmu untuk menginstal aplikasi.
+            </p>
+          </div>
+
+          <a
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              if (typeof window !== 'undefined') {
+                window.alert('Silakan buka halaman ini di browser HP Androidmu, lalu ketuk menu "Tambahkan ke Layar Utama" atau "Install App".');
+              }
+            }}
+            className="w-full min-h-[50px] px-6 py-3 rounded-xl bg-accent text-white font-bold text-sm shadow-sm hover:opacity-95 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Download className="w-5 h-5" />
+            <span>Download &amp; Install untuk Android</span>
+          </a>
         </div>
 
         {/* Notice for PC users */}
