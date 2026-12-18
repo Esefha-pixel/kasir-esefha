@@ -6,6 +6,7 @@ export type DisplayStylePreference = 'ringkas' | 'nyaman' | 'besar';
 export type EffectiveColorMode = 'light' | 'dark';
 
 export const DEFAULT_DISPLAY_STYLE: DisplayStylePreference = 'nyaman';
+export const DEFAULT_COLOR_MODE: ColorModePreference = 'terang';
 
 const COLOR_MODE_STORAGE_KEY = 'kasir_esefha_color_mode_v1';
 const FONT_SIZE_STORAGE_KEY = 'kasir_esefha_font_size_v1';
@@ -74,7 +75,7 @@ export function resetDisplayStylePreference(): DisplayStylePreference {
 }
 
 export function loadColorModePreference(): ColorModePreference {
-  if (typeof window === 'undefined') return 'ikut';
+  if (typeof window === 'undefined') return DEFAULT_COLOR_MODE;
   try {
     const raw = window.localStorage.getItem(COLOR_MODE_STORAGE_KEY);
     if (raw && (VALID_COLOR_MODES as readonly string[]).includes(raw)) {
@@ -83,7 +84,7 @@ export function loadColorModePreference(): ColorModePreference {
   } catch {
     // ignore storage errors
   }
-  return 'ikut';
+  return DEFAULT_COLOR_MODE;
 }
 
 export function saveColorModePreference(mode: ColorModePreference): void {

@@ -52,6 +52,7 @@ export interface ProductItem {
   kategori: string;
   satuan: string;
   stok: number | null;
+  stokMinimum?: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -68,7 +69,96 @@ export type ProductInput = {
   kategori: string;
   satuan: string;
   stok: number | null;
+  stokMinimum?: number | null;
 };
+
+export interface SupplierItem {
+  id: string;
+  nama: string;
+  whatsapp: string;
+  alamat: string;
+  catatan: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SupplierInput {
+  id?: string;
+  nama: string;
+  whatsapp: string;
+  alamat: string;
+  catatan: string;
+}
+
+export type StockMovementType =
+  | 'masuk'
+  | 'opname'
+  | 'rusak'
+  | 'retur'
+  | 'penjualan'
+  | 'batal_penjualan';
+
+export interface StockMovementItem {
+  id: string;
+  productId: string;
+  productName: string;
+  type: StockMovementType;
+  delta: number;
+  stokSebelum: number;
+  stokSesudah: number;
+  hargaModalBaru?: number | null;
+  supplierId?: string | null;
+  supplierName?: string | null;
+  catatan: string;
+  createdAt: number;
+}
+
+export type HppUpdateMode = 'none' | 'replace' | 'average';
+
+export interface StockInLineInput {
+  productId: string;
+  qty: number;
+  hargaModalBaru: number | null;
+  updateHargaModal: boolean;
+  hppMode?: HppUpdateMode;
+}
+
+export interface RecordStockInInput {
+  supplierId: string | null;
+  supplierName: string | null;
+  catatan: string;
+  items: StockInLineInput[];
+}
+
+export interface StockOutLineInput {
+  productId: string;
+  qty: number;
+}
+
+export interface RecordStockOutInput {
+  type: 'rusak' | 'retur';
+  alasan: string;
+  catatan: string;
+  items: StockOutLineInput[];
+}
+
+export interface StockOpnameLineInput {
+  productId: string;
+  stokFisik: number;
+}
+
+export interface RecordStockOpnameInput {
+  catatan: string;
+  items: StockOpnameLineInput[];
+}
+
+export interface AdjustStockInput {
+  productId: string;
+  type: 'opname' | 'rusak' | 'retur';
+  mode: 'set' | 'delta';
+  value: number;
+  catatan: string;
+}
 
 export type PaymentMethod = 'tunai' | 'transfer' | 'qris';
 
@@ -130,18 +220,33 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
 };
 
 const DB_NAME = 'kasir_esefha_db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE_SETTINGS = 'settings';
 const STORE_PRODUCTS = 'products';
 const STORE_TRANSACTIONS = 'transactions';
+const STORE_SUPPLIERS = 'suppliers';
+const STORE_STOCK_MOVEMENTS = 'stock_movements';
 const SETTINGS_KEY = 'store_profile';
 
 export type LocalChangeEvent =
   | {type: 'settings'; settings: StoreSettings}
   | {type: 'product_upsert'; product: ProductItem}
   | {type: 'product_delete'; productId: string}
-  | {type: 'transaction_create'; transaction: TransactionRecord; updatedProducts: ProductItem[]}
-  | {type: 'transaction_cancel'; transaction: TransactionRecord; updatedProducts: ProductItem[]}
+  | {
+      type: 'transaction_create';
+      transaction: TransactionRecord;
+      updatedProducts: ProductItem[];
+      stockMovements?: StockMovementItem[];
+    }
+  | {
+      type: 'transaction_cancel';
+      transaction: TransactionRecord;
+      updatedProducts: ProductItem[];
+      stockMovements?: StockMovementItem[];
+    }
+  | {type: 'supplier_upsert'; supplier: SupplierItem}
+  | {type: 'supplier_delete'; supplierId: string}
+  | {type: 'stock_batch'; updatedProducts: ProductItem[]; stockMovements: StockMovementItem[]}
   | {type: 'restore'; snapshot: AllDatabaseSnapshot}
   | {type: 'reset'; mode: ResetMode};
 
@@ -200,6 +305,14 @@ function openDatabase(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_TRANSACTIONS)) {
         const txStore = db.createObjectStore(STORE_TRANSACTIONS, {keyPath: 'id'});
         txStore.createIndex('createdAt', 'createdAt', {unique: false});
+      }
+      if (!db.objectStoreNames.contains(STORE_SUPPLIERS)) {
+        const supplierStore = db.createObjectStore(STORE_SUPPLIERS, {keyPath: 'id'});
+        supplierStore.createIndex('updatedAt', 'updatedAt', {unique: false});
+      }
+      if (!db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS)) {
+        const movementStore = db.createObjectStore(STORE_STOCK_MOVEMENTS, {keyPath: 'id'});
+        movementStore.createIndex('createdAt', 'createdAt', {unique: false});
       }
     };
 
@@ -350,6 +463,14 @@ export async function saveProduct(input: ProductInput): Promise<ProductItem> {
             : input.stok !== null && Number.isFinite(input.stok)
               ? Math.max(0, Math.round(input.stok))
               : null,
+        stokMinimum:
+          input.jenis === 'jasa'
+            ? null
+            : input.stokMinimum !== undefined &&
+                input.stokMinimum !== null &&
+                Number.isFinite(input.stokMinimum)
+              ? Math.max(0, Math.round(input.stokMinimum))
+              : null,
         createdAt: existingCreatedAt ?? now,
         updatedAt: now,
       };
@@ -466,9 +587,13 @@ export async function createTransaction(
   const db = await openDatabase();
 
   return await new Promise<TransactionRecord>((resolve, reject) => {
-    const tx = db.transaction([STORE_TRANSACTIONS, STORE_PRODUCTS], 'readwrite');
+    const tx = db.transaction(
+      [STORE_TRANSACTIONS, STORE_PRODUCTS, STORE_STOCK_MOVEMENTS],
+      'readwrite',
+    );
     const txStore = tx.objectStore(STORE_TRANSACTIONS);
     const productStore = tx.objectStore(STORE_PRODUCTS);
+    const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
 
     let settled = false;
     const fail = (message: string) => {
@@ -525,6 +650,7 @@ export async function createTransaction(
         const entries = Array.from(aggregated.entries());
         const lineItems: TransactionLineItem[] = [];
         const productsToUpdate: ProductItem[] = [];
+        const movementsToCreate: StockMovementItem[] = [];
         let index = 0;
 
         const processNext = () => {
@@ -569,6 +695,10 @@ export async function createTransaction(
             productStore.put(updatedProduct);
           }
 
+          for (const movement of movementsToCreate) {
+            movementStore.put(movement);
+          }
+
           const putTxReq = txStore.put(record);
           putTxReq.onerror = () => fail('Gagal menyimpan transaksi ke IndexedDB.');
           putTxReq.onsuccess = () => {
@@ -577,6 +707,7 @@ export async function createTransaction(
               type: 'transaction_create',
               transaction: record,
               updatedProducts: productsToUpdate,
+              stockMovements: movementsToCreate,
             });
             resolve(record);
           };
@@ -600,10 +731,24 @@ export async function createTransaction(
               fail(`Stok "${product.nama}" tersisa ${product.stok}.`);
               return;
             }
+            const before = Math.max(0, Math.trunc(product.stok));
+            const after = Math.max(0, before - qty);
+            const nowTs = Date.now();
             productsToUpdate.push({
               ...product,
-              stok: Math.max(0, Math.trunc(product.stok) - qty),
-              updatedAt: Date.now(),
+              stok: after,
+              updatedAt: nowTs,
+            });
+            movementsToCreate.push({
+              id: generateUniqueId('stk'),
+              productId: product.id,
+              productName: product.nama,
+              type: 'penjualan',
+              delta: -qty,
+              stokSebelum: before,
+              stokSesudah: after,
+              catatan: `Penjualan ${input.id}`,
+              createdAt: nowTs,
             });
           }
 
@@ -681,9 +826,13 @@ export async function cancelTransaction(
 
   const db = await openDatabase();
   return await new Promise<TransactionRecord>((resolve, reject) => {
-    const tx = db.transaction([STORE_TRANSACTIONS, STORE_PRODUCTS], 'readwrite');
+    const tx = db.transaction(
+      [STORE_TRANSACTIONS, STORE_PRODUCTS, STORE_STOCK_MOVEMENTS],
+      'readwrite',
+    );
     const txStore = tx.objectStore(STORE_TRANSACTIONS);
     const productStore = tx.objectStore(STORE_PRODUCTS);
+    const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
 
     let settled = false;
     const fail = (message: string) => {
@@ -737,6 +886,7 @@ export async function cancelTransaction(
 
       const entries = Array.from(qtyByProduct.entries());
       const restoredProducts: ProductItem[] = [];
+      const movementsToCreate: StockMovementItem[] = [];
       const now = Date.now();
       let idx = 0;
 
@@ -750,6 +900,10 @@ export async function cancelTransaction(
             stockRestored: true,
           };
 
+          for (const movement of movementsToCreate) {
+            movementStore.put(movement);
+          }
+
           const putReq = txStore.put(updatedRecord);
           putReq.onerror = () => fail('Gagal menyimpan status batal transaksi.');
           putReq.onsuccess = () => {
@@ -758,6 +912,7 @@ export async function cancelTransaction(
               type: 'transaction_cancel',
               transaction: updatedRecord,
               updatedProducts: restoredProducts,
+              stockMovements: movementsToCreate,
             });
             resolve(updatedRecord);
           };
@@ -772,13 +927,26 @@ export async function cancelTransaction(
         prodReq.onsuccess = () => {
           const product = prodReq.result as ProductItem | undefined;
           if (product && product.jenis === 'produk' && product.stok !== null) {
+            const before = Math.max(0, Math.trunc(product.stok));
+            const after = before + restoreQty;
             const updatedProduct: ProductItem = {
               ...product,
-              stok: Math.max(0, Math.trunc(product.stok)) + restoreQty,
+              stok: after,
               updatedAt: now,
             };
             restoredProducts.push(updatedProduct);
             productStore.put(updatedProduct);
+            movementsToCreate.push({
+              id: generateUniqueId('stk'),
+              productId: product.id,
+              productName: product.nama,
+              type: 'batal_penjualan',
+              delta: restoreQty,
+              stokSebelum: before,
+              stokSesudah: after,
+              catatan: `Batal ${record.id}: ${trimmedReason}`.slice(0, 200),
+              createdAt: now,
+            });
           }
           restoreNextProduct();
         };
@@ -793,22 +961,559 @@ export interface AllDatabaseSnapshot {
   settings: StoreSettings;
   products: ProductItem[];
   transactions: TransactionRecord[];
+  suppliers?: SupplierItem[];
+  stockMovements?: StockMovementItem[];
+}
+
+export async function loadSuppliers(): Promise<SupplierItem[]> {
+  try {
+    const db = await openDatabase();
+    return await new Promise<SupplierItem[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_SUPPLIERS, 'readonly');
+      const store = tx.objectStore(STORE_SUPPLIERS);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as SupplierItem[]) : [];
+        resolve([...rows].sort((a, b) => a.nama.localeCompare(b.nama, 'id')));
+      };
+      req.onerror = () => reject(req.error ?? new Error('Gagal membaca daftar supplier'));
+      tx.oncomplete = () => db.close();
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveSupplier(input: SupplierInput): Promise<SupplierItem> {
+  const cleanName = input.nama.trim().slice(0, 100);
+  if (!cleanName) {
+    throw new Error('Nama supplier wajib diisi.');
+  }
+  const now = Date.now();
+  const db = await openDatabase();
+  return await new Promise<SupplierItem>((resolve, reject) => {
+    const tx = db.transaction(STORE_SUPPLIERS, 'readwrite');
+    const store = tx.objectStore(STORE_SUPPLIERS);
+
+    const finalize = (existingCreatedAt?: number) => {
+      const record: SupplierItem = {
+        id: input.id ?? generateUniqueId('sup'),
+        nama: cleanName,
+        whatsapp: input.whatsapp.trim().slice(0, 30),
+        alamat: input.alamat.trim().slice(0, 240),
+        catatan: input.catatan.trim().slice(0, 250),
+        createdAt: existingCreatedAt ?? now,
+        updatedAt: now,
+      };
+      const putReq = store.put(record);
+      putReq.onsuccess = () => {
+        emitLocalChange({type: 'supplier_upsert', supplier: record});
+        resolve(record);
+      };
+      putReq.onerror = () => reject(putReq.error ?? new Error('Gagal menyimpan supplier.'));
+    };
+
+    if (input.id) {
+      const getReq = store.get(input.id);
+      getReq.onsuccess = () => {
+        const existing = getReq.result as SupplierItem | undefined;
+        finalize(existing?.createdAt);
+      };
+      getReq.onerror = () => finalize();
+    } else {
+      finalize();
+    }
+    tx.oncomplete = () => db.close();
+  });
+}
+
+export async function deleteSupplier(id: string): Promise<void> {
+  const db = await openDatabase();
+  return await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_SUPPLIERS, 'readwrite');
+    const req = tx.objectStore(STORE_SUPPLIERS).delete(id);
+    req.onsuccess = () => {
+      emitLocalChange({type: 'supplier_delete', supplierId: id});
+      resolve();
+    };
+    req.onerror = () => reject(req.error ?? new Error('Gagal menghapus supplier.'));
+    tx.oncomplete = () => db.close();
+  });
+}
+
+export async function loadStockMovements(): Promise<StockMovementItem[]> {
+  try {
+    const db = await openDatabase();
+    return await new Promise<StockMovementItem[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_STOCK_MOVEMENTS, 'readonly');
+      const req = tx.objectStore(STORE_STOCK_MOVEMENTS).getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as StockMovementItem[]) : [];
+        resolve([...rows].sort((a, b) => b.createdAt - a.createdAt));
+      };
+      req.onerror = () => reject(req.error ?? new Error('Gagal membaca riwayat stok.'));
+      tx.oncomplete = () => db.close();
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function recordStockIn(input: RecordStockInInput): Promise<{
+  updatedProducts: ProductItem[];
+  stockMovements: StockMovementItem[];
+}> {
+  const validItems = input.items.filter((item) => Number.isFinite(item.qty) && item.qty > 0);
+  if (validItems.length === 0) {
+    throw new Error('Tambahkan minimal satu produk dengan jumlah masuk lebih dari 0.');
+  }
+
+  const db = await openDatabase();
+  return await new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE_PRODUCTS, STORE_STOCK_MOVEMENTS], 'readwrite');
+    const productStore = tx.objectStore(STORE_PRODUCTS);
+    const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
+
+    let settled = false;
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      try {
+        tx.abort();
+      } catch {
+        // ignore
+      }
+      reject(new Error(message));
+    };
+
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Penyimpanan stok masuk dibatalkan.'));
+      }
+    };
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error ?? new Error('Gagal menyimpan stok masuk.'));
+      }
+    };
+    tx.oncomplete = () => {
+      db.close();
+    };
+
+    const now = Date.now();
+    const updatedProducts: ProductItem[] = [];
+    const stockMovements: StockMovementItem[] = [];
+    let idx = 0;
+
+    const processNext = () => {
+      if (idx >= validItems.length) {
+        settled = true;
+        emitLocalChange({type: 'stock_batch', updatedProducts, stockMovements});
+        resolve({updatedProducts, stockMovements});
+        return;
+      }
+
+      const line = validItems[idx];
+      idx += 1;
+      const qty = Math.max(1, Math.round(line.qty));
+
+      const req = productStore.get(line.productId);
+      req.onerror = () => fail('Gagal membaca data produk.');
+      req.onsuccess = () => {
+        const product = req.result as ProductItem | undefined;
+        if (!product || product.jenis === 'jasa') {
+          fail('Produk tidak ditemukan atau merupakan layanan jasa.');
+          return;
+        }
+        const before = product.stok !== null && Number.isFinite(product.stok)
+          ? Math.max(0, Math.trunc(product.stok))
+          : 0;
+        const after = before + qty;
+        const effectiveHppMode: HppUpdateMode =
+          line.hppMode ?? (line.updateHargaModal ? 'replace' : 'none');
+        const hasNewModal =
+          line.hargaModalBaru !== null &&
+          Number.isFinite(line.hargaModalBaru) &&
+          line.hargaModalBaru >= 0;
+        let nextHargaModal = product.hargaModal;
+        if (hasNewModal) {
+          const cleanNewModal = Math.max(0, Math.round(line.hargaModalBaru as number));
+          if (effectiveHppMode === 'replace') {
+            nextHargaModal = cleanNewModal;
+          } else if (effectiveHppMode === 'average') {
+            if (product.hargaModal !== null && before > 0) {
+              const totalCost = before * product.hargaModal + qty * cleanNewModal;
+              nextHargaModal = Math.max(0, Math.round(totalCost / after));
+            } else {
+              nextHargaModal = cleanNewModal;
+            }
+          }
+        }
+
+        const updatedProduct: ProductItem = {
+          ...product,
+          stok: after,
+          hargaModal: nextHargaModal,
+          updatedAt: now + idx,
+        };
+        const movement: StockMovementItem = {
+          id: generateUniqueId('stk'),
+          productId: product.id,
+          productName: product.nama,
+          type: 'masuk',
+          delta: qty,
+          stokSebelum: before,
+          stokSesudah: after,
+          hargaModalBaru: hasNewModal ? Math.max(0, Math.round(line.hargaModalBaru as number)) : null,
+          supplierId: input.supplierId,
+          supplierName: input.supplierName ? input.supplierName.slice(0, 100) : null,
+          catatan: input.catatan.trim().slice(0, 200),
+          createdAt: now + idx,
+        };
+
+        productStore.put(updatedProduct);
+        movementStore.put(movement);
+        updatedProducts.push(updatedProduct);
+        stockMovements.push(movement);
+        processNext();
+      };
+    };
+
+    processNext();
+  });
+}
+
+export async function recordStockOutBatch(input: RecordStockOutInput): Promise<{
+  updatedProducts: ProductItem[];
+  stockMovements: StockMovementItem[];
+}> {
+  const validItems = input.items.filter((item) => Number.isFinite(item.qty) && item.qty > 0);
+  if (validItems.length === 0) {
+    throw new Error('Tambahkan minimal satu produk dengan jumlah keluar lebih dari 0.');
+  }
+  const cleanReason = input.alasan.trim() || (input.type === 'retur' ? 'Retur supplier' : 'Barang keluar');
+  const noteText = [cleanReason, input.catatan.trim()].filter(Boolean).join(' · ').slice(0, 200);
+
+  const db = await openDatabase();
+  return await new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE_PRODUCTS, STORE_STOCK_MOVEMENTS], 'readwrite');
+    const productStore = tx.objectStore(STORE_PRODUCTS);
+    const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
+
+    let settled = false;
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      try {
+        tx.abort();
+      } catch {
+        // ignore
+      }
+      reject(new Error(message));
+    };
+
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Penyimpanan stok keluar dibatalkan.'));
+      }
+    };
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error ?? new Error('Gagal menyimpan stok keluar.'));
+      }
+    };
+    tx.oncomplete = () => db.close();
+
+    const now = Date.now();
+    const updatedProducts: ProductItem[] = [];
+    const stockMovements: StockMovementItem[] = [];
+    let idx = 0;
+
+    const processNext = () => {
+      if (idx >= validItems.length) {
+        settled = true;
+        emitLocalChange({type: 'stock_batch', updatedProducts, stockMovements});
+        resolve({updatedProducts, stockMovements});
+        return;
+      }
+
+      const line = validItems[idx];
+      idx += 1;
+      const qty = Math.max(1, Math.round(line.qty));
+
+      const req = productStore.get(line.productId);
+      req.onerror = () => fail('Gagal membaca data produk.');
+      req.onsuccess = () => {
+        const product = req.result as ProductItem | undefined;
+        if (!product || product.jenis === 'jasa') {
+          fail('Produk tidak ditemukan atau merupakan layanan jasa.');
+          return;
+        }
+        const before =
+          product.stok !== null && Number.isFinite(product.stok)
+            ? Math.max(0, Math.trunc(product.stok))
+            : 0;
+        const actualOut = Math.min(before, qty);
+        if (before <= 0) {
+          fail(`Stok "${product.nama}" saat ini sudah 0.`);
+          return;
+        }
+        const after = Math.max(0, before - actualOut);
+        const updatedProduct: ProductItem = {
+          ...product,
+          stok: after,
+          updatedAt: now + idx,
+        };
+        const movement: StockMovementItem = {
+          id: generateUniqueId('stk'),
+          productId: product.id,
+          productName: product.nama,
+          type: input.type,
+          delta: -actualOut,
+          stokSebelum: before,
+          stokSesudah: after,
+          catatan: noteText,
+          createdAt: now + idx,
+        };
+
+        productStore.put(updatedProduct);
+        movementStore.put(movement);
+        updatedProducts.push(updatedProduct);
+        stockMovements.push(movement);
+        processNext();
+      };
+    };
+
+    processNext();
+  });
+}
+
+export async function recordStockOpnameBatch(input: RecordStockOpnameInput): Promise<{
+  updatedProducts: ProductItem[];
+  stockMovements: StockMovementItem[];
+}> {
+  const validItems = input.items.filter(
+    (item) => Number.isFinite(item.stokFisik) && item.stokFisik >= 0,
+  );
+  if (validItems.length === 0) {
+    throw new Error('Tidak ada perubahan stok fisik untuk disimpan.');
+  }
+  const cleanNote = input.catatan.trim().slice(0, 200) || 'Stock opname berkala';
+
+  const db = await openDatabase();
+  return await new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE_PRODUCTS, STORE_STOCK_MOVEMENTS], 'readwrite');
+    const productStore = tx.objectStore(STORE_PRODUCTS);
+    const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
+
+    let settled = false;
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      try {
+        tx.abort();
+      } catch {
+        // ignore
+      }
+      reject(new Error(message));
+    };
+
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Penyimpanan stock opname dibatalkan.'));
+      }
+    };
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error ?? new Error('Gagal menyimpan stock opname.'));
+      }
+    };
+    tx.oncomplete = () => db.close();
+
+    const now = Date.now();
+    const updatedProducts: ProductItem[] = [];
+    const stockMovements: StockMovementItem[] = [];
+    let idx = 0;
+
+    const processNext = () => {
+      if (idx >= validItems.length) {
+        if (updatedProducts.length === 0) {
+          fail('Semua stok fisik sama dengan stok sistem. Tidak ada selisih.');
+          return;
+        }
+        settled = true;
+        emitLocalChange({type: 'stock_batch', updatedProducts, stockMovements});
+        resolve({updatedProducts, stockMovements});
+        return;
+      }
+
+      const line = validItems[idx];
+      idx += 1;
+      const targetQty = Math.max(0, Math.round(line.stokFisik));
+
+      const req = productStore.get(line.productId);
+      req.onerror = () => fail('Gagal membaca data produk.');
+      req.onsuccess = () => {
+        const product = req.result as ProductItem | undefined;
+        if (!product || product.jenis === 'jasa') {
+          processNext();
+          return;
+        }
+        const before =
+          product.stok !== null && Number.isFinite(product.stok)
+            ? Math.max(0, Math.trunc(product.stok))
+            : 0;
+        const delta = targetQty - before;
+        if (delta === 0) {
+          processNext();
+          return;
+        }
+
+        const updatedProduct: ProductItem = {
+          ...product,
+          stok: targetQty,
+          updatedAt: now + idx,
+        };
+        const movement: StockMovementItem = {
+          id: generateUniqueId('stk'),
+          productId: product.id,
+          productName: product.nama,
+          type: 'opname',
+          delta,
+          stokSebelum: before,
+          stokSesudah: targetQty,
+          catatan: cleanNote,
+          createdAt: now + idx,
+        };
+
+        productStore.put(updatedProduct);
+        movementStore.put(movement);
+        updatedProducts.push(updatedProduct);
+        stockMovements.push(movement);
+        processNext();
+      };
+    };
+
+    processNext();
+  });
+}
+
+export async function adjustProductStock(input: AdjustStockInput): Promise<{
+  updatedProduct: ProductItem;
+  stockMovement: StockMovementItem;
+}> {
+  const cleanNote = input.catatan.trim().slice(0, 200);
+  if (!cleanNote) {
+    throw new Error('Isi alasan penyesuaian stok terlebih dahulu.');
+  }
+  if (!Number.isFinite(input.value)) {
+    throw new Error('Angka stok tidak valid.');
+  }
+
+  const db = await openDatabase();
+  return await new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE_PRODUCTS, STORE_STOCK_MOVEMENTS], 'readwrite');
+    const productStore = tx.objectStore(STORE_PRODUCTS);
+    const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
+
+    let settled = false;
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      try {
+        tx.abort();
+      } catch {
+        // ignore
+      }
+      reject(new Error(message));
+    };
+
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Penyesuaian stok dibatalkan.'));
+      }
+    };
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error ?? new Error('Gagal menyimpan penyesuaian stok.'));
+      }
+    };
+    tx.oncomplete = () => db.close();
+
+    const req = productStore.get(input.productId);
+    req.onerror = () => fail('Gagal membaca data produk.');
+    req.onsuccess = () => {
+      const product = req.result as ProductItem | undefined;
+      if (!product || product.jenis === 'jasa') {
+        fail('Produk tidak ditemukan atau merupakan layanan jasa.');
+        return;
+      }
+
+      const before =
+        product.stok !== null && Number.isFinite(product.stok)
+          ? Math.max(0, Math.trunc(product.stok))
+          : 0;
+      const rawValue = Math.round(input.value);
+      const after = input.mode === 'set' ? Math.max(0, rawValue) : Math.max(0, before + rawValue);
+      const delta = after - before;
+      const now = Date.now();
+
+      const updatedProduct: ProductItem = {
+        ...product,
+        stok: after,
+        updatedAt: now,
+      };
+      const stockMovement: StockMovementItem = {
+        id: generateUniqueId('stk'),
+        productId: product.id,
+        productName: product.nama,
+        type: input.type,
+        delta,
+        stokSebelum: before,
+        stokSesudah: after,
+        catatan: cleanNote,
+        createdAt: now,
+      };
+
+      productStore.put(updatedProduct);
+      movementStore.put(stockMovement);
+      settled = true;
+      emitLocalChange({
+        type: 'stock_batch',
+        updatedProducts: [updatedProduct],
+        stockMovements: [stockMovement],
+      });
+      resolve({updatedProduct, stockMovement});
+    };
+  });
 }
 
 export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
   const db = await openDatabase();
   return await new Promise<AllDatabaseSnapshot>((resolve, reject) => {
     const tx = db.transaction(
-      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS],
+      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS, STORE_SUPPLIERS, STORE_STOCK_MOVEMENTS],
       'readonly',
     );
     const settingsStore = tx.objectStore(STORE_SETTINGS);
     const productStore = tx.objectStore(STORE_PRODUCTS);
     const txStore = tx.objectStore(STORE_TRANSACTIONS);
+    const supplierStore = tx.objectStore(STORE_SUPPLIERS);
+    const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
 
     let settingsResult: Partial<StoreSettings> | undefined;
     let productsResult: ProductItem[] = [];
     let transactionsResult: TransactionRecord[] = [];
+    let suppliersResult: SupplierItem[] = [];
+    let movementsResult: StockMovementItem[] = [];
 
     const reqSettings = settingsStore.get(SETTINGS_KEY);
     reqSettings.onsuccess = () => {
@@ -826,6 +1531,20 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
     reqTransactions.onsuccess = () => {
       transactionsResult = Array.isArray(reqTransactions.result)
         ? (reqTransactions.result as TransactionRecord[])
+        : [];
+    };
+
+    const reqSuppliers = supplierStore.getAll();
+    reqSuppliers.onsuccess = () => {
+      suppliersResult = Array.isArray(reqSuppliers.result)
+        ? (reqSuppliers.result as SupplierItem[])
+        : [];
+    };
+
+    const reqMovements = movementStore.getAll();
+    reqMovements.onsuccess = () => {
+      movementsResult = Array.isArray(reqMovements.result)
+        ? (reqMovements.result as StockMovementItem[])
         : [];
     };
 
@@ -865,6 +1584,8 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
         settings: normalizedSettings,
         products: [...productsResult].sort((a, b) => b.updatedAt - a.updatedAt),
         transactions: [...transactionsResult].sort((a, b) => b.createdAt - a.createdAt),
+        suppliers: [...suppliersResult].sort((a, b) => a.nama.localeCompare(b.nama, 'id')),
+        stockMovements: [...movementsResult].sort((a, b) => b.createdAt - a.createdAt),
       });
     };
   });
@@ -876,12 +1597,14 @@ export async function restoreAllDataSnapshot(
   const db = await openDatabase();
   return await new Promise<StoreSettings>((resolve, reject) => {
     const tx = db.transaction(
-      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS],
+      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS, STORE_SUPPLIERS, STORE_STOCK_MOVEMENTS],
       'readwrite',
     );
     const settingsStore = tx.objectStore(STORE_SETTINGS);
     const productStore = tx.objectStore(STORE_PRODUCTS);
     const txStore = tx.objectStore(STORE_TRANSACTIONS);
+    const supplierStore = tx.objectStore(STORE_SUPPLIERS);
+    const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
 
     let settled = false;
     const fail = (err: Error) => {
@@ -920,6 +1643,8 @@ export async function restoreAllDataSnapshot(
       settingsStore.clear();
       productStore.clear();
       txStore.clear();
+      supplierStore.clear();
+      movementStore.clear();
 
       settingsStore.put({
         ...snapshot.settings,
@@ -932,6 +1657,14 @@ export async function restoreAllDataSnapshot(
 
       for (const record of snapshot.transactions) {
         txStore.put(record);
+      }
+
+      for (const supplier of snapshot.suppliers ?? []) {
+        supplierStore.put(supplier);
+      }
+
+      for (const movement of snapshot.stockMovements ?? []) {
+        movementStore.put(movement);
       }
     } catch {
       fail(new Error('Terjadi kesalahan saat menulis data backup. Data lama tetap utuh.'));
@@ -979,7 +1712,7 @@ export async function resetStoreData(mode: ResetMode): Promise<void> {
   const stores =
     mode === 'transactions_only'
       ? [STORE_TRANSACTIONS]
-      : [STORE_TRANSACTIONS, STORE_PRODUCTS];
+      : [STORE_TRANSACTIONS, STORE_PRODUCTS, STORE_STOCK_MOVEMENTS];
 
   return await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(stores, 'readwrite');
@@ -1010,6 +1743,7 @@ export async function resetStoreData(mode: ResetMode): Promise<void> {
       tx.objectStore(STORE_TRANSACTIONS).clear();
       if (mode === 'transactions_and_products') {
         tx.objectStore(STORE_PRODUCTS).clear();
+        tx.objectStore(STORE_STOCK_MOVEMENTS).clear();
       }
     } catch {
       if (!settled) {
@@ -1029,20 +1763,30 @@ export async function mergeCloudSnapshotIntoLocal(
   settingsToApply: StoreSettings | null,
   productsToUpsert: ProductItem[],
   transactionsToUpsert: TransactionRecord[],
+  suppliersToUpsert: SupplierItem[] = [],
+  stockMovementsToUpsert: StockMovementItem[] = [],
 ): Promise<void> {
-  if (!settingsToApply && productsToUpsert.length === 0 && transactionsToUpsert.length === 0) {
+  if (
+    !settingsToApply &&
+    productsToUpsert.length === 0 &&
+    transactionsToUpsert.length === 0 &&
+    suppliersToUpsert.length === 0 &&
+    stockMovementsToUpsert.length === 0
+  ) {
     return;
   }
 
   const db = await openDatabase();
   return await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(
-      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS],
+      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS, STORE_SUPPLIERS, STORE_STOCK_MOVEMENTS],
       'readwrite',
     );
     const settingsStore = tx.objectStore(STORE_SETTINGS);
     const productStore = tx.objectStore(STORE_PRODUCTS);
     const txStore = tx.objectStore(STORE_TRANSACTIONS);
+    const supplierStore = tx.objectStore(STORE_SUPPLIERS);
+    const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
 
     tx.onerror = () => reject(tx.error ?? new Error('Gagal menggabungkan data cloud ke lokal.'));
     tx.onabort = () => reject(new Error('Penggabungan data cloud dibatalkan.'));
@@ -1065,13 +1809,24 @@ export async function mergeCloudSnapshotIntoLocal(
     for (const record of transactionsToUpsert) {
       txStore.put(record);
     }
+
+    for (const supplier of suppliersToUpsert) {
+      supplierStore.put(supplier);
+    }
+
+    for (const movement of stockMovementsToUpsert) {
+      movementStore.put(movement);
+    }
   });
 }
 
 export async function clearAllLocalDataForAccountSwitch(): Promise<StoreSettings> {
   const db = await openDatabase();
   return await new Promise<StoreSettings>((resolve, reject) => {
-    const tx = db.transaction([STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS], 'readwrite');
+    const tx = db.transaction(
+      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS, STORE_SUPPLIERS, STORE_STOCK_MOVEMENTS],
+      'readwrite',
+    );
     let settled = false;
 
     tx.onerror = () => {
@@ -1099,6 +1854,8 @@ export async function clearAllLocalDataForAccountSwitch(): Promise<StoreSettings
       tx.objectStore(STORE_SETTINGS).clear();
       tx.objectStore(STORE_PRODUCTS).clear();
       tx.objectStore(STORE_TRANSACTIONS).clear();
+      tx.objectStore(STORE_SUPPLIERS).clear();
+      tx.objectStore(STORE_STOCK_MOVEMENTS).clear();
       tx.objectStore(STORE_SETTINGS).put({...DEFAULT_STORE_SETTINGS});
     } catch {
       if (!settled) {

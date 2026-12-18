@@ -113,9 +113,9 @@ const NAV_ITEMS: Array<{
   label: string;
   iconName: EsefhaIconName;
 }> = [
-  {key: 'kasir', label: 'Kasir', iconName: 'kasir'},
   {key: 'produk', label: 'Produk', iconName: 'produk'},
   {key: 'riwayat', label: 'Riwayat', iconName: 'riwayat'},
+  {key: 'kasir', label: 'Kasir', iconName: 'kasir'},
   {key: 'laporan', label: 'Laporan', iconName: 'laporan'},
   {key: 'pengaturan', label: 'Pengaturan', iconName: 'pengaturan'},
 ];
@@ -903,7 +903,9 @@ export default function App() {
   const activeNav =
     activeTab === 'monitoring'
       ? {key: 'monitoring' as const, label: 'Monitoring'}
-      : (NAV_ITEMS.find((item) => item.key === activeTab) ?? NAV_ITEMS[0]);
+      : (NAV_ITEMS.find((item) => item.key === activeTab) ??
+        NAV_ITEMS.find((item) => item.key === 'kasir') ??
+        NAV_ITEMS[0]);
   const containerWidthClass =
     activeTab === 'kasir' || activeTab === 'laporan' || activeTab === 'monitoring'
       ? 'max-w-6xl'
@@ -1144,7 +1146,7 @@ export default function App() {
 
       <main
         className={`flex-1 w-full ${containerWidthClass} mx-auto px-3.5 sm:px-5 ui-stack ${
-          activeTab === 'kasir' ? 'pt-3 pb-36' : 'pt-4 pb-24'
+          activeTab === 'kasir' ? 'pt-3 pb-40' : 'pt-4 pb-24'
         }`}
       >
         {needRefresh && (
@@ -1409,21 +1411,58 @@ export default function App() {
         aria-label={`Menu utama (${activeNav.label})`}
         className="fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line shadow-[0_-2px_10px_rgba(23,43,77,0.04)] pb-safe transition-colors duration-150"
       >
-        <div className="max-w-4xl mx-auto grid grid-cols-5 h-16">
+        <div className="max-w-4xl mx-auto grid grid-cols-5 h-16 items-end">
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.key;
+            const isKasir = item.key === 'kasir';
+
+            if (isKasir) {
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setActiveTab(item.key)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className="relative h-16 flex flex-col items-center justify-end pb-1.5 px-1 cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <span
+                    className={`absolute -top-4 left-1/2 -translate-x-1/2 w-[54px] h-[54px] rounded-full flex items-center justify-center bg-accent text-accent-fg ring-4 ring-tabbar transition-all duration-150 group-active:scale-95 ${
+                      isActive
+                        ? 'shadow-[0_10px_22px_-4px_color-mix(in_srgb,var(--color-accent)_60%,transparent)] scale-[1.03]'
+                        : 'shadow-[0_6px_16px_-4px_rgba(15,23,42,0.32)] group-hover:bg-accent-hover'
+                    }`}
+                  >
+                    <EsefhaIcon
+                      name={item.iconName}
+                      variant="active"
+                      size={24}
+                      className="w-6 h-6"
+                      aria-hidden={true}
+                    />
+                  </span>
+                  <span
+                    className={`text-[11px] leading-none whitespace-nowrap ${
+                      isActive ? 'text-accent font-extrabold' : 'text-ink font-bold'
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+                </button>
+              );
+            }
+
             return (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setActiveTab(item.key)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
+                className={`h-16 min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
                   isActive ? 'text-accent font-bold' : 'text-muted hover:text-ink font-medium'
                 }`}
               >
                 <span
-                  className={`flex items-center justify-center w-12 h-8 rounded-xl transition-colors duration-150 ${
+                  className={`flex items-center justify-center w-11 h-8 rounded-xl transition-colors duration-150 ${
                     isActive ? 'bg-accent-soft text-accent' : 'text-muted'
                   }`}
                 >

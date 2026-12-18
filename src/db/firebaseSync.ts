@@ -35,13 +35,24 @@ import {
   type LocalChangeEvent,
   type ProductItem,
   type ResetMode,
+  type StockMovementItem,
+  type StockMovementType,
   type StoreSettings,
+  type SupplierItem,
   type TransactionRecord,
 } from './indexedDb';
 
 const OUTBOX_STORAGE_KEY = 'kasir_esefha_cloud_outbox_v1';
 const LAST_SYNC_STORAGE_KEY = 'kasir_esefha_cloud_last_sync_v1';
 const VALID_THEME_IDS = new Set<ThemeId>(THEMES.map((t) => t.id));
+const VALID_MOVEMENT_TYPES = new Set<StockMovementType>([
+  'masuk',
+  'opname',
+  'rusak',
+  'retur',
+  'penjualan',
+  'batal_penjualan',
+]);
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
 interface CloudOutbox {
@@ -49,6 +60,9 @@ interface CloudOutbox {
   upsertProductIds: string[];
   deleteProductIds: string[];
   upsertTransactionIds: string[];
+  upsertSupplierIds: string[];
+  deleteSupplierIds: string[];
+  upsertStockMovementIds: string[];
   pendingResetMode: ResetMode | null;
   pendingFullUpload: boolean;
 }
@@ -67,6 +81,9 @@ const EMPTY_OUTBOX: CloudOutbox = {
   upsertProductIds: [],
   deleteProductIds: [],
   upsertTransactionIds: [],
+  upsertSupplierIds: [],
+  deleteSupplierIds: [],
+  upsertStockMovementIds: [],
   pendingResetMode: null,
   pendingFullUpload: false,
 };
@@ -103,6 +120,15 @@ function readOutbox(): CloudOutbox {
         : [],
       upsertTransactionIds: Array.isArray(parsed.upsertTransactionIds)
         ? parsed.upsertTransactionIds.filter((v): v is string => typeof v === 'string')
+        : [],
+      upsertSupplierIds: Array.isArray(parsed.upsertSupplierIds)
+        ? parsed.upsertSupplierIds.filter((v): v is string => typeof v === 'string')
+        : [],
+      deleteSupplierIds: Array.isArray(parsed.deleteSupplierIds)
+        ? parsed.deleteSupplierIds.filter((v): v is string => typeof v === 'string')
+        : [],
+      upsertStockMovementIds: Array.isArray(parsed.upsertStockMovementIds)
+        ? parsed.upsertStockMovementIds.filter((v): v is string => typeof v === 'string')
         : [],
       pendingResetMode:
         parsed.pendingResetMode === 'transactions_only' ||
@@ -153,6 +179,9 @@ export function hasPendingCloudChanges(): boolean {
     ob.upsertProductIds.length > 0 ||
     ob.deleteProductIds.length > 0 ||
     ob.upsertTransactionIds.length > 0 ||
+    ob.upsertSupplierIds.length > 0 ||
+    ob.deleteSupplierIds.length > 0 ||
+    ob.upsertStockMovementIds.length > 0 ||
     ob.pendingResetMode !== null ||
     ob.pendingFullUpload
   );
@@ -219,8 +248,63 @@ function buildProductPayload(uid: string, product: ProductItem) {
         : product.stok !== null && Number.isFinite(product.stok)
           ? Math.max(0, Math.round(product.stok))
           : null,
+    stokMinimum:
+      jenis === 'jasa'
+        ? null
+        : product.stokMinimum !== undefined &&
+            product.stokMinimum !== null &&
+            Number.isFinite(product.stokMinimum)
+          ? Math.max(0, Math.round(product.stokMinimum))
+          : null,
     clientCreatedAt: Math.max(0, Math.round(product.createdAt)),
     clientUpdatedAt: Math.max(0, Math.round(product.updatedAt)),
+  };
+}
+
+function buildSupplierPayload(uid: string, supplier: SupplierItem) {
+  const safeId = sanitizeSafeId(supplier.id);
+  return {
+    id: safeId,
+    ownerId: uid,
+    nama: (supplier.nama.trim() || 'Supplier').slice(0, 100),
+    whatsapp: (supplier.whatsapp ?? '').trim().slice(0, 30),
+    alamat: (supplier.alamat ?? '').trim().slice(0, 240),
+    catatan: (supplier.catatan ?? '').trim().slice(0, 250),
+    clientCreatedAt: Math.max(0, Math.round(supplier.createdAt)),
+    clientUpdatedAt: Math.max(0, Math.round(supplier.updatedAt)),
+  };
+}
+
+function buildStockMovementPayload(uid: string, movement: StockMovementItem) {
+  const safeId = sanitizeSafeId(movement.id);
+  const type: StockMovementType = VALID_MOVEMENT_TYPES.has(movement.type)
+    ? movement.type
+    : 'opname';
+  return {
+    id: safeId,
+    ownerId: uid,
+    productId: sanitizeSafeId(movement.productId),
+    productName: (movement.productName.trim() || 'Produk').slice(0, 120),
+    type,
+    delta: Math.round(movement.delta),
+    stokSebelum: Math.max(0, Math.round(movement.stokSebelum)),
+    stokSesudah: Math.max(0, Math.round(movement.stokSesudah)),
+    hargaModalBaru:
+      movement.hargaModalBaru !== undefined &&
+      movement.hargaModalBaru !== null &&
+      Number.isFinite(movement.hargaModalBaru)
+        ? Math.max(0, Math.round(movement.hargaModalBaru))
+        : null,
+    supplierId:
+      typeof movement.supplierId === 'string' && movement.supplierId.trim()
+        ? sanitizeSafeId(movement.supplierId.trim())
+        : null,
+    supplierName:
+      typeof movement.supplierName === 'string' && movement.supplierName.trim()
+        ? movement.supplierName.trim().slice(0, 100)
+        : null,
+    catatan: (movement.catatan ?? '').trim().slice(0, 200),
+    clientCreatedAt: Math.max(0, Math.round(movement.createdAt)),
   };
 }
 
@@ -300,8 +384,45 @@ function parseCloudProduct(data: Record<string, unknown>): ProductItem | null {
     kategori: typeof data.kategori === 'string' ? data.kategori : '',
     satuan: typeof data.satuan === 'string' ? data.satuan : '',
     stok: jenis === 'jasa' ? null : typeof data.stok === 'number' ? data.stok : null,
+    ...(jenis === 'produk' && typeof data.stokMinimum === 'number'
+      ? {stokMinimum: data.stokMinimum}
+      : {}),
     createdAt: typeof data.clientCreatedAt === 'number' ? data.clientCreatedAt : Date.now(),
     updatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : Date.now(),
+  };
+}
+
+function parseCloudSupplier(data: Record<string, unknown>): SupplierItem | null {
+  if (typeof data.id !== 'string' || typeof data.nama !== 'string') return null;
+  return {
+    id: data.id,
+    nama: data.nama,
+    whatsapp: typeof data.whatsapp === 'string' ? data.whatsapp : '',
+    alamat: typeof data.alamat === 'string' ? data.alamat : '',
+    catatan: typeof data.catatan === 'string' ? data.catatan : '',
+    createdAt: typeof data.clientCreatedAt === 'number' ? data.clientCreatedAt : Date.now(),
+    updatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : Date.now(),
+  };
+}
+
+function parseCloudStockMovement(data: Record<string, unknown>): StockMovementItem | null {
+  if (typeof data.id !== 'string' || typeof data.productId !== 'string') return null;
+  const type = VALID_MOVEMENT_TYPES.has(data.type as StockMovementType)
+    ? (data.type as StockMovementType)
+    : 'opname';
+  return {
+    id: data.id,
+    productId: data.productId,
+    productName: typeof data.productName === 'string' ? data.productName : 'Produk',
+    type,
+    delta: typeof data.delta === 'number' ? Math.round(data.delta) : 0,
+    stokSebelum: typeof data.stokSebelum === 'number' ? Math.max(0, Math.round(data.stokSebelum)) : 0,
+    stokSesudah: typeof data.stokSesudah === 'number' ? Math.max(0, Math.round(data.stokSesudah)) : 0,
+    hargaModalBaru: typeof data.hargaModalBaru === 'number' ? data.hargaModalBaru : null,
+    supplierId: typeof data.supplierId === 'string' && data.supplierId ? data.supplierId : null,
+    supplierName: typeof data.supplierName === 'string' && data.supplierName ? data.supplierName : null,
+    catatan: typeof data.catatan === 'string' ? data.catatan : '',
+    createdAt: typeof data.clientCreatedAt === 'number' ? data.clientCreatedAt : Date.now(),
   };
 }
 
@@ -780,6 +901,7 @@ async function upsertProductDoc(uid: string, product: ProductItem): Promise<void
         kategori: payload.kategori,
         satuan: payload.satuan,
         stok: payload.stok,
+        stokMinimum: payload.stokMinimum,
         clientUpdatedAt: payload.clientUpdatedAt,
         updatedAt: serverTimestamp(),
       });
@@ -787,6 +909,83 @@ async function upsertProductDoc(uid: string, product: ProductItem): Promise<void
       if (isPermissionError(error)) handleFirestoreError(error, OperationType.UPDATE, path);
       throw error;
     }
+  }
+}
+
+async function upsertSupplierDoc(uid: string, supplier: SupplierItem): Promise<void> {
+  const payload = buildSupplierPayload(uid, supplier);
+  const path = `users/${uid}/suppliers/${payload.id}`;
+  const ref = doc(db, 'users', uid, 'suppliers', payload.id);
+
+  let snap;
+  try {
+    snap = await getDoc(ref);
+  } catch (error) {
+    if (isPermissionError(error)) handleFirestoreError(error, OperationType.GET, path);
+    throw error;
+  }
+
+  if (!snap.exists()) {
+    try {
+      await setDoc(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      if (isPermissionError(error)) handleFirestoreError(error, OperationType.CREATE, path);
+      throw error;
+    }
+  } else {
+    try {
+      await updateDoc(ref, {
+        nama: payload.nama,
+        whatsapp: payload.whatsapp,
+        alamat: payload.alamat,
+        catatan: payload.catatan,
+        clientUpdatedAt: payload.clientUpdatedAt,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      if (isPermissionError(error)) handleFirestoreError(error, OperationType.UPDATE, path);
+      throw error;
+    }
+  }
+}
+
+async function deleteSupplierDoc(uid: string, supplierId: string): Promise<void> {
+  const safeId = sanitizeSafeId(supplierId);
+  const path = `users/${uid}/suppliers/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'suppliers', safeId));
+  } catch (error) {
+    if (isPermissionError(error)) handleFirestoreError(error, OperationType.DELETE, path);
+    throw error;
+  }
+}
+
+async function createStockMovementDoc(uid: string, movement: StockMovementItem): Promise<void> {
+  const payload = buildStockMovementPayload(uid, movement);
+  const path = `users/${uid}/stock_movements/${payload.id}`;
+  const ref = doc(db, 'users', uid, 'stock_movements', payload.id);
+
+  let snap;
+  try {
+    snap = await getDoc(ref);
+  } catch (error) {
+    if (isPermissionError(error)) handleFirestoreError(error, OperationType.GET, path);
+    throw error;
+  }
+  if (snap.exists()) return;
+
+  try {
+    await setDoc(ref, {
+      ...payload,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    if (isPermissionError(error)) handleFirestoreError(error, OperationType.CREATE, path);
+    throw error;
   }
 }
 
@@ -845,7 +1044,7 @@ async function upsertTransactionDoc(uid: string, record: TransactionRecord): Pro
 
 async function listUserSubcollection(
   uid: string,
-  subcollection: 'products' | 'transactions',
+  subcollection: 'products' | 'transactions' | 'suppliers' | 'stock_movements',
 ): Promise<Map<string, Record<string, unknown>>> {
   const path = `users/${uid}/${subcollection}`;
   const colRef = collection(db, 'users', uid, subcollection);
@@ -892,7 +1091,7 @@ async function listUserSubcollection(
 
 async function deleteAllCloudDocsInCollection(
   uid: string,
-  subcollection: 'products' | 'transactions',
+  subcollection: 'products' | 'transactions' | 'suppliers' | 'stock_movements',
 ): Promise<void> {
   const existingMap = await listUserSubcollection(uid, subcollection);
   const ids = Array.from(existingMap.keys());
@@ -961,6 +1160,48 @@ async function mirrorRestoredSnapshotToCloud(
       throw error;
     }
   }
+  const suppliersPath = `users/${uid}/suppliers`;
+  await deleteAllCloudDocsInCollection(uid, 'suppliers');
+  const suppliers = snapshot.suppliers ?? [];
+  for (let i = 0; i < suppliers.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
+    const chunk = suppliers.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const supplier of chunk) {
+      const payload = buildSupplierPayload(uid, supplier);
+      batch.set(doc(db, 'users', uid, 'suppliers', payload.id), {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+    } catch (error) {
+      if (isPermissionError(error)) handleFirestoreError(error, OperationType.CREATE, suppliersPath);
+      throw error;
+    }
+  }
+
+  const movementsPath = `users/${uid}/stock_movements`;
+  await deleteAllCloudDocsInCollection(uid, 'stock_movements');
+  const movements = snapshot.stockMovements ?? [];
+  for (let i = 0; i < movements.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
+    const chunk = movements.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const movement of chunk) {
+      const payload = buildStockMovementPayload(uid, movement);
+      batch.set(doc(db, 'users', uid, 'stock_movements', payload.id), {
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+    } catch (error) {
+      if (isPermissionError(error)) handleFirestoreError(error, OperationType.CREATE, movementsPath);
+      throw error;
+    }
+  }
 }
 
 function enqueueLocalEvent(event: LocalChangeEvent): void {
@@ -981,12 +1222,36 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
       if (!ob.deleteProductIds.includes(id)) ob.deleteProductIds.push(id);
       break;
     }
+    case 'supplier_upsert': {
+      const id = event.supplier.id;
+      ob.deleteSupplierIds = ob.deleteSupplierIds.filter((d) => d !== id);
+      if (!ob.upsertSupplierIds.includes(id)) ob.upsertSupplierIds.push(id);
+      break;
+    }
+    case 'supplier_delete': {
+      const id = event.supplierId;
+      ob.upsertSupplierIds = ob.upsertSupplierIds.filter((u) => u !== id);
+      if (!ob.deleteSupplierIds.includes(id)) ob.deleteSupplierIds.push(id);
+      break;
+    }
+    case 'stock_batch': {
+      for (const p of event.updatedProducts) {
+        if (!ob.upsertProductIds.includes(p.id)) ob.upsertProductIds.push(p.id);
+      }
+      for (const m of event.stockMovements) {
+        if (!ob.upsertStockMovementIds.includes(m.id)) ob.upsertStockMovementIds.push(m.id);
+      }
+      break;
+    }
     case 'transaction_create':
     case 'transaction_cancel': {
       const txId = event.transaction.id;
       if (!ob.upsertTransactionIds.includes(txId)) ob.upsertTransactionIds.push(txId);
       for (const p of event.updatedProducts) {
         if (!ob.upsertProductIds.includes(p.id)) ob.upsertProductIds.push(p.id);
+      }
+      for (const m of event.stockMovements ?? []) {
+        if (!ob.upsertStockMovementIds.includes(m.id)) ob.upsertStockMovementIds.push(m.id);
       }
       break;
     }
@@ -996,6 +1261,9 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
       ob.upsertProductIds = [];
       ob.deleteProductIds = [];
       ob.upsertTransactionIds = [];
+      ob.upsertSupplierIds = [];
+      ob.deleteSupplierIds = [];
+      ob.upsertStockMovementIds = [];
       ob.pendingResetMode = null;
       break;
     case 'reset':
@@ -1004,6 +1272,7 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
       if (event.mode === 'transactions_and_products') {
         ob.upsertProductIds = [];
         ob.deleteProductIds = [];
+        ob.upsertStockMovementIds = [];
       }
       ob.pendingFullUpload = false;
       break;
@@ -1031,6 +1300,7 @@ export async function flushPendingCloudChanges(): Promise<void> {
     await deleteAllCloudDocsInCollection(uid, 'transactions');
     if (ob.pendingResetMode === 'transactions_and_products') {
       await deleteAllCloudDocsInCollection(uid, 'products');
+      await deleteAllCloudDocsInCollection(uid, 'stock_movements');
     }
     ob.pendingResetMode = null;
     writeOutbox(ob);
@@ -1086,6 +1356,41 @@ export async function flushPendingCloudChanges(): Promise<void> {
     }
   }
 
+  if (ob.deleteSupplierIds.length > 0) {
+    const toDelete = [...ob.deleteSupplierIds];
+    for (const id of toDelete) {
+      await deleteSupplierDoc(uid, id);
+      ob.deleteSupplierIds = ob.deleteSupplierIds.filter((d) => d !== id);
+      writeOutbox(ob);
+    }
+  }
+
+  if (ob.upsertSupplierIds.length > 0) {
+    const supplierMap = new Map((snapshot.suppliers ?? []).map((s) => [s.id, s]));
+    const toUpsert = [...ob.upsertSupplierIds];
+    for (const id of toUpsert) {
+      const supplier = supplierMap.get(id);
+      if (supplier) {
+        await upsertSupplierDoc(uid, supplier);
+      }
+      ob.upsertSupplierIds = ob.upsertSupplierIds.filter((u) => u !== id);
+      writeOutbox(ob);
+    }
+  }
+
+  if (ob.upsertStockMovementIds.length > 0) {
+    const movementMap = new Map((snapshot.stockMovements ?? []).map((m) => [m.id, m]));
+    const toUpsert = [...ob.upsertStockMovementIds];
+    for (const id of toUpsert) {
+      const movement = movementMap.get(id);
+      if (movement) {
+        await createStockMovementDoc(uid, movement);
+      }
+      ob.upsertStockMovementIds = ob.upsertStockMovementIds.filter((u) => u !== id);
+      writeOutbox(ob);
+    }
+  }
+
   setLastCloudSyncAt(Date.now());
 }
 
@@ -1131,6 +1436,8 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
 
     const cloudProductMap = await listUserSubcollection(uid, 'products');
     const cloudTxMap = await listUserSubcollection(uid, 'transactions');
+    const cloudSupplierMap = await listUserSubcollection(uid, 'suppliers');
+    const cloudMovementMap = await listUserSubcollection(uid, 'stock_movements');
 
     let settingsToApplyLocally: StoreSettings | null = null;
     if (!storeSnap.exists()) {
@@ -1198,8 +1505,68 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
       }
     }
 
-    if (settingsToApplyLocally || productsToDownload.length > 0 || txToDownload.length > 0) {
-      await mergeCloudSnapshotIntoLocal(settingsToApplyLocally, productsToDownload, txToDownload);
+    const suppliersToDownload: SupplierItem[] = [];
+    const suppliersToUpload: Array<{item: SupplierItem; isNew: boolean}> = [];
+    const localSupplierById = new Map<string, SupplierItem>();
+
+    for (const localSupplier of localSnapshot.suppliers ?? []) {
+      const safeId = sanitizeSafeId(localSupplier.id);
+      localSupplierById.set(safeId, localSupplier);
+      const cloudRaw = cloudSupplierMap.get(safeId);
+      if (!cloudRaw) {
+        suppliersToUpload.push({item: localSupplier, isNew: true});
+      } else {
+        const cloudUpdated =
+          typeof cloudRaw.clientUpdatedAt === 'number' ? cloudRaw.clientUpdatedAt : 0;
+        if (localSupplier.updatedAt > cloudUpdated) {
+          suppliersToUpload.push({item: localSupplier, isNew: false});
+        } else if (cloudUpdated > localSupplier.updatedAt) {
+          const parsed = parseCloudSupplier(cloudRaw);
+          if (parsed) suppliersToDownload.push(parsed);
+        }
+      }
+    }
+
+    for (const [cloudId, cloudRaw] of cloudSupplierMap.entries()) {
+      if (!localSupplierById.has(cloudId)) {
+        const parsed = parseCloudSupplier(cloudRaw);
+        if (parsed) suppliersToDownload.push(parsed);
+      }
+    }
+
+    const movementsToDownload: StockMovementItem[] = [];
+    const movementsToUpload: StockMovementItem[] = [];
+    const localMovementById = new Map<string, StockMovementItem>();
+
+    for (const localMovement of localSnapshot.stockMovements ?? []) {
+      const safeId = sanitizeSafeId(localMovement.id);
+      localMovementById.set(safeId, localMovement);
+      if (!cloudMovementMap.has(safeId)) {
+        movementsToUpload.push(localMovement);
+      }
+    }
+
+    for (const [cloudId, cloudRaw] of cloudMovementMap.entries()) {
+      if (!localMovementById.has(cloudId)) {
+        const parsed = parseCloudStockMovement(cloudRaw);
+        if (parsed) movementsToDownload.push(parsed);
+      }
+    }
+
+    if (
+      settingsToApplyLocally ||
+      productsToDownload.length > 0 ||
+      txToDownload.length > 0 ||
+      suppliersToDownload.length > 0 ||
+      movementsToDownload.length > 0
+    ) {
+      await mergeCloudSnapshotIntoLocal(
+        settingsToApplyLocally,
+        productsToDownload,
+        txToDownload,
+        suppliersToDownload,
+        movementsToDownload,
+      );
     }
 
     const productsPath = `users/${uid}/products`;
@@ -1227,6 +1594,7 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
             kategori: payload.kategori,
             satuan: payload.satuan,
             stok: payload.stok,
+            stokMinimum: payload.stokMinimum,
             clientUpdatedAt: payload.clientUpdatedAt,
             updatedAt: serverTimestamp(),
           });
@@ -1271,6 +1639,61 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
       } catch (error) {
         if (isPermissionError(error)) {
           handleFirestoreError(error, OperationType.WRITE, txPath);
+        }
+        throw error;
+      }
+    }
+
+    const suppliersPath = `users/${uid}/suppliers`;
+    for (let i = 0; i < suppliersToUpload.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
+      const chunk = suppliersToUpload.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const entry of chunk) {
+        const payload = buildSupplierPayload(uid, entry.item);
+        const ref = doc(db, 'users', uid, 'suppliers', payload.id);
+        if (entry.isNew) {
+          batch.set(ref, {
+            ...payload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.update(ref, {
+            nama: payload.nama,
+            whatsapp: payload.whatsapp,
+            alamat: payload.alamat,
+            catatan: payload.catatan,
+            clientUpdatedAt: payload.clientUpdatedAt,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      try {
+        await batch.commit();
+      } catch (error) {
+        if (isPermissionError(error)) {
+          handleFirestoreError(error, OperationType.WRITE, suppliersPath);
+        }
+        throw error;
+      }
+    }
+
+    const movementsPath = `users/${uid}/stock_movements`;
+    for (let i = 0; i < movementsToUpload.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
+      const chunk = movementsToUpload.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        const payload = buildStockMovementPayload(uid, item);
+        batch.set(doc(db, 'users', uid, 'stock_movements', payload.id), {
+          ...payload,
+          createdAt: serverTimestamp(),
+        });
+      }
+      try {
+        await batch.commit();
+      } catch (error) {
+        if (isPermissionError(error)) {
+          handleFirestoreError(error, OperationType.CREATE, movementsPath);
         }
         throw error;
       }

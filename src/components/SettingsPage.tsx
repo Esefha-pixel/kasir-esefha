@@ -1,13 +1,16 @@
 import type {User} from 'firebase/auth';
 import {
   AlertTriangle,
+  ArrowDownLeft,
   ArrowLeft,
+  ArrowUpRight,
   Award,
   BarChart3,
   Camera,
   Check,
   CheckCircle2,
   ChevronRight,
+  ClipboardCheck,
   Cloud,
   Download,
   ExternalLink,
@@ -23,6 +26,7 @@ import {
   MessageCircle,
   Monitor,
   Moon,
+  Package,
   Phone,
   ReceiptText,
   RefreshCw,
@@ -32,6 +36,7 @@ import {
   Store,
   Sun,
   Trash2,
+  Truck,
   Type,
   Upload,
   WifiOff,
@@ -79,6 +84,7 @@ import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
 import {PWAInstallButton} from './PWAInstallButton';
 import {ReceiptSettingsPage} from './ReceiptSettingsPage';
+import {StockSupplierPage, type StockSupplierView} from './StockSupplierPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import {EsefhaIconPreview} from './icons/EsefhaIconPreview';
 import {saveReceiptSettings} from '../utils/receiptSettings';
@@ -131,7 +137,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onSaveProfile,
   onSelectTheme,
   onSelectCashierLayout,
-  colorMode = 'ikut',
+  colorMode = 'terang',
   onSelectColorMode,
   fontSize = 'normal',
   isFontSizeManual = false,
@@ -218,6 +224,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   >(null);
   const [showLicensePage, setShowLicensePage] = useState(false);
   const [showReceiptSettingsPage, setShowReceiptSettingsPage] = useState(false);
+  const [activeStockView, setActiveStockView] = useState<StockSupplierView | null>(null);
   const [showIconPreviewPage, setShowIconPreviewPage] = useState(false);
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocType | null>(null);
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
@@ -260,6 +267,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     if (openLicenseNonce > 0) {
       setActiveLegalDoc(null);
       setShowReceiptSettingsPage(false);
+      setActiveStockView(null);
       setShowIconPreviewPage(false);
       setActiveSection(null);
       setShowLicensePage(true);
@@ -271,6 +279,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     if (focusLoginNonce > 0) {
       setShowLicensePage(false);
       setShowReceiptSettingsPage(false);
+      setActiveStockView(null);
       setShowIconPreviewPage(false);
       setActiveLegalDoc(null);
       setActiveSection('akun');
@@ -739,6 +748,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     );
   }
 
+  if (activeStockView && activeCashier?.role !== 'staff') {
+    return (
+      <div className="font-kasir">
+        <StockSupplierPage
+          initialView={activeStockView}
+          storeName={settings.namaUsaha}
+          onBack={() => setActiveStockView(null)}
+        />
+      </div>
+    );
+  }
+
   if (showIconPreviewPage) {
     return (
       <div className="font-kasir">
@@ -948,6 +969,87 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               })}
             </div>
           </div>
+
+          {!isStaffSession && (
+            <div className="space-y-1.5">
+              <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+                Stok &amp; Supplier
+              </p>
+              <div className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+                <div className="grid grid-cols-2 divide-x divide-line">
+                  <button
+                    type="button"
+                    onClick={() => setActiveStockView('stock_in')}
+                    className="p-3.5 text-left flex flex-col gap-2.5 hover:bg-surface-subtle/70 active:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="w-8 h-8 rounded-full bg-accent text-accent-fg flex items-center justify-center shrink-0"
+                        aria-hidden="true"
+                      >
+                        <ArrowDownLeft className="w-4 h-4" />
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-ink truncate">Barang Masuk</p>
+                      <p className="text-[11px] font-medium text-muted truncate">
+                        Restok &amp; HPP otomatis
+                      </p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveStockView('stock_out')}
+                    className="p-3.5 text-left flex flex-col gap-2.5 hover:bg-surface-subtle/70 active:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="w-8 h-8 rounded-full bg-surface-subtle border border-line text-ink flex items-center justify-center shrink-0"
+                        aria-hidden="true"
+                      >
+                        <ArrowUpRight className="w-4 h-4" />
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-ink truncate">Barang Keluar</p>
+                      <p className="text-[11px] font-medium text-muted truncate">
+                        Non-penjualan
+                      </p>
+                    </div>
+                  </button>
+                </div>
+
+                <div className="border-t border-line grid grid-cols-3 divide-x divide-line bg-surface-subtle/35">
+                  <button
+                    type="button"
+                    onClick={() => setActiveStockView('opname')}
+                    className="min-h-[60px] px-2 py-2.5 flex flex-col items-center justify-center gap-1 hover:bg-surface-subtle active:bg-accent-soft/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                  >
+                    <ClipboardCheck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-ink truncate">Opname</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveStockView('laporan')}
+                    className="min-h-[60px] px-2 py-2.5 flex flex-col items-center justify-center gap-1 hover:bg-surface-subtle active:bg-accent-soft/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                  >
+                    <Package className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-ink truncate">Mutasi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveStockView('supplier')}
+                    className="min-h-[60px] px-2 py-2.5 flex flex-col items-center justify-center gap-1 hover:bg-surface-subtle active:bg-accent-soft/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                  >
+                    <Truck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-ink truncate">Supplier</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
@@ -2194,7 +2296,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-ok-bg border border-ok-line text-ok-fg shadow-lg flex items-center gap-2 text-sm font-bold whitespace-nowrap pointer-events-none animate-pop-in"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-ok-bg border border-ok-line text-ok-fg shadow-lg flex items-center gap-2 text-sm font-bold whitespace-nowrap pointer-events-none animate-pop-in"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Pengaturan tersimpan</span>

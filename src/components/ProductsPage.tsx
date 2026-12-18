@@ -43,6 +43,7 @@ interface FormState {
   kategori: string;
   satuan: string;
   stok: string;
+  stokMinimum: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -56,6 +57,7 @@ const EMPTY_FORM: FormState = {
   kategori: '',
   satuan: '',
   stok: '',
+  stokMinimum: '',
 };
 
 const SUGGESTED_CATEGORIES = ['Makanan', 'Minuman', 'Sembako', 'ATK', 'Jasa', 'Lainnya'];
@@ -258,7 +260,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
 
   const openEditForm = (item: ProductItem) => {
     if (isTrialExpired) {
-      setFeedback({type: 'error', text: 'Masa trial Anda telah berakhir. Edit produk dinonaktifkan.'});
+      setFeedback({type: 'error', text: 'Masa trial kamu telah berakhir. Edit produk dinonaktifkan.'});
       return;
     }
     setForm({
@@ -273,6 +275,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       kategori: item.kategori,
       satuan: item.satuan,
       stok: item.stok !== null ? String(item.stok) : '',
+      stokMinimum:
+        item.stokMinimum !== undefined && item.stokMinimum !== null
+          ? String(item.stokMinimum)
+          : '',
     });
     setFormError(null);
     setFeedback(null);
@@ -307,6 +313,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       form.hargaModal.trim() !== '' ? Number(form.hargaModal) : null;
     const stokNum =
       form.jenis === 'produk' && form.stok.trim() !== '' ? Number(form.stok) : null;
+    const stokMinNum =
+      form.jenis === 'produk' && form.stokMinimum.trim() !== ''
+        ? Number(form.stokMinimum)
+        : null;
 
     setIsSaving(true);
     setFormError(null);
@@ -323,6 +333,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         kategori: form.kategori.trim(),
         satuan: form.satuan.trim(),
         stok: stokNum,
+        stokMinimum: stokMinNum,
       });
 
       setProducts((prev) => {
@@ -518,13 +529,25 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               {visibleProducts.map((item) => {
                 const tracksStock = item.jenis === 'produk' && item.stok !== null;
                 const isOutOfStock = tracksStock && (item.stok ?? 0) <= 0;
+                const isLowStock =
+                  tracksStock &&
+                  !isOutOfStock &&
+                  typeof item.stokMinimum === 'number' &&
+                  item.stokMinimum > 0 &&
+                  (item.stok ?? 0) <= item.stokMinimum;
                 const metaParts: string[] = [item.jenis === 'jasa' ? 'Jasa' : 'Produk'];
                 if (item.kode) metaParts.push(item.kode);
                 if (item.barcode) metaParts.push(item.barcode);
                 if (item.kategori) metaParts.push(item.kategori);
                 if (item.satuan) metaParts.push(item.satuan);
                 if (tracksStock) {
-                  metaParts.push(isOutOfStock ? 'Habis (0)' : `Stok ${item.stok}`);
+                  metaParts.push(
+                    isOutOfStock
+                      ? 'Habis (0)'
+                      : isLowStock
+                        ? `Menipis (${item.stok})`
+                        : `Stok ${item.stok}`,
+                  );
                 }
                 if (item.hargaModal !== null) {
                   metaParts.push(`Modal ${formatRupiah(item.hargaModal)}`);
@@ -549,7 +572,11 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                       </div>
                       <p
                         className={`${rowMetrics.metaClass} ${
-                          isOutOfStock ? 'text-danger-fg font-semibold' : 'text-muted'
+                          isOutOfStock
+                            ? 'text-danger-fg font-semibold'
+                            : isLowStock
+                              ? 'text-warn-fg font-semibold'
+                              : 'text-muted'
                         }`}
                       >
                         {metaParts.join(' · ')}
@@ -631,6 +658,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                             ...prev,
                             jenis: jenisKey,
                             stok: jenisKey === 'jasa' ? '' : prev.stok,
+                            stokMinimum: jenisKey === 'jasa' ? '' : prev.stokMinimum,
                           }))
                         }
                         aria-pressed={active}
@@ -798,21 +826,39 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               </div>
 
               {form.jenis === 'produk' ? (
-                <div>
-                  <label htmlFor="prd-stok" className="block text-sm font-semibold text-ink mb-1.5">
-                    Stok <span className="font-normal text-muted">(opsional)</span>
-                  </label>
-                  <input
-                    id="prd-stok"
-                    type="text"
-                    inputMode="numeric"
-                    value={form.stok}
-                    onChange={(e) =>
-                      setForm((prev) => ({...prev, stok: parseDigitsInput(e.target.value)}))
-                    }
-                    placeholder="Kosongkan jika tidak melacak stok"
-                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="prd-stok" className="block text-sm font-semibold text-ink mb-1.5">
+                      Stok <span className="font-normal text-muted">(opsional)</span>
+                    </label>
+                    <input
+                      id="prd-stok"
+                      type="text"
+                      inputMode="numeric"
+                      value={form.stok}
+                      onChange={(e) =>
+                        setForm((prev) => ({...prev, stok: parseDigitsInput(e.target.value)}))
+                      }
+                      placeholder="Kosongkan jika tidak dilacak"
+                      className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="prd-stok-min" className="block text-sm font-semibold text-ink mb-1.5">
+                      Batas Menipis <span className="font-normal text-muted">(opsional)</span>
+                    </label>
+                    <input
+                      id="prd-stok-min"
+                      type="text"
+                      inputMode="numeric"
+                      value={form.stokMinimum}
+                      onChange={(e) =>
+                        setForm((prev) => ({...prev, stokMinimum: parseDigitsInput(e.target.value)}))
+                      }
+                      placeholder="Contoh: 5"
+                      className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                    />
+                  </div>
                 </div>
               ) : (
                 <p className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 text-xs text-muted">

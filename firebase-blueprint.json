@@ -252,6 +252,9 @@
         "stok": {
           "type": "number"
         },
+        "stokMinimum": {
+          "type": "number"
+        },
         "clientCreatedAt": {
           "type": "number"
         },
@@ -379,6 +382,142 @@
         "updatedAt"
       ]
     },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Supplier contact record for restocking products.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nama": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "alamat": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "catatan": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "nama",
+        "whatsapp",
+        "alamat",
+        "catatan",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Immutable stock movement audit log entry for stock-in, opname, damage, return, sales, and cancellations.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "type": {
+          "type": "string",
+          "enum": ["masuk", "opname", "rusak", "retur", "penjualan", "batal_penjualan"],
+          "maxLength": 24
+        },
+        "delta": {
+          "type": "number"
+        },
+        "stokSebelum": {
+          "type": "number"
+        },
+        "stokSesudah": {
+          "type": "number"
+        },
+        "hargaModalBaru": {
+          "type": "number"
+        },
+        "supplierId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "supplierName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "catatan": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "productId",
+        "productName",
+        "type",
+        "delta",
+        "stokSebelum",
+        "stokSesudah",
+        "catatan",
+        "clientCreatedAt",
+        "createdAt"
+      ]
+    },
     "AdminRole": {
       "title": "AdminRole",
       "description": "Console-managed marker document granting license administration access to the matching UID.",
@@ -421,6 +560,18 @@
         "$ref": "#/entities/Transaction"
       },
       "description": "Owner-only POS transaction history records with optional staff attribution."
+    },
+    "/users/{userId}/suppliers/{supplierId}": {
+      "schema": {
+        "$ref": "#/entities/Supplier"
+      },
+      "description": "Owner-only supplier contacts for restocking inventory."
+    },
+    "/users/{userId}/stock_movements/{movementId}": {
+      "schema": {
+        "$ref": "#/entities/StockMovement"
+      },
+      "description": "Owner-only stock movement audit log."
     },
     "/admins/{adminId}": {
       "schema": {

@@ -4,7 +4,10 @@ import {
   type PaymentMethod,
   type ProductItem,
   type ProductType,
+  type StockMovementItem,
+  type StockMovementType,
   type StoreSettings,
+  type SupplierItem,
   type TransactionLineItem,
   type TransactionRecord,
 } from '../db/indexedDb';
@@ -38,6 +41,7 @@ export interface ValidatedBackupPreview {
   namaUsaha: string;
   productCount: number;
   transactionCount: number;
+  supplierCount?: number;
   snapshot: AllDatabaseSnapshot;
   receiptSettings: ReceiptSettings | null;
   displayStyle: DisplayStylePreference | null;
@@ -46,6 +50,14 @@ export interface ValidatedBackupPreview {
 const VALID_THEME_IDS = new Set<ThemeId>(THEMES.map((t) => t.id));
 const VALID_PRODUCT_TYPES = new Set<ProductType>(['produk', 'jasa']);
 const VALID_PAYMENT_METHODS = new Set<PaymentMethod>(['tunai', 'transfer', 'qris']);
+const VALID_STOCK_MOVEMENT_TYPES = new Set<StockMovementType>([
+  'masuk',
+  'opname',
+  'rusak',
+  'retur',
+  'penjualan',
+  'batal_penjualan',
+]);
 
 export function buildBackupPayload(
   snapshot: AllDatabaseSnapshot,
@@ -169,6 +181,15 @@ function normalizeProduct(raw: unknown): ProductItem {
         ? Math.round(raw.stok)
         : null;
 
+  const stokMinimum =
+    jenis === 'jasa'
+      ? null
+      : typeof raw.stokMinimum === 'number' &&
+          Number.isFinite(raw.stokMinimum) &&
+          raw.stokMinimum >= 0
+        ? Math.round(raw.stokMinimum)
+        : null;
+
   const kode = typeof raw.kode === 'string' ? raw.kode.trim().slice(0, 40) : '';
   const barcode = typeof raw.barcode === 'string' ? raw.barcode.trim().slice(0, 80) : '';
   const favorit = raw.favorit === true;
@@ -186,10 +207,70 @@ function normalizeProduct(raw: unknown): ProductItem {
     kategori: typeof raw.kategori === 'string' ? raw.kategori.trim() : '',
     satuan: typeof raw.satuan === 'string' ? raw.satuan.trim() : '',
     stok,
+    ...(stokMinimum !== null ? {stokMinimum} : {}),
     createdAt:
       typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : now,
     updatedAt:
       typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
+  };
+}
+
+function normalizeSupplier(raw: unknown): SupplierItem | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
+  if (typeof raw.nama !== 'string' || !raw.nama.trim()) return null;
+  const now = Date.now();
+  return {
+    id: raw.id,
+    nama: raw.nama.trim().slice(0, 100),
+    whatsapp: typeof raw.whatsapp === 'string' ? raw.whatsapp.trim().slice(0, 30) : '',
+    alamat: typeof raw.alamat === 'string' ? raw.alamat.trim().slice(0, 240) : '',
+    catatan: typeof raw.catatan === 'string' ? raw.catatan.trim().slice(0, 250) : '',
+    createdAt:
+      typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : now,
+    updatedAt:
+      typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
+  };
+}
+
+function normalizeStockMovement(raw: unknown): StockMovementItem | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
+  if (typeof raw.productId !== 'string' || !raw.productId.trim()) return null;
+  if (typeof raw.productName !== 'string' || !raw.productName.trim()) return null;
+  const type = VALID_STOCK_MOVEMENT_TYPES.has(raw.type as StockMovementType)
+    ? (raw.type as StockMovementType)
+    : 'opname';
+  return {
+    id: raw.id,
+    productId: raw.productId,
+    productName: raw.productName.trim().slice(0, 120),
+    type,
+    delta: typeof raw.delta === 'number' && Number.isFinite(raw.delta) ? Math.round(raw.delta) : 0,
+    stokSebelum:
+      typeof raw.stokSebelum === 'number' && Number.isFinite(raw.stokSebelum)
+        ? Math.max(0, Math.round(raw.stokSebelum))
+        : 0,
+    stokSesudah:
+      typeof raw.stokSesudah === 'number' && Number.isFinite(raw.stokSesudah)
+        ? Math.max(0, Math.round(raw.stokSesudah))
+        : 0,
+    hargaModalBaru:
+      typeof raw.hargaModalBaru === 'number' &&
+      Number.isFinite(raw.hargaModalBaru) &&
+      raw.hargaModalBaru >= 0
+        ? Math.round(raw.hargaModalBaru)
+        : null,
+    supplierId: typeof raw.supplierId === 'string' && raw.supplierId.trim() ? raw.supplierId : null,
+    supplierName:
+      typeof raw.supplierName === 'string' && raw.supplierName.trim()
+        ? raw.supplierName.trim().slice(0, 100)
+        : null,
+    catatan: typeof raw.catatan === 'string' ? raw.catatan.trim().slice(0, 200) : '',
+    createdAt:
+      typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt)
+        ? raw.createdAt
+        : Date.now(),
   };
 }
 
@@ -347,6 +428,14 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
   const settings = normalizeSettings(parsed.data.settings);
   const products = parsed.data.products.map(normalizeProduct);
   const transactions = parsed.data.transactions.map(normalizeTransaction);
+  const suppliers = Array.isArray(parsed.data.suppliers)
+    ? parsed.data.suppliers.map(normalizeSupplier).filter((s): s is SupplierItem => s !== null)
+    : [];
+  const stockMovements = Array.isArray(parsed.data.stockMovements)
+    ? parsed.data.stockMovements
+        .map(normalizeStockMovement)
+        .filter((m): m is StockMovementItem => m !== null)
+    : [];
   const rawReceiptSettings = isRecord(parsed.receiptSettings)
     ? parsed.receiptSettings
     : isRecord(parsed.data.receiptSettings)
@@ -375,10 +464,13 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
     namaUsaha: settings.namaUsaha,
     productCount: products.length,
     transactionCount: transactions.length,
+    supplierCount: suppliers.length,
     snapshot: {
       settings,
       products,
       transactions,
+      suppliers,
+      stockMovements,
     },
     receiptSettings,
     displayStyle,

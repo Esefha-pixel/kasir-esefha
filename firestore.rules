@@ -153,7 +153,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'ownerId', 'jenis', 'nama', 'kode', 'barcode', 'favorit',
-          'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok',
+          'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok', 'stokMinimum',
           'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -171,10 +171,64 @@ service cloud.firestore {
         && data.kategori is string && data.kategori.size() <= 64
         && data.satuan is string && data.satuan.size() <= 40
         && (data.stok == null || (data.stok is number && data.stok >= 0))
+        && (!('stokMinimum' in data) || data.stokMinimum == null || (data.stokMinimum is number && data.stokMinimum >= 0))
         && data.clientCreatedAt is number && data.clientCreatedAt >= 0
         && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(data, userId, supplierId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'nama', 'whatsapp', 'alamat', 'catatan',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'nama', 'whatsapp', 'alamat', 'catatan',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == supplierId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 100
+        && data.whatsapp is string && data.whatsapp.size() <= 30
+        && data.alamat is string && data.alamat.size() <= 240
+        && data.catatan is string && data.catatan.size() <= 250
+        && data.clientCreatedAt is number && data.clientCreatedAt >= 0
+        && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockMovement(data, userId, movementId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'productId', 'productName', 'type', 'delta',
+          'stokSebelum', 'stokSesudah', 'catatan', 'clientCreatedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'productId', 'productName', 'type', 'delta',
+          'stokSebelum', 'stokSesudah', 'hargaModalBaru', 'supplierId', 'supplierName',
+          'catatan', 'clientCreatedAt', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == movementId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.productId)
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
+        && data.type in ['masuk', 'opname', 'rusak', 'retur', 'penjualan', 'batal_penjualan']
+        && data.delta is number
+        && data.stokSebelum is number && data.stokSebelum >= 0
+        && data.stokSesudah is number && data.stokSesudah >= 0
+        && (!('hargaModalBaru' in data) || data.hargaModalBaru == null || (data.hargaModalBaru is number && data.hargaModalBaru >= 0))
+        && (!('supplierId' in data) || data.supplierId == null || isValidId(data.supplierId))
+        && (!('supplierName' in data) || data.supplierName == null || (data.supplierName is string && data.supplierName.size() <= 100))
+        && data.catatan is string && data.catatan.size() <= 200
+        && data.clientCreatedAt is number && data.clientCreatedAt >= 0
+        && data.createdAt is timestamp;
     }
 
     function isValidTransactionItem(item) {
@@ -339,11 +393,14 @@ service cloud.firestore {
           && (
             incoming().diff(existing()).affectedKeys().hasOnly([
               'jenis', 'nama', 'kode', 'barcode', 'favorit',
-              'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok',
+              'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok', 'stokMinimum',
               'clientUpdatedAt', 'updatedAt'
             ]) ||
             incoming().diff(existing()).affectedKeys().hasOnly([
               'stok', 'clientUpdatedAt', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'stok', 'hargaModal', 'clientUpdatedAt', 'updatedAt'
             ])
           )
           && userExists(userId)
@@ -383,6 +440,46 @@ service cloud.firestore {
           && userExists(userId)
           && hasFullAccess(userId);
         allow delete: if false;
+      }
+
+      match /suppliers/{supplierId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(supplierId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
+          && isValidSupplier(incoming(), userId, supplierId)
+          && incoming().createdAt is timestamp
+          && incoming().updatedAt is timestamp
+          && userExists(userId)
+          && hasFullAccess(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
+          && isValidSupplier(incoming(), userId, supplierId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().clientCreatedAt == existing().clientCreatedAt
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt is timestamp
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nama', 'whatsapp', 'alamat', 'catatan', 'clientUpdatedAt', 'updatedAt'
+          ])
+          && userExists(userId)
+          && hasFullAccess(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
+          && userExists(userId)
+          && hasFullAccess(userId);
+      }
+
+      match /stock_movements/{movementId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(movementId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(movementId)
+          && isValidStockMovement(incoming(), userId, movementId)
+          && incoming().createdAt is timestamp
+          && userExists(userId)
+          && hasFullAccess(userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(movementId)
+          && userExists(userId)
+          && hasFullAccess(userId);
       }
     }
 

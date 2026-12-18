@@ -1036,7 +1036,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
       </div>
 
       {/* Single bottom pay bar that opens the receipt panel upward */}
-      <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px)+8px)] left-3.5 right-3.5 z-30">
+      <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px)+24px)] left-3.5 right-3.5 z-30">
         <div className="max-w-6xl mx-auto">
           <button
             type="button"
