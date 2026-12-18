@@ -278,6 +278,17 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Console-managed marker document granting license administration access to the matching UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "maxLength": 40
+        }
+      }
     }
   },
   "firestore": {
@@ -304,6 +315,12 @@
         "$ref": "#/entities/Transaction"
       },
       "description": "Owner-only POS transaction history records."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminRole"
+      },
+      "description": "Read-only self-check admin marker collection managed exclusively from Firebase Console."
     }
   }
 }

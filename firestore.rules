@@ -31,9 +31,8 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn()
-        && (request.auth.token.email_verified == true)
-        && (request.auth.token.email.lower() == 'ringgozsfh@gmail.com');
+      return isVerified()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     function userExists(userId) {
@@ -275,6 +274,11 @@ service cloud.firestore {
           && isTrialActive(userId);
         allow delete: if false;
       }
+    }
+
+    match /admins/{adminId} {
+      allow get: if isVerified() && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
     }
   }
 }

@@ -2,11 +2,9 @@ import {
   ArrowLeft,
   CheckCircle,
   Clock,
-  KeyRound,
-  LogIn,
+  FileQuestion,
   RefreshCw,
   Search,
-  ShieldAlert,
   ShieldCheck,
   UserCheck,
   UserX,
@@ -20,10 +18,9 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import {auth, db, handleFirestoreError, OperationType, signInWithGoogle} from '../firebase';
+import {auth, db} from '../firebase';
+import {checkIsAdmin} from '../db/firebaseSync';
 import {formatDateTimeId} from '../utils/format';
-
-export const ADMIN_EMAIL = 'ringgozsfh@gmail.com';
 
 interface AdminPageProps {
   onBack: () => void;
@@ -42,9 +39,10 @@ export interface AdminUserData {
 export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
   const [currentUser, setCurrentUser] = useState<User | null>(() => auth.currentUser);
   const [authReady, setAuthReady] = useState(false);
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [isCheckingAdmin, setIsCheckingAdmin] = useState(true);
+  const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
   const [users, setUsers] = useState<AdminUserData[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [updatingUid, setUpdatingUid] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<{type: 'ok' | 'error'; text: string} | null>(
@@ -59,23 +57,27 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     return () => unsub();
   }, []);
 
-  const isAuthorizedAdmin =
-    Boolean(currentUser?.email) && currentUser?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+  useEffect(() => {
+    let active = true;
+    if (!authReady) return;
 
-  const handleLoginAdmin = async () => {
-    setIsLoggingIn(true);
-    setStatusNotice(null);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setStatusNotice({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal login Google.',
-      });
-    } finally {
-      setIsLoggingIn(false);
+    if (!currentUser || !currentUser.emailVerified) {
+      setIsAuthorizedAdmin(false);
+      setIsCheckingAdmin(false);
+      return;
     }
-  };
+
+    setIsCheckingAdmin(true);
+    void checkIsAdmin(currentUser.uid).then((allowed) => {
+      if (!active) return;
+      setIsAuthorizedAdmin(allowed);
+      setIsCheckingAdmin(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [authReady, currentUser]);
 
   const loadAllUsers = useCallback(async () => {
     if (!isAuthorizedAdmin) {
@@ -115,20 +117,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       // Sort by newest registered first
       list.sort((a, b) => b.createdAtMs - a.createdAtMs);
       setUsers(list);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal memuat daftar pengguna.';
-      setStatusNotice({type: 'error', text: msg});
-      if (err && typeof err === 'object' && 'code' in err && (err as {code?: string}).code === 'permission-denied') {
-        handleFirestoreError(err, OperationType.LIST, 'users');
-      }
+    } catch {
+      setStatusNotice({type: 'error', text: 'Gagal memuat daftar pengguna.'});
     } finally {
       setIsLoading(false);
     }
   }, [isAuthorizedAdmin]);
 
   useEffect(() => {
-    void loadAllUsers();
-  }, [loadAllUsers]);
+    if (isAuthorizedAdmin) {
+      void loadAllUsers();
+    }
+  }, [isAuthorizedAdmin, loadAllUsers]);
 
   const handleToggleLifetime = async (targetUid: string, nextStatus: boolean, userEmail: string) => {
     if (updatingUid) return;
@@ -151,13 +151,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           ? `Lisensi Lifetime berhasil diaktifkan untuk ${userEmail}.`
           : `Lisensi Lifetime berhasil dicabut untuk ${userEmail}.`,
       });
-    } catch (err) {
+    } catch {
       setStatusNotice({
         type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Gagal memperbarui status lisensi di Firebase Firestore.',
+        text: 'Gagal memperbarui status lisensi.',
       });
     } finally {
       setUpdatingUid(null);
@@ -172,84 +169,39 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     );
   }, [users, searchQuery]);
 
-  if (!authReady) {
+  if (!authReady || isCheckingAdmin) {
     return (
       <div className="font-kasir min-h-[70dvh] flex flex-col items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3 text-center">
           <RefreshCw className="w-6 h-6 animate-spin text-accent" />
-          <p className="text-sm font-semibold text-muted">Memeriksa hak akses admin...</p>
+          <p className="text-sm font-semibold text-muted">Memuat halaman...</p>
         </div>
       </div>
     );
   }
 
-  if (!currentUser) {
+  if (!currentUser || !isAuthorizedAdmin) {
     return (
       <div className="font-kasir min-h-[70dvh] flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-md bg-surface border border-line p-6 text-center space-y-4">
-          <div className="w-12 h-12 mx-auto bg-surface-subtle text-ink flex items-center justify-center">
-            <ShieldAlert className="w-6 h-6" aria-hidden="true" />
+          <div className="w-12 h-12 mx-auto bg-surface-subtle text-muted flex items-center justify-center">
+            <FileQuestion className="w-6 h-6" aria-hidden="true" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="text-base font-bold text-ink">Login Admin Diperlukan</h1>
+            <p className="text-xs font-bold uppercase tracking-widest text-muted">404</p>
+            <h1 className="text-base font-bold text-ink">Halaman Tidak Ditemukan</h1>
             <p className="text-xs sm:text-sm text-muted leading-relaxed">
-              Halaman ini dikhususkan untuk akun <strong className="text-ink">{ADMIN_EMAIL}</strong>. Silakan masuk dengan akun Google admin Anda.
+              Halaman yang Anda cari tidak tersedia atau telah dipindahkan.
             </p>
           </div>
-          <div className="space-y-2 pt-1">
-            <button
-              type="button"
-              onClick={handleLoginAdmin}
-              disabled={isLoggingIn}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-xs sm:text-sm font-bold hover:bg-accent-hover cursor-pointer disabled:opacity-60"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>{isLoggingIn ? 'Menghubungkan...' : 'Masuk dengan Google (Admin)'}</span>
-            </button>
+          <div className="pt-1">
             <button
               type="button"
               onClick={onBack}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs sm:text-sm font-bold hover:border-ink/50 cursor-pointer"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-xs sm:text-sm font-bold hover:bg-accent-hover cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Kembali ke Aplikasi Utama</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAuthorizedAdmin) {
-    return (
-      <div className="font-kasir min-h-[70dvh] flex flex-col items-center justify-center p-4">
-        <div className="w-full max-w-md bg-surface border border-danger-line p-6 text-center space-y-4">
-          <div className="w-12 h-12 mx-auto bg-danger-bg text-danger-fg flex items-center justify-center">
-            <ShieldAlert className="w-6 h-6" aria-hidden="true" />
-          </div>
-          <div className="space-y-1.5">
-            <h1 className="text-base font-bold text-ink">Akses Ditolak</h1>
-            <p className="text-xs sm:text-sm text-muted leading-relaxed">
-              Anda sedang masuk sebagai <strong className="text-ink">{currentUser.email || 'user biasa'}</strong>. Halaman ini hanya dapat diakses oleh administrator (<strong className="text-ink">{ADMIN_EMAIL}</strong>).
-            </p>
-          </div>
-          <div className="space-y-2 pt-1">
-            <button
-              type="button"
-              onClick={handleLoginAdmin}
-              disabled={isLoggingIn}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs sm:text-sm font-bold hover:border-ink/50 cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>{isLoggingIn ? 'Menghubungkan...' : 'Ganti Akun ke Admin'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onBack}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs sm:text-sm font-bold hover:border-ink/50 cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Kembali ke Aplikasi Utama</span>
+              <span>Kembali ke Beranda</span>
             </button>
           </div>
         </div>
@@ -272,9 +224,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           <div className="min-w-0">
             <h1 className="text-base sm:text-lg font-bold text-ink truncate flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
-              <span>Dashboard Admin Lisensi</span>
+              <span>Dashboard Pengelola Lisensi</span>
             </h1>
-            <p className="text-xs text-muted">Admin: {currentUser?.email}</p>
+            <p className="text-xs text-muted">Kelola status lisensi pengguna</p>
           </div>
         </div>
 

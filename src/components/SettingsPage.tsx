@@ -17,7 +17,6 @@ import {
   Upload,
 } from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
-import {ADMIN_EMAIL} from './AdminPage';
 import {
   exportAllDataSnapshot,
   getDataCounts,
@@ -39,7 +38,7 @@ import {
 import {formatDateTimeId} from '../utils/format';
 import {resizeLogoFile} from '../utils/image';
 import {recordBackupCompleted} from '../utils/storagePersistence';
-import {getTrialDaysRemaining, getTrialStatus} from '../db/firebaseSync';
+import {checkIsAdmin, getTrialDaysRemaining, getTrialStatus} from '../db/firebaseSync';
 import {PWAInstallButton} from './PWAInstallButton';
 
 interface SettingsPageProps {
@@ -116,8 +115,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   } | null>(null);
   const resettingLockRef = useRef(false);
 
+  const [isAdminUser, setIsAdminUser] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!firebaseUser || !firebaseUser.emailVerified) {
+      setIsAdminUser(false);
+      return;
+    }
+    void checkIsAdmin(firebaseUser.uid).then((allowed) => {
+      if (active) setIsAdminUser(allowed);
+    });
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser]);
 
   useEffect(() => {
     setNamaUsaha(settings.namaUsaha);
@@ -739,20 +754,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </button>
               </div>
 
-              {Boolean(firebaseUser.email) &&
-                firebaseUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
-                onOpenAdmin && (
-                  <div className="pt-2 border-t border-line">
-                    <button
-                      type="button"
-                      onClick={onOpenAdmin}
-                      className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-ink/50 transition-colors cursor-pointer"
-                    >
-                      <ShieldCheck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-                      <span>Buka Dashboard Admin Lisensi</span>
-                    </button>
-                  </div>
-                )}
+              {isAdminUser && onOpenAdmin && (
+                <div className="pt-2 border-t border-line">
+                  <button
+                    type="button"
+                    onClick={onOpenAdmin}
+                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-ink/50 transition-colors cursor-pointer"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                    <span>Buka Pengelola Lisensi</span>
+                  </button>
+                </div>
+              )}
             </>
           )}
 

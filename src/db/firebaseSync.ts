@@ -1149,3 +1149,16 @@ export async function processLocalChangeForCloud(event: LocalChangeEvent): Promi
     return false;
   }
 }
+
+export async function checkIsAdmin(uid: string | null | undefined): Promise<boolean> {
+  if (!uid) return false;
+  const user = auth.currentUser;
+  if (!user || user.uid !== uid || !user.emailVerified) return false;
+  try {
+    const snap = await getDoc(doc(db, 'admins', uid));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
