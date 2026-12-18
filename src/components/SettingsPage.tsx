@@ -1315,7 +1315,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
-              Sinkronisasi Cloud (Firebase)
+              Sinkronisasi Cloud
             </h2>
             <p className="mt-0.5 text-xs text-muted">
               Hubungkan akun Google untuk menyimpan profil, produk, dan riwayat transaksi ke cloud

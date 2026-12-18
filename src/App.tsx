@@ -286,7 +286,7 @@ export default function App() {
           text:
             error instanceof Error
               ? error.message
-              : 'Gagal menyinkronkan data ke Firebase. Data lokal tetap aman.',
+              : 'Gagal menyinkronkan data ke Cloud. Data lokal tetap aman.',
         });
       }
     } finally {
@@ -342,7 +342,7 @@ export default function App() {
             text:
               error instanceof Error
                 ? error.message
-                : 'Gagal mengirim perubahan ke Firebase.',
+                : 'Gagal mengirim perubahan ke Cloud.',
           });
         });
     });

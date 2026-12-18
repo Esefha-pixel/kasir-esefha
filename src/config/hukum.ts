@@ -42,7 +42,7 @@ export const KEBIJAKAN_PRIVASI: LegalDocumentConfig = {
       judul: '2. Tempat Penyimpanan Data',
       isi: [
         'Secara bawaan, seluruh data usaha dan transaksi Anda disimpan secara lokal di perangkat Anda menggunakan penyimpanan browser (IndexedDB) agar aplikasi tetap dapat dipakai tanpa koneksi internet.',
-        'Jika Anda masuk menggunakan akun Google dan menyinkronkan data, salinan data usaha, produk, dan transaksi dikirimkan ke layanan Google Firebase (Firestore) yang berlokasi di wilayah Jakarta (asia-southeast2).',
+        'Jika Anda masuk menggunakan akun Google dan menyinkronkan data, salinan data usaha, produk, dan transaksi dikirimkan ke layanan cloud aman yang berlokasi di wilayah Jakarta (asia-southeast2).',
       ],
     },
     {
