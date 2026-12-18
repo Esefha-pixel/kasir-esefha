@@ -688,20 +688,26 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       <span className="text-muted font-medium">Status Lisensi</span>
                       <span
                         className={`font-bold ${
-                          trialStatus.isExpired
-                            ? 'text-danger-fg'
-                            : trialDays >= 0 && trialDays <= 3
-                              ? 'text-warn-fg'
-                              : 'text-ok-fg'
+                          trialStatus.isLifetimeLicensed
+                            ? 'text-ok-fg'
+                            : trialStatus.isWriteLocked
+                              ? 'text-danger-fg'
+                              : trialDays >= 0 && trialDays <= 3
+                                ? 'text-warn-fg'
+                                : 'text-ok-fg'
                         }`}
                       >
                         {trialStatus.isLifetimeLicensed
                           ? 'Lisensi Lifetime Aktif'
-                          : trialStatus.isExpired
-                            ? 'Masa Trial Berakhir'
-                            : trialDays === 0
-                              ? 'Trial Berakhir Hari Ini'
-                              : `Masa Trial · Sisa ${trialDays} hari`}
+                          : trialStatus.isClockTampered
+                            ? 'Terkunci (Jam Mundur)'
+                            : trialStatus.isOfflineExpired
+                              ? 'Terkunci (>14 Hari Offline)'
+                              : trialStatus.isExpired
+                                ? 'Masa Trial Berakhir'
+                                : trialDays === 0
+                                  ? 'Trial Berakhir Hari Ini'
+                                  : `Masa Trial · Sisa ${trialDays} hari`}
                       </span>
                     </div>
                   </div>

@@ -211,9 +211,9 @@ function buildProductPayload(uid: string, product: ProductItem) {
 
 function buildTransactionPayload(uid: string, record: TransactionRecord) {
   const safeId = sanitizeSafeId(record.id);
-  const items = record.items.slice(0, 200).map((line) => ({
+  const items = record.items.slice(0, 50).map((line) => ({
     productId: sanitizeSafeId(line.productId),
-    jenis: line.jenis === 'jasa' ? 'jasa' : 'produk',
+    jenis: line.jenis === 'jasa' ? ('jasa' as const) : ('produk' as const),
     namaSaatDijual: (line.namaSaatDijual.trim() || 'Item').slice(0, 120),
     satuanSaatDijual: (line.satuanSaatDijual ?? '').slice(0, 40),
     hargaJualSaatDijual: Math.max(0, Math.round(line.hargaJualSaatDijual)),
@@ -227,6 +227,7 @@ function buildTransactionPayload(uid: string, record: TransactionRecord) {
 
   const subtotal = Math.max(0, Math.round(record.subtotal));
   const diskon = Math.max(0, Math.min(subtotal, Math.round(record.diskon)));
+  const total = Math.max(0, subtotal - diskon);
   const status = record.status === 'dibatalkan' ? 'dibatalkan' : 'selesai';
   const rawReason = typeof record.cancelReason === 'string' ? record.cancelReason.trim() : '';
   const cancelReason =
@@ -243,7 +244,7 @@ function buildTransactionPayload(uid: string, record: TransactionRecord) {
     items,
     subtotal,
     diskon,
-    total: Math.max(0, Math.round(record.total)),
+    total,
     metodePembayaran:
       record.metodePembayaran === 'transfer' || record.metodePembayaran === 'qris'
         ? record.metodePembayaran
@@ -322,41 +323,155 @@ function parseCloudStoreSettings(data: Record<string, unknown>): StoreSettings {
 
 export interface TrialStatusInfo {
   isExpired: boolean;
+  trialStartedAt: number | null;
   trialEndsAt: number | null;
   isLifetimeLicensed: boolean;
+  isClockTampered: boolean;
+  isOfflineExpired: boolean;
+  isWriteLocked: boolean;
+  lockReason: string | null;
 }
 
-const TRIAL_STORAGE_KEY = 'kasir_esefha_trial_info_v1';
+const TRIAL_STARTED_AT_KEY = 'kasir_esefha_trial_started_at_v2';
+const LIFETIME_KEY = 'kasir_esefha_is_lifetime_v2';
+const LAST_APP_OPENED_KEY = 'kasir_esefha_last_app_opened_at_v1';
+const LAST_ONLINE_CHECK_KEY = 'kasir_esefha_last_online_check_at_v1';
+const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
+const CLOUD_WRITE_BATCH_CHUNK_SIZE = 8;
 
-export function cacheTrialStatusLocally(trialEndsAtMs: number, isLifetime: boolean): void {
+function readStorageTimestamp(key: string): number | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const num = Number(raw);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  } catch {
+    return null;
+  }
+}
+
+export function markOnlineVerified(): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(
-      TRIAL_STORAGE_KEY,
-      JSON.stringify({trialEndsAt: trialEndsAtMs, isLifetime}),
-    );
+    const now = Date.now();
+    window.localStorage.setItem(LAST_ONLINE_CHECK_KEY, String(now));
+    window.localStorage.setItem(LAST_APP_OPENED_KEY, String(now));
+  } catch {
+    // ignore
+  }
+}
+
+export function cacheTrialStatusLocally(trialStartedAtMs: number, isLifetime: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    // Hapus penyimpanan trial_ends_at lama dari klien
+    window.localStorage.removeItem('kasir_esefha_trial_info_v1');
+    window.localStorage.setItem(TRIAL_STARTED_AT_KEY, String(trialStartedAtMs));
+    window.localStorage.setItem(LIFETIME_KEY, isLifetime ? '1' : '0');
+    markOnlineVerified();
   } catch {
     // ignore
   }
 }
 
 export function getTrialStatus(): TrialStatusInfo {
-  if (typeof window === 'undefined') {
-    return {isExpired: false, trialEndsAt: null, isLifetimeLicensed: false};
-  }
-  try {
-    const raw = window.localStorage.getItem(TRIAL_STORAGE_KEY);
-    if (!raw) {
-      return {isExpired: false, trialEndsAt: null, isLifetimeLicensed: false};
+  const empty: TrialStatusInfo = {
+    isExpired: false,
+    trialStartedAt: null,
+    trialEndsAt: null,
+    isLifetimeLicensed: false,
+    isClockTampered: false,
+    isOfflineExpired: false,
+    isWriteLocked: false,
+    lockReason: null,
+  };
+
+  if (typeof window === 'undefined') return empty;
+
+  const now = Date.now();
+
+  // 1. Cek Integritas Jam (Clock Tamper / Rollback)
+  const lastOpened = readStorageTimestamp(LAST_APP_OPENED_KEY);
+  let isClockTampered = false;
+  if (lastOpened !== null && now < lastOpened - 60000) {
+    // Jam perangkat lebih mundur dari waktu terakhir app dibuka
+    isClockTampered = true;
+  } else {
+    try {
+      window.localStorage.setItem(LAST_APP_OPENED_KEY, String(now));
+    } catch {
+      // ignore
     }
-    const parsed = JSON.parse(raw) as {trialEndsAt?: number; isLifetime?: boolean};
-    const trialEndsAt = Number(parsed.trialEndsAt) || Date.now() + 14 * 86400000;
-    const isLifetimeLicensed = Boolean(parsed.isLifetime);
-    const isExpired = !isLifetimeLicensed && Date.now() > trialEndsAt;
-    return {isExpired, trialEndsAt, isLifetimeLicensed};
-  } catch {
-    return {isExpired: false, trialEndsAt: null, isLifetimeLicensed: false};
   }
+
+  // 2. Cek Mode Demo (belum login)
+  const user = auth.currentUser;
+  let hasLoggedIn = false;
+  try {
+    hasLoggedIn = window.localStorage.getItem('kasir_esefha_has_logged_in') === '1';
+  } catch {
+    hasLoggedIn = false;
+  }
+
+  if (!user && !hasLoggedIn) {
+    if (isClockTampered) {
+      return {
+        ...empty,
+        isClockTampered: true,
+        isWriteLocked: true,
+        lockReason:
+          'Jam perangkat terdeteksi tidak wajar (mundur). Harap atur jam perangkat dengan benar.',
+      };
+    }
+    return empty;
+  }
+
+  // 3. Cek Batas Maksimal 14 Hari Offline Tanpa Cek Online
+  const lastOnline = readStorageTimestamp(LAST_ONLINE_CHECK_KEY);
+  let isOfflineExpired = false;
+  if (lastOnline !== null) {
+    const elapsed = now - lastOnline;
+    if (elapsed > FOURTEEN_DAYS_MS) {
+      isOfflineExpired = true;
+    }
+  }
+
+  // 4. Hitung Akhir Trial = trial_started_at + 14 hari
+  const trialStartedAt = readStorageTimestamp(TRIAL_STARTED_AT_KEY);
+  let isLifetimeLicensed = false;
+  try {
+    isLifetimeLicensed = window.localStorage.getItem(LIFETIME_KEY) === '1';
+  } catch {
+    isLifetimeLicensed = false;
+  }
+
+  const trialEndsAt = trialStartedAt ? trialStartedAt + FOURTEEN_DAYS_MS : null;
+  const isExpired = !isLifetimeLicensed && trialEndsAt !== null ? now > trialEndsAt : false;
+
+  let lockReason: string | null = null;
+  if (isClockTampered) {
+    lockReason =
+      '⚠️ Jam perangkat terdeteksi mundur. Perbaiki jam perangkat Anda dan hubungkan internet untuk verifikasi.';
+  } else if (isOfflineExpired) {
+    lockReason =
+      '⚠️ Anda telah offline lebih dari 14 hari. Harap hubungkan internet untuk memverifikasi lisensi dan melanjutkan transaksi.';
+  } else if (isExpired) {
+    lockReason = '⚠️ Masa trial Anda telah berakhir. Hubungi admin untuk aktivasi lisensi lifetime.';
+  }
+
+  const isWriteLocked = isClockTampered || isOfflineExpired || isExpired;
+
+  return {
+    isExpired,
+    trialStartedAt,
+    trialEndsAt,
+    isLifetimeLicensed,
+    isClockTampered,
+    isOfflineExpired,
+    isWriteLocked,
+    lockReason,
+  };
 }
 
 export function getTrialDaysRemaining(): number {
@@ -386,17 +501,19 @@ export async function ensureUserRootDocument(user: User): Promise<void> {
 
   if (!snap.exists()) {
     try {
-      const trialEndsAtDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+      // 1. Dokumen users saat dibuat HANYA boleh berisi field yang benar-benar dikirim aplikasi (hasOnly):
+      // ['uid', 'email', 'displayName', 'trial_started_at', 'is_lifetime_licensed', 'createdAt', 'updatedAt']
       await setDoc(userRef, {
         uid: user.uid,
         email,
         displayName,
-        trial_ends_at: Timestamp.fromDate(trialEndsAtDate),
+        trial_started_at: serverTimestamp(),
         is_lifetime_licensed: false,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      cacheTrialStatusLocally(trialEndsAtDate.getTime(), false);
+      cacheTrialStatusLocally(Date.now(), false);
+      markOnlineVerified();
     } catch (error) {
       if (isPermissionError(error)) {
         handleFirestoreError(error, OperationType.CREATE, userPath);
@@ -405,18 +522,20 @@ export async function ensureUserRootDocument(user: User): Promise<void> {
     }
   } else {
     const existing = snap.data();
-    const trialEndsAtMs = existing.trial_ends_at?.toMillis
-      ? existing.trial_ends_at.toMillis()
-      : existing.trial_ends_at?.seconds
-        ? existing.trial_ends_at.seconds * 1000
-        : Date.now() + 14 * 86400000;
+    const trialStartedMs = existing.trial_started_at?.toMillis
+      ? existing.trial_started_at.toMillis()
+      : existing.trial_started_at?.seconds
+        ? existing.trial_started_at.seconds * 1000
+        : (existing.createdAt?.toMillis ? existing.createdAt.toMillis() : Date.now());
     const isLifetimeLicensed = Boolean(existing.is_lifetime_licensed);
-    cacheTrialStatusLocally(trialEndsAtMs, isLifetimeLicensed);
+    cacheTrialStatusLocally(trialStartedMs, isLifetimeLicensed);
+    markOnlineVerified();
 
-    if (existing.email !== email || existing.displayName !== displayName) {
+    // 3. Pengguna biasa TIDAK boleh mengubah trial_started_at, is_lifetime_licensed, atau email.
+    // Hanya perbarui displayName jika berubah:
+    if (existing.displayName !== displayName) {
       try {
         await updateDoc(userRef, {
-          email,
           displayName,
           updatedAt: serverTimestamp(),
         });
@@ -589,14 +708,12 @@ async function listUserSubcollection(
     const q: Query<DocumentData> = lastDoc
       ? query(
           colRef,
-          where('ownerId', '==', uid),
           orderBy(documentId()),
           startAfter(lastDoc),
           limit(pageSize),
         )
       : query(
           colRef,
-          where('ownerId', '==', uid),
           orderBy(documentId()),
           limit(pageSize),
         );
@@ -630,8 +747,8 @@ async function deleteAllCloudDocsInCollection(
   const ids = Array.from(existingMap.keys());
   const path = `users/${uid}/${subcollection}`;
 
-  for (let i = 0; i < ids.length; i += 400) {
-    const chunk = ids.slice(i, i + 400);
+  for (let i = 0; i < ids.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
     const batch = writeBatch(db);
     for (const id of chunk) {
       batch.delete(doc(db, 'users', uid, subcollection, id));
@@ -654,8 +771,8 @@ async function mirrorRestoredSnapshotToCloud(
   await deleteAllCloudDocsInCollection(uid, 'transactions');
 
   const productsPath = `users/${uid}/products`;
-  for (let i = 0; i < snapshot.products.length; i += 400) {
-    const chunk = snapshot.products.slice(i, i + 400);
+  for (let i = 0; i < snapshot.products.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
+    const chunk = snapshot.products.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
     const batch = writeBatch(db);
     for (const product of chunk) {
       const payload = buildProductPayload(uid, product);
@@ -674,8 +791,8 @@ async function mirrorRestoredSnapshotToCloud(
   }
 
   const txPath = `users/${uid}/transactions`;
-  for (let i = 0; i < snapshot.transactions.length; i += 400) {
-    const chunk = snapshot.transactions.slice(i, i + 400);
+  for (let i = 0; i < snapshot.transactions.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
+    const chunk = snapshot.transactions.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
     const batch = writeBatch(db);
     for (const record of chunk) {
       const payload = buildTransactionPayload(uid, record);
@@ -917,8 +1034,8 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
     }
 
     const productsPath = `users/${uid}/products`;
-    for (let i = 0; i < productsToUpload.length; i += 400) {
-      const chunk = productsToUpload.slice(i, i + 400);
+    for (let i = 0; i < productsToUpload.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
+      const chunk = productsToUpload.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
       const batch = writeBatch(db);
       for (const entry of chunk) {
         const payload = buildProductPayload(uid, entry.item);
@@ -957,8 +1074,8 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
     }
 
     const txPath = `users/${uid}/transactions`;
-    for (let i = 0; i < txToUpload.length; i += 400) {
-      const chunk = txToUpload.slice(i, i + 400);
+    for (let i = 0; i < txToUpload.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
+      const chunk = txToUpload.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
       const batch = writeBatch(db);
       for (const entry of chunk) {
         const payload = buildTransactionPayload(uid, entry.item);
@@ -992,6 +1109,7 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
 
     const syncedAt = Date.now();
     setLastCloudSyncAt(syncedAt);
+    markOnlineVerified();
 
     return {
       syncedAt,

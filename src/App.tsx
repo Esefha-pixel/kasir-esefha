@@ -17,6 +17,7 @@ import {onAuthStateChanged, type User} from 'firebase/auth';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {CashierPage} from './components/CashierPage';
 import {AdminPage} from './components/AdminPage';
+import {DemoLimitModal} from './components/DemoLimitModal';
 import {HelpModal} from './components/HelpModal';
 import {HistoryPage} from './components/HistoryPage';
 import {OnboardingModal} from './components/OnboardingModal';
@@ -33,6 +34,7 @@ import {
 } from './db/firebaseSync';
 import {
   DEFAULT_STORE_SETTINGS,
+  DEMO_LIMITS,
   exportAllDataSnapshot,
   getDataCounts,
   loadStoreSettings,
@@ -40,6 +42,7 @@ import {
   removeSeededTestProducts,
   saveStoreSettings,
   type CashierLayout,
+  type DataCounts,
   type StoreSettings,
 } from './db/indexedDb';
 import {auth, signInWithGoogle, signOutFromFirebase} from './firebase';
@@ -101,6 +104,11 @@ export default function App() {
     type: 'ok' | 'error';
     text: string;
   } | null>(null);
+  const [dataCounts, setDataCounts] = useState<DataCounts>({productCount: 0, transactionCount: 0});
+  const [demoModal, setDemoModal] = useState<{
+    isOpen: boolean;
+    reason: 'transaction' | 'product';
+  }>({isOpen: false, reason: 'transaction'});
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const path = window.location.pathname;
@@ -161,6 +169,7 @@ export default function App() {
         setSettings(loaded);
         applyThemeToDocument(loaded.themeId);
         setBackupReminder(reminder);
+        setDataCounts(counts);
 
         if (
           !isOnboardingDone() &&
@@ -182,6 +191,15 @@ export default function App() {
     return () => {
       active = false;
     };
+  }, []);
+
+  const refreshCounts = useCallback(async () => {
+    try {
+      const c = await getDataCounts();
+      setDataCounts(c);
+    } catch {
+      // ignore
+    }
   }, []);
 
   const runCloudSync = useCallback(async (showFeedback: boolean) => {
@@ -225,7 +243,16 @@ export default function App() {
       }
     } finally {
       setIsSyncingCloud(false);
+      void refreshCounts();
     }
+  }, [refreshCounts]);
+
+  const handleOpenDemoLimit = useCallback((reason: 'transaction' | 'product') => {
+    setDemoModal({isOpen: true, reason});
+  }, []);
+
+  const handleCloseDemoLimit = useCallback(() => {
+    setDemoModal((prev) => ({...prev, isOpen: false}));
   }, []);
 
   useEffect(() => {
@@ -233,12 +260,24 @@ export default function App() {
       setFirebaseUser(user);
       setAuthReady(true);
       setTrialStatus(getTrialStatus());
-      if (user && user.emailVerified && navigator.onLine) {
-        void runCloudSync(false);
+      if (user) {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
+        }
+        setDemoModal((prev) => ({...prev, isOpen: false}));
+        if (user.emailVerified && navigator.onLine) {
+          void runCloudSync(false);
+        }
+      } else {
+        if (typeof window !== 'undefined') {
+          window.localStorage.removeItem('kasir_esefha_has_logged_in');
+        }
       }
+      void refreshCounts();
     });
 
     const unsubscribeLocal = registerLocalChangeListener((event) => {
+      void refreshCounts();
       if (!auth.currentUser) return;
       setHasPendingCloud(true);
       void processLocalChangeForCloud(event)
@@ -264,7 +303,7 @@ export default function App() {
       unsubscribeAuth();
       unsubscribeLocal();
     };
-  }, [runCloudSync]);
+  }, [runCloudSync, refreshCounts]);
 
   useEffect(() => {
     if (authReady && firebaseUser && firebaseUser.emailVerified && isOnline && hasPendingCloud) {
@@ -379,6 +418,7 @@ export default function App() {
 
   const activeNav = NAV_ITEMS.find((item) => item.key === activeTab) ?? NAV_ITEMS[0];
   const containerWidthClass = activeTab === 'kasir' ? 'max-w-5xl' : 'max-w-3xl';
+  const isDemoMode = !firebaseUser;
 
   if (isAdminRoute) {
     return (
@@ -519,13 +559,41 @@ export default function App() {
           </div>
         )}
 
-        {trialStatus.isExpired && (
+        {isDemoMode && !trialStatus.isExpired && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="bg-surface border border-line px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex items-center gap-2">
+              <span className="inline-block px-1.5 py-0.5 bg-accent-soft text-accent-soft-fg text-[10px] font-bold uppercase tracking-wider">
+                Mode Demo
+              </span>
+              <span className="text-ink">
+                Maks. {DEMO_LIMITS.MAX_TRANSACTIONS} transaksi ({dataCounts.transactionCount}/{DEMO_LIMITS.MAX_TRANSACTIONS}) &bull; Maks. {DEMO_LIMITS.MAX_PRODUCTS} produk ({dataCounts.productCount}/{DEMO_LIMITS.MAX_PRODUCTS})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={isSyncingCloud}
+              className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right"
+            >
+              {isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google & Mulai Trial 14 Hari →'}
+            </button>
+          </div>
+        )}
+
+        {trialStatus.isWriteLocked && (
           <div
             role="alert"
             className="bg-danger-bg border border-danger-line text-danger-fg px-4 py-3 text-sm font-bold flex items-center gap-2"
           >
             <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
-            <span>⚠️ Masa trial Anda telah berakhir. Hubungi admin untuk aktivasi lisensi lifetime.</span>
+            <span>
+              {trialStatus.lockReason ??
+                '⚠️ Fitur transaksi dan produk baru dikunci. Silakan hubungkan internet atau hubungi admin.'}
+            </span>
           </div>
         )}
 
@@ -549,7 +617,10 @@ export default function App() {
                 settings={settings}
                 onGoToProducts={() => setActiveTab('produk')}
                 onTransactionStateChange={handleTransactionStateChange}
-                isTrialExpired={trialStatus.isExpired}
+                isTrialExpired={trialStatus.isWriteLocked}
+                isDemoMode={isDemoMode}
+                transactionCount={dataCounts.transactionCount}
+                onOpenDemoLimit={handleOpenDemoLimit}
               />
             )}
 
@@ -558,7 +629,9 @@ export default function App() {
                 key={`produk-${cloudSyncRevision}`}
                 initialOpenAddNonce={openAddProductNonce}
                 onInitialAddHandled={() => setOpenAddProductNonce(0)}
-                isTrialExpired={trialStatus.isExpired}
+                isTrialExpired={trialStatus.isWriteLocked}
+                isDemoMode={isDemoMode}
+                onOpenDemoLimit={handleOpenDemoLimit}
               />
             )}
 
@@ -604,6 +677,14 @@ export default function App() {
       )}
 
       {isHelpOpen && <HelpModal onClose={() => setIsHelpOpen(false)} />}
+
+      <DemoLimitModal
+        isOpen={demoModal.isOpen}
+        reason={demoModal.reason}
+        onClose={handleCloseDemoLimit}
+        onGoogleSignIn={handleGoogleSignIn}
+        isSigningIn={isSyncingCloud}
+      />
 
       <nav
         aria-label="Menu utama"

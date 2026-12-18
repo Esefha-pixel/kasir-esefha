@@ -23,7 +23,7 @@ service cloud.firestore {
     }
 
     function isVerified() {
-      return isSignedIn() && (request.auth.token.email_verified != false);
+      return isSignedIn() && (request.auth.token.email_verified == true);
     }
 
     function isOwner(userId) {
@@ -32,7 +32,7 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn()
-        && (request.auth.token.email_verified != false)
+        && (request.auth.token.email_verified == true)
         && (request.auth.token.email.lower() == 'ringgozsfh@gmail.com');
     }
 
@@ -42,24 +42,27 @@ service cloud.firestore {
 
     function isTrialActive(userId) {
       let userDoc = get(/databases/$(database)/documents/users/$(userId));
-      return (userDoc.data.trial_ends_at > request.time) || (userDoc.data.is_lifetime_licensed == true);
+      let trialEndsAt = userDoc.data.trial_started_at + duration.value(14, 'd');
+      return (trialEndsAt > request.time) || (userDoc.data.is_lifetime_licensed == true);
     }
 
-    function isValidUserDoc(data, userId) {
-      return data.keys().hasAll(['uid', 'email', 'displayName', 'trial_ends_at', 'is_lifetime_licensed', 'createdAt', 'updatedAt'])
+    function isValidNewUserDoc(data, userId) {
+      return data.keys().hasOnly(['uid', 'email', 'displayName', 'trial_started_at', 'is_lifetime_licensed', 'createdAt', 'updatedAt'])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
         && data.uid == userId
-        && data.email is string && data.email.size() <= 320
+        && data.email is string
+        && data.email == request.auth.token.email
+        && request.auth.token.email_verified == true
         && data.displayName is string && data.displayName.size() <= 120
-        && data.trial_ends_at is timestamp
-        && data.is_lifetime_licensed is bool
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.is_lifetime_licensed == false
+        && data.trial_started_at == request.time
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
     }
 
     function isValidStoreProfile(data, userId) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'ownerId', 'namaUsaha', 'logoDataUrl', 'alamat', 'whatsapp',
           'themeId', 'cashierLayout', 'clientUpdatedAt', 'createdAt', 'updatedAt'
         ])
@@ -78,7 +81,7 @@ service cloud.firestore {
     }
 
     function isValidProduct(data, userId, productId) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'id', 'ownerId', 'jenis', 'nama', 'kode', 'barcode', 'favorit',
           'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok',
           'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
@@ -106,7 +109,7 @@ service cloud.firestore {
 
     function isValidTransactionItem(item) {
       return item is map
-        && item.keys().hasAll([
+        && item.keys().hasOnly([
           'productId', 'jenis', 'namaSaatDijual', 'satuanSaatDijual',
           'hargaJualSaatDijual', 'hargaModalSaatDijual', 'qty', 'subtotal'
         ])
@@ -121,7 +124,7 @@ service cloud.firestore {
     }
 
     function isValidTransaction(data, userId, transactionId) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'id', 'ownerId', 'clientCreatedAt', 'items', 'subtotal', 'diskon', 'total',
           'metodePembayaran', 'jumlahBayar', 'kembalian', 'status',
           'canceledAt', 'cancelReason', 'stockRestored', 'createdAt', 'updatedAt'
@@ -132,11 +135,16 @@ service cloud.firestore {
         && data.ownerId == request.auth.uid
         && data.ownerId == userId
         && data.clientCreatedAt is number && data.clientCreatedAt >= 0
-        && data.items is list && data.items.size() >= 1 && data.items.size() <= 200
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
         && isValidTransactionItem(data.items[0])
+        && (data.items.size() < 2 || isValidTransactionItem(data.items[1]))
+        && (data.items.size() < 3 || isValidTransactionItem(data.items[2]))
+        && (data.items.size() < 4 || isValidTransactionItem(data.items[3]))
+        && (data.items.size() < 5 || isValidTransactionItem(data.items[4]))
         && data.subtotal is number && data.subtotal >= 0
         && data.diskon is number && data.diskon >= 0 && data.diskon <= data.subtotal
         && data.total is number && data.total >= 0
+        && data.total == data.subtotal - data.diskon
         && data.metodePembayaran in ['tunai', 'transfer', 'qris']
         && data.jumlahBayar is number && data.jumlahBayar >= 0
         && data.kembalian is number && data.kembalian >= 0
@@ -152,24 +160,34 @@ service cloud.firestore {
       allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
       allow list: if isAdmin();
       allow create: if isOwner(userId) && isValidId(userId)
-        && isValidUserDoc(incoming(), userId)
-        && incoming().createdAt is timestamp
-        && incoming().updatedAt is timestamp;
+        && isValidNewUserDoc(incoming(), userId);
       allow update: if isValidId(userId) && (
         (isOwner(userId)
-          && isValidUserDoc(incoming(), userId)
           && incoming().uid == existing().uid
-          && incoming().createdAt == existing().createdAt
-          && incoming().trial_ends_at == existing().trial_ends_at
+          && incoming().email == existing().email
+          && incoming().trial_started_at == existing().trial_started_at
           && incoming().is_lifetime_licensed == existing().is_lifetime_licensed
-          && incoming().updatedAt is timestamp
-          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']))
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          && incoming().displayName is string && incoming().displayName.size() <= 120)
         ||
         (isAdmin()
           && incoming().uid == existing().uid
-          && incoming().updatedAt is timestamp
-          && incoming().diff(existing()).affectedKeys().hasOnly(['is_lifetime_licensed', 'updatedAt'])
-          && incoming().is_lifetime_licensed is bool)
+          && incoming().email == existing().email
+          && incoming().displayName == existing().displayName
+          && incoming().trial_started_at == existing().trial_started_at
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().is_lifetime_licensed is bool
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['is_lifetime_licensed', 'updatedAt'])
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['is_lifetime_licensed', 'updatedAt', 'activation_note'])
+              && incoming().activation_note is string
+              && incoming().activation_note.size() <= 250
+            )
+          ))
       );
       allow delete: if false;
 
@@ -195,7 +213,7 @@ service cloud.firestore {
 
       match /products/{productId} {
         allow get: if isOwner(userId) && isValidId(userId) && isValidId(productId);
-        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isValidId(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && isValidProduct(incoming(), userId, productId)
           && incoming().createdAt is timestamp
@@ -228,7 +246,7 @@ service cloud.firestore {
 
       match /transactions/{transactionId} {
         allow get: if isOwner(userId) && isValidId(userId) && isValidId(transactionId);
-        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isValidId(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
           && isValidTransaction(incoming(), userId, transactionId)
           && incoming().createdAt is timestamp
@@ -255,8 +273,7 @@ service cloud.firestore {
           ])
           && userExists(userId)
           && isTrialActive(userId);
-        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
-          && userExists(userId);
+        allow delete: if false;
       }
     }
   }

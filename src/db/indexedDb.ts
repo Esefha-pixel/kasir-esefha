@@ -1,4 +1,27 @@
 import type {ThemeId} from '../themes';
+import {auth} from '../firebase';
+
+export const DEMO_LIMITS = {
+  MAX_PRODUCTS: 10,
+  MAX_TRANSACTIONS: 10,
+} as const;
+
+export class DemoLimitError extends Error {
+  constructor(public readonly resource: 'product' | 'transaction', message: string) {
+    super(message);
+    this.name = 'DemoLimitError';
+  }
+}
+
+export function isUserLoggedIn(): boolean {
+  if (auth.currentUser) return true;
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem('kasir_esefha_has_logged_in') === '1';
+  } catch {
+    return false;
+  }
+}
 
 export type CashierLayout = 'daftar' | 'kotak';
 
@@ -321,6 +344,22 @@ export async function saveProduct(input: ProductInput): Promise<ProductItem> {
         finalizeSave(existing?.createdAt);
       };
       getReq.onerror = () => finalizeSave();
+    } else if (!isUserLoggedIn()) {
+      // Mode Demo: batasi maksimal 10 produk
+      const countReq = store.count();
+      countReq.onsuccess = () => {
+        if (countReq.result >= DEMO_LIMITS.MAX_PRODUCTS) {
+          reject(
+            new DemoLimitError(
+              'product',
+              `Batas mode demo tercapai (maksimal ${DEMO_LIMITS.MAX_PRODUCTS} produk). Silakan login dengan Google untuk membuka akses penuh.`,
+            ),
+          );
+          return;
+        }
+        finalizeSave();
+      };
+      countReq.onerror = () => finalizeSave();
     } else {
       finalizeSave();
     }
@@ -447,22 +486,23 @@ export async function createTransaction(
         return;
       }
 
-      const aggregated = new Map<string, number>();
-      for (const line of input.items) {
-        const qty = Math.trunc(line.qty);
-        if (!Number.isFinite(qty) || qty <= 0) {
-          fail('Jumlah produk harus lebih dari nol.');
-          return;
+      const startProcessing = () => {
+        const aggregated = new Map<string, number>();
+        for (const line of input.items) {
+          const qty = Math.trunc(line.qty);
+          if (!Number.isFinite(qty) || qty <= 0) {
+            fail('Jumlah produk harus lebih dari nol.');
+            return;
+          }
+          aggregated.set(line.productId, (aggregated.get(line.productId) ?? 0) + qty);
         }
-        aggregated.set(line.productId, (aggregated.get(line.productId) ?? 0) + qty);
-      }
 
-      const entries = Array.from(aggregated.entries());
-      const lineItems: TransactionLineItem[] = [];
-      const productsToUpdate: ProductItem[] = [];
-      let index = 0;
+        const entries = Array.from(aggregated.entries());
+        const lineItems: TransactionLineItem[] = [];
+        const productsToUpdate: ProductItem[] = [];
+        let index = 0;
 
-      const processNext = () => {
+        const processNext = () => {
         if (index >= entries.length) {
           const subtotal = lineItems.reduce((sum, item) => sum + item.subtotal, 0);
           const rawDiscount = Math.max(0, Math.round(input.diskon));
@@ -560,6 +600,23 @@ export async function createTransaction(
       };
 
       processNext();
+    };
+
+      if (!isUserLoggedIn()) {
+        const countReq = txStore.count();
+        countReq.onerror = () => fail('Gagal memeriksa batas transaksi demo.');
+        countReq.onsuccess = () => {
+          if (countReq.result >= DEMO_LIMITS.MAX_TRANSACTIONS) {
+            fail(
+              `Batas mode demo tercapai (maksimal ${DEMO_LIMITS.MAX_TRANSACTIONS} transaksi). Silakan login dengan Google untuk membuka akses penuh.`,
+            );
+            return;
+          }
+          startProcessing();
+        };
+      } else {
+        startProcessing();
+      }
     };
   });
 }

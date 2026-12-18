@@ -22,6 +22,7 @@ import React, {
 import {
   createTransaction,
   createTransactionId,
+  DEMO_LIMITS,
   loadProducts,
   loadTransactions,
   type CashierLayout,
@@ -39,6 +40,9 @@ interface CashierPageProps {
   onGoToProducts: () => void;
   onTransactionStateChange?: (hasActiveTransaction: boolean) => void;
   isTrialExpired?: boolean;
+  isDemoMode?: boolean;
+  transactionCount?: number;
+  onOpenDemoLimit?: (reason: 'transaction' | 'product') => void;
 }
 
 interface CartEntry {
@@ -68,6 +72,9 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   onGoToProducts,
   onTransactionStateChange,
   isTrialExpired = false,
+  isDemoMode = false,
+  transactionCount = 0,
+  onOpenDemoLimit,
 }) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [soldCounts, setSoldCounts] = useState<Map<string, number>>(() => new Map());
@@ -480,6 +487,11 @@ export const CashierPage: React.FC<CashierPageProps> = ({
       return;
     }
 
+    if (isDemoMode && transactionCount >= DEMO_LIMITS.MAX_TRANSACTIONS) {
+      onOpenDemoLimit?.('transaction');
+      return;
+    }
+
     if (detailedCart.length === 0) {
       setErrorMessage('Pilih minimal satu produk atau jasa terlebih dahulu.');
       return;
@@ -519,9 +531,11 @@ export const CashierPage: React.FC<CashierPageProps> = ({
       setTxId(createTransactionId());
       await refreshData();
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Gagal menyelesaikan transaksi. Coba lagi.',
-      );
+      const msg = err instanceof Error ? err.message : 'Gagal menyelesaikan transaksi. Coba lagi.';
+      if (msg.includes('Batas mode demo')) {
+        onOpenDemoLimit?.('transaction');
+      }
+      setErrorMessage(msg);
     } finally {
       submittingLockRef.current = false;
       setIsSubmitting(false);

@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import {
   deleteProduct,
+  DEMO_LIMITS,
   loadProducts,
   saveProduct,
   type ProductItem,
@@ -21,6 +22,8 @@ interface ProductsPageProps {
   initialOpenAddNonce?: number;
   onInitialAddHandled?: () => void;
   isTrialExpired?: boolean;
+  isDemoMode?: boolean;
+  onOpenDemoLimit?: (reason: 'transaction' | 'product') => void;
 }
 
 type FilterType = 'semua' | ProductType;
@@ -62,6 +65,8 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   initialOpenAddNonce = 0,
   onInitialAddHandled,
   isTrialExpired = false,
+  isDemoMode = false,
+  onOpenDemoLimit,
 }) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -208,6 +213,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       setFeedback({type: 'error', text: 'Masa trial Anda telah berakhir. Tambah produk dinonaktifkan.'});
       return;
     }
+    if (isDemoMode && products.length >= DEMO_LIMITS.MAX_PRODUCTS) {
+      onOpenDemoLimit?.('product');
+      return;
+    }
     setForm({
       ...EMPTY_FORM,
       jenis: filterType === 'jasa' ? 'jasa' : 'produk',
@@ -300,8 +309,14 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         type: 'ok',
         text: form.id ? 'Data berhasil diperbarui.' : 'Produk atau jasa berhasil ditambahkan.',
       });
-    } catch {
-      setFormError('Gagal menyimpan data ke perangkat. Silakan coba lagi.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menyimpan data ke perangkat. Silakan coba lagi.';
+      if (msg.includes('Batas mode demo')) {
+        setIsFormOpen(false);
+        onOpenDemoLimit?.('product');
+      } else {
+        setFormError(msg);
+      }
     } finally {
       setIsSaving(false);
     }

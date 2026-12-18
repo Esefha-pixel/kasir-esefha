@@ -34,6 +34,7 @@ export interface AdminUserData {
   email: string;
   displayName: string;
   createdAtMs: number;
+  trialStartedAtMs: number;
   trialEndsAtMs: number;
   isLifetimeLicensed: boolean;
 }
@@ -93,18 +94,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           : d.createdAt?.seconds
             ? d.createdAt.seconds * 1000
             : Date.now();
-        const trialMs = d.trial_ends_at?.toMillis
-          ? d.trial_ends_at.toMillis()
-          : d.trial_ends_at?.seconds
-            ? d.trial_ends_at.seconds * 1000
-            : 0;
+        const trialStartedMs = d.trial_started_at?.toMillis
+          ? d.trial_started_at.toMillis()
+          : d.trial_started_at?.seconds
+            ? d.trial_started_at.seconds * 1000
+            : (d.trial_ends_at?.toMillis ? d.trial_ends_at.toMillis() - 14 * 86400000 : createdMs);
+        const trialEndsMs = trialStartedMs + 14 * 24 * 60 * 60 * 1000;
 
         return {
           uid: docSnap.id,
           email: typeof d.email === 'string' ? d.email : '-',
           displayName: typeof d.displayName === 'string' && d.displayName.trim() ? d.displayName : 'Tanpa Nama',
           createdAtMs: createdMs,
-          trialEndsAtMs: trialMs,
+          trialStartedAtMs: trialStartedMs,
+          trialEndsAtMs: trialEndsMs,
           isLifetimeLicensed: Boolean(d.is_lifetime_licensed),
         };
       });
