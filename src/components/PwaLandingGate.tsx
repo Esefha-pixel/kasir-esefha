@@ -11,6 +11,7 @@ import {
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {PAKET_DASAR, PAKET_TAHUNAN, buildWhatsAppOrderUrl} from '../config/lisensi';
 import {saveLegalConsent} from '../config/hukum';
+import {BrandLogo} from './BrandLogo';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 
 interface PwaLandingGateProps {
@@ -44,11 +45,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
       <header className="w-full border-b border-line bg-surface sticky top-0 z-20">
         <div className="max-w-5xl mx-auto px-5 h-16 sm:h-20 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <img
-              src="/assets/aistudio/Kasir_Esefha__Fast_POS_Branding_Logo_9e371ca4.png"
-              alt="Kasir Esefha"
-              className="h-9 sm:h-10 w-auto object-contain"
-            />
+            <BrandLogo className="h-9 sm:h-10 w-auto object-contain" />
           </div>
           <button
             type="button"
@@ -83,11 +80,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
 
         <div className="space-y-4 max-w-2xl mx-auto">
           <div className="flex justify-center mb-4">
-            <img
-              src="/assets/aistudio/Kasir_Esefha__Fast_POS_Branding_Logo_9e371ca4.png"
-              alt="Kasir Esefha"
-              className="h-20 sm:h-24 w-auto object-contain"
-            />
+            <BrandLogo className="h-20 sm:h-24 w-auto object-contain" />
           </div>
           <h1 className="text-3xl sm:text-5xl font-extrabold text-ink tracking-tight leading-tight">
             Solusi Kasir Modern untuk Usahamu

@@ -15,6 +15,7 @@ import {
   type CachedLoginBranding,
   type StaffMemberRecord,
 } from '../utils/staffAndBranding';
+import {BrandLogo} from './BrandLogo';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 
 interface PwaLoginPageProps {
@@ -58,8 +59,11 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   const [isVerifyingStaff, setIsVerifyingStaff] = useState(false);
 
   const canCustomLogo =
-    branding.accountTier === 'reguler' || branding.accountTier === 'bisnis';
-  const canCustomLogoBg = branding.accountTier === 'bisnis';
+    branding.accountTier === 'reguler' ||
+    branding.accountTier === 'bisnis' ||
+    branding.accountTier === 'developer';
+  const canCustomLogoBg =
+    branding.accountTier === 'bisnis' || branding.accountTier === 'developer';
 
   const displayLogo = canCustomLogo ? branding.logoDataUrl : null;
   const displayBg = canCustomLogoBg ? branding.loginBgDataUrl : null;
@@ -151,13 +155,10 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                   />
                 </div>
               ) : (
-                <div className="px-4 py-2 rounded-2xl bg-surface border border-line shadow-sm">
-                  <img
-                    src="/assets/aistudio/Kasir_Esefha__Fast_POS_Branding_Logo_9e371ca4.png"
-                    alt="Kasir Esefha"
-                    className="h-10 w-auto object-contain"
-                  />
-                </div>
+                <BrandLogo
+                  forceDarkSurface={Boolean(displayBg)}
+                  className="h-12 sm:h-14 w-auto object-contain drop-shadow-xs"
+                />
               )}
 
               <div>
@@ -173,11 +174,13 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                     displayBg ? 'text-white/90' : 'text-muted'
                   }`}
                 >
-                  {branding.accountTier === 'bisnis'
-                    ? 'Akun Bisnis'
-                    : branding.accountTier === 'reguler'
-                      ? 'Akun Reguler'
-                      : 'Masuk untuk mulai bertransaksi'}
+                  {branding.accountTier === 'developer'
+                    ? 'Developer'
+                    : branding.accountTier === 'bisnis'
+                      ? 'Akun Bisnis'
+                      : branding.accountTier === 'reguler'
+                        ? 'Akun Reguler'
+                        : 'Masuk untuk mulai bertransaksi'}
                 </p>
               </div>
             </div>

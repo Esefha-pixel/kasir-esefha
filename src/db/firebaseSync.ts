@@ -330,7 +330,7 @@ function parseCloudTransaction(data: Record<string, unknown>): TransactionRecord
 }
 
 function parseCloudStoreSettings(data: Record<string, unknown>): StoreSettings {
-  const rawTheme = typeof data.themeId === 'string' ? (data.themeId as ThemeId) : 'zamrud';
+  const rawTheme = typeof data.themeId === 'string' ? (data.themeId as ThemeId) : 'biru';
   return {
     id: 'store_profile',
     namaUsaha:
@@ -354,6 +354,8 @@ export interface TrialStatusInfo {
   businessExpiresAt: number | null;
   isBusinessActive: boolean;
   isRegularActive: boolean;
+  isDeveloper: boolean;
+  hasFullAccess: boolean;
   isExpired: boolean;
   trialStartedAt: number | null;
   trialEndsAt: number | null;
@@ -370,8 +372,31 @@ const ACCOUNT_TIER_KEY = 'kasir_esefha_account_tier_v1';
 const BUSINESS_EXPIRES_KEY = 'kasir_esefha_business_expires_at_v1';
 const LAST_APP_OPENED_KEY = 'kasir_esefha_last_app_opened_at_v1';
 const LAST_ONLINE_CHECK_KEY = 'kasir_esefha_last_online_check_at_v1';
+const IS_DEVELOPER_KEY = 'kasir_esefha_is_developer_v1';
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 const CLOUD_WRITE_BATCH_CHUNK_SIZE = 8;
+
+export function isDeveloperCached(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(IS_DEVELOPER_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setDeveloperAccessCached(isDev: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (isDev) {
+      window.localStorage.setItem(IS_DEVELOPER_KEY, '1');
+    } else {
+      window.localStorage.removeItem(IS_DEVELOPER_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
 
 export function clearCloudLocalState(): void {
   if (typeof window === 'undefined') return;
@@ -382,6 +407,7 @@ export function clearCloudLocalState(): void {
     window.localStorage.removeItem(LIFETIME_KEY);
     window.localStorage.removeItem(ACCOUNT_TIER_KEY);
     window.localStorage.removeItem(BUSINESS_EXPIRES_KEY);
+    window.localStorage.removeItem(IS_DEVELOPER_KEY);
   } catch {
     // ignore
   }
@@ -439,6 +465,8 @@ export function getTrialStatus(): TrialStatusInfo {
     businessExpiresAt: null,
     isBusinessActive: false,
     isRegularActive: false,
+    isDeveloper: false,
+    hasFullAccess: false,
     isExpired: false,
     trialStartedAt: null,
     trialEndsAt: null,
@@ -514,10 +542,31 @@ export function getTrialStatus(): TrialStatusInfo {
         ? 'reguler'
         : 'trial';
 
+  const isDeveloper = isDeveloperCached();
   const isBusinessActive =
     accountTier === 'bisnis' && businessExpiresAt !== null && businessExpiresAt > now;
   const isRegularActive = accountTier === 'reguler' || isLifetimeFlag;
+  const hasFullAccess = isBusinessActive || isDeveloper;
   const isLifetimeLicensed = isRegularActive || isBusinessActive;
+
+  if (isDeveloper) {
+    return {
+      accountTier,
+      businessExpiresAt: null,
+      isBusinessActive: false,
+      isRegularActive: false,
+      isDeveloper: true,
+      hasFullAccess: true,
+      isExpired: false,
+      trialStartedAt,
+      trialEndsAt: null,
+      isLifetimeLicensed: false,
+      isClockTampered: false,
+      isOfflineExpired: false,
+      isWriteLocked: false,
+      lockReason: null,
+    };
+  }
 
   const trialEndsAt = trialStartedAt ? trialStartedAt + FOURTEEN_DAYS_MS : null;
   const isBusinessExpired =
@@ -545,6 +594,8 @@ export function getTrialStatus(): TrialStatusInfo {
     businessExpiresAt,
     isBusinessActive,
     isRegularActive,
+    isDeveloper: false,
+    hasFullAccess,
     isExpired,
     trialStartedAt,
     trialEndsAt,
@@ -558,6 +609,7 @@ export function getTrialStatus(): TrialStatusInfo {
 
 export function getTrialDaysRemaining(): number {
   const status = getTrialStatus();
+  if (status.isDeveloper) return -1;
   if (status.isBusinessActive && status.businessExpiresAt) {
     return Math.max(0, Math.ceil((status.businessExpiresAt - Date.now()) / (1000 * 60 * 60 * 24)));
   }
@@ -967,8 +1019,8 @@ export async function flushPendingCloudChanges(): Promise<void> {
   if (!hasPendingCloudChanges()) return;
 
   const status = await ensureUserRootDocument(user);
-  // Sinkronisasi data cloud hanya untuk Akun Bisnis aktif
-  if (!status.isBusinessActive) {
+  // Sinkronisasi data cloud untuk Akun Bisnis aktif dan Developer
+  if (!status.hasFullAccess) {
     writeOutbox({...EMPTY_OUTBOX});
     return;
   }
@@ -1050,7 +1102,7 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
     }
 
     const status = await ensureUserRootDocument(user);
-    if (!status.isBusinessActive) {
+    if (!status.hasFullAccess) {
       writeOutbox({...EMPTY_OUTBOX});
       const localOnly = await exportAllDataSnapshot();
       return {
@@ -1249,9 +1301,9 @@ export async function processLocalChangeForCloud(event: LocalChangeEvent): Promi
   const uid = getAuthenticatedUid();
   if (!uid) return false;
 
-  // Data cloud hanya aktif untuk Akun Bisnis
+  // Data cloud aktif untuk Akun Bisnis dan Developer
   const status = getTrialStatus();
-  if (!status.isBusinessActive) {
+  if (!status.hasFullAccess) {
     return false;
   }
 
@@ -1400,14 +1452,22 @@ export async function deleteCloudStaff(
 }
 
 export async function checkIsAdmin(uid: string | null | undefined): Promise<boolean> {
-  if (!uid) return false;
+  if (!uid) {
+    setDeveloperAccessCached(false);
+    return false;
+  }
   const user = auth.currentUser;
-  if (!user || user.uid !== uid || !user.emailVerified) return false;
+  if (!user || user.uid !== uid || !user.emailVerified) {
+    setDeveloperAccessCached(false);
+    return false;
+  }
   try {
     const snap = await getDoc(doc(db, 'admins', uid));
-    return snap.exists();
+    const allowed = snap.exists();
+    setDeveloperAccessCached(allowed);
+    return allowed;
   } catch {
-    return false;
+    return isDeveloperCached();
   }
 }
 

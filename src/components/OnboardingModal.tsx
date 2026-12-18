@@ -3,6 +3,7 @@ import React, {useRef, useState} from 'react';
 import {type StoreSettings} from '../db/indexedDb';
 import {THEMES, type ThemeId} from '../themes';
 import {resizeLogoFile} from '../utils/image';
+import {BrandLogo} from './BrandLogo';
 
 interface OnboardingModalProps {
   settings: StoreSettings;
@@ -78,12 +79,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <img
-              src="/logo-kasir-esefha.png"
+            <BrandLogo
               alt="Logo Kasir Esefha"
-              width={855}
-              height={335}
-              referrerPolicy="no-referrer"
               className="h-7 w-auto object-contain mb-1.5"
             />
             <h2 id="onboarding-title" className="text-base font-bold text-ink">

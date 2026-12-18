@@ -1,4 +1,4 @@
-import {getThemeById, type ThemeId} from '../themes';
+import {DEFAULT_THEME_ID, getThemeById, THEMES, type ThemeId} from '../themes';
 
 export type ColorModePreference = 'terang' | 'gelap' | 'ikut';
 export type FontSizePreference = 'normal' | 'besar' | 'sangat_besar';
@@ -11,10 +11,34 @@ const COLOR_MODE_STORAGE_KEY = 'kasir_esefha_color_mode_v1';
 const FONT_SIZE_STORAGE_KEY = 'kasir_esefha_font_size_v1';
 const FONT_SIZE_OVERRIDE_KEY = 'kasir_esefha_font_size_manual_v1';
 const DISPLAY_STYLE_STORAGE_KEY = 'kasir_esefha_display_style_v1';
+const LAST_THEME_ID_STORAGE_KEY = 'kasir_esefha_last_theme_id_v1';
 
+const VALID_THEME_IDS: readonly ThemeId[] = THEMES.map((t) => t.id);
 const VALID_COLOR_MODES: readonly ColorModePreference[] = ['terang', 'gelap', 'ikut'];
 const VALID_FONT_SIZES: readonly FontSizePreference[] = ['normal', 'besar', 'sangat_besar'];
 const VALID_DISPLAY_STYLES: readonly DisplayStylePreference[] = ['ringkas', 'nyaman', 'besar'];
+
+export function loadLastThemeId(): ThemeId {
+  if (typeof window === 'undefined') return DEFAULT_THEME_ID;
+  try {
+    const raw = window.localStorage.getItem(LAST_THEME_ID_STORAGE_KEY);
+    if (raw && (VALID_THEME_IDS as readonly string[]).includes(raw)) {
+      return raw as ThemeId;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_THEME_ID;
+}
+
+export function saveLastThemeId(themeId: ThemeId): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LAST_THEME_ID_STORAGE_KEY, getThemeById(themeId).id);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function normalizeDisplayStylePreference(raw: unknown): DisplayStylePreference {
   if (typeof raw === 'string' && (VALID_DISPLAY_STYLES as readonly string[]).includes(raw)) {
@@ -158,6 +182,7 @@ export function applyDisplayPreferencesToDocument(
   const theme = getThemeById(themeId);
   const effectiveMode = resolveEffectiveColorMode(colorMode, theme.id);
   const manualFontOverride = hasManualFontSizeOverride();
+  saveLastThemeId(theme.id);
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement;

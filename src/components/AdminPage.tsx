@@ -27,6 +27,7 @@ import {auth, db, getUserFriendlyErrorMessage} from '../firebase';
 import {checkIsAdmin} from '../db/firebaseSync';
 import {
   type AccountTier,
+  DEVELOPER_LABEL,
   getKodeAkun,
   MAX_BUSINESS_STAFF,
   TIER_LABELS,
@@ -339,7 +340,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     if (!noteTarget || isSavingNote) return;
     setIsSavingNote(true);
     setStatusNotice(null);
-    const cleaned = noteDraft.trim().slice(0, 300);
+    const cleaned = noteDraft.trim().slice(0, 250);
     try {
       await updateDoc(doc(db, 'users', noteTarget.uid), {
         activation_note: cleaned,
@@ -371,6 +372,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     let bisnisExpiringSoon = 0;
 
     for (const u of users) {
+      if (currentUser && u.uid === currentUser.uid && isAuthorizedAdmin) {
+        continue;
+      }
       if (u.accountTier === 'bisnis') {
         if (isBusinessAccountActive(u, now)) {
           bisnisAktif += 1;
@@ -387,21 +391,30 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       }
     }
 
+    const totalCustomers =
+      currentUser && isAuthorizedAdmin
+        ? users.filter((u) => u.uid !== currentUser.uid).length
+        : users.length;
+
     return {
-      total: users.length,
+      total: totalCustomers,
       trialAktif,
       trialHabis,
       reguler,
       bisnisAktif,
       bisnisExpiringSoon,
     };
-  }, [users]);
+  }, [users, currentUser, isAuthorizedAdmin]);
 
   const filteredUsers = useMemo(() => {
     const now = Date.now();
     const q = searchQuery.trim().toLowerCase();
 
     return users.filter((u) => {
+      const isDevRow = Boolean(currentUser && u.uid === currentUser.uid && isAuthorizedAdmin);
+      if (activeFilter !== 'semua' && isDevRow) {
+        return false;
+      }
       if (activeFilter === 'trial_aktif') {
         if (u.accountTier !== 'trial' || u.isLifetimeLicensed || u.trialEndsAtMs <= now) {
           return false;
@@ -430,7 +443,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
         u.activationNote.toLowerCase().includes(q)
       );
     });
-  }, [users, searchQuery, activeFilter]);
+  }, [users, searchQuery, activeFilter, currentUser, isAuthorizedAdmin]);
 
   const handleExportCsv = () => {
     const now = Date.now();
@@ -446,10 +459,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       'Catatan',
     ];
     const rows = filteredUsers.map((u) => {
-      const bisnisActive = isBusinessAccountActive(u, now);
-      const bisnisExpired = isBusinessAccountExpired(u, now);
-      const status =
-        u.accountTier === 'bisnis'
+      const isDevRow = Boolean(currentUser && u.uid === currentUser.uid && isAuthorizedAdmin);
+      const bisnisActive = !isDevRow && isBusinessAccountActive(u, now);
+      const bisnisExpired = !isDevRow && isBusinessAccountExpired(u, now);
+      const status = isDevRow
+        ? 'Akses Penuh'
+        : u.accountTier === 'bisnis'
           ? bisnisActive
             ? 'Aktif'
             : 'Expired'
@@ -458,8 +473,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
             : u.trialEndsAtMs > now
               ? 'Trial Aktif'
               : 'Trial Habis';
-      const limitDate =
-        u.accountTier === 'bisnis' && u.businessExpiresAtMs
+      const limitDate = isDevRow
+        ? 'Tanpa Batas'
+        : u.accountTier === 'bisnis' && u.businessExpiresAtMs
           ? formatDateTimeId(u.businessExpiresAtMs)
           : u.accountTier === 'reguler' || u.isLifetimeLicensed
             ? 'Selamanya'
@@ -468,9 +484,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
         getKodeAkun(u.uid),
         u.displayName,
         u.email,
-        TIER_LABELS[u.accountTier],
+        isDevRow ? DEVELOPER_LABEL : TIER_LABELS[u.accountTier],
         status,
-        u.accountTier === 'bisnis' ? `${u.staffCount}/${MAX_BUSINESS_STAFF}` : '-',
+        isDevRow || u.accountTier === 'bisnis' ? `${u.staffCount}/${MAX_BUSINESS_STAFF}` : '-',
         formatDateTimeId(u.createdAtMs),
         bisnisExpired ? `Expired (${limitDate})` : limitDate,
         u.activationNote,
@@ -679,13 +695,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
         <div className="rounded-2xl bg-surface border border-line divide-y divide-line overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
           {filteredUsers.map((userItem) => {
             const now = Date.now();
-            const isBusiness = userItem.accountTier === 'bisnis';
-            const isBusinessActive = isBusinessAccountActive(userItem, now);
-            const isBusinessExpired = isBusinessAccountExpired(userItem, now);
+            const isDevSelf = Boolean(
+              currentUser && userItem.uid === currentUser.uid && isAuthorizedAdmin,
+            );
+            const isBusiness = !isDevSelf && userItem.accountTier === 'bisnis';
+            const isBusinessActive = !isDevSelf && isBusinessAccountActive(userItem, now);
+            const isBusinessExpired = !isDevSelf && isBusinessAccountExpired(userItem, now);
             const isRegular =
-              userItem.accountTier === 'reguler' ||
-              (!isBusiness && userItem.isLifetimeLicensed);
-            const isTrialActive = !isBusiness && !isRegular && userItem.trialEndsAtMs > now;
+              !isDevSelf &&
+              (userItem.accountTier === 'reguler' ||
+                (!isBusiness && userItem.isLifetimeLicensed));
+            const isTrialActive =
+              !isDevSelf && !isBusiness && !isRegular && userItem.trialEndsAtMs > now;
             const daysLeft = isBusinessActive && userItem.businessExpiresAtMs
               ? Math.ceil((userItem.businessExpiresAtMs - now) / (1000 * 60 * 60 * 24))
               : isTrialActive
@@ -704,7 +725,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                     <p className="text-sm font-bold text-ink truncate">{userItem.displayName}</p>
                     <span className="text-xs text-muted truncate">{userItem.email}</span>
 
-                    {isBusinessActive ? (
+                    {isDevSelf ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-accent">
+                        <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{DEVELOPER_LABEL} · Akses Penuh</span>
+                      </span>
+                    ) : isBusinessActive ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-accent">
                         <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Akun Bisnis ({daysLeft} hari)</span>
@@ -735,6 +761,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                       Kode: <strong className="font-mono text-ink">{getKodeAkun(userItem.uid)}</strong>
                     </span>
                     <span>Daftar: {formatDateTimeId(userItem.createdAtMs)}</span>
+                    {isDevSelf && (
+                      <span className="font-semibold text-accent">
+                        Di luar kategori berbayar
+                      </span>
+                    )}
                     {isBusiness && userItem.businessExpiresAtMs && (
                       <span>
                         Aktif s.d.:{' '}
@@ -743,10 +774,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                         </strong>
                       </span>
                     )}
-                    {!isBusiness && !isRegular && (
+                    {!isDevSelf && !isBusiness && !isRegular && (
                       <span>Batas Trial: {formatDateTimeId(userItem.trialEndsAtMs)}</span>
                     )}
-                    {isBusiness && (
+                    {(isDevSelf || isBusiness) && (
                       <span className="inline-flex items-center gap-1 text-ink font-semibold">
                         <Users className="w-3 h-3 text-accent" aria-hidden="true" />
                         <span>
@@ -777,7 +808,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                     <span>Catatan</span>
                   </button>
 
-                  {!isRegular && (
+                  {!isDevSelf && !isRegular && (
                     <button
                       type="button"
                       disabled={isBusy}
@@ -789,17 +820,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleActivateOrExtendBusiness(userItem)}
-                    className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover cursor-pointer disabled:opacity-50"
-                  >
-                    <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{isBusinessActive ? '+12 Bln Bisnis' : 'Aktifkan Bisnis'}</span>
-                  </button>
+                  {!isDevSelf && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleActivateOrExtendBusiness(userItem)}
+                      className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover cursor-pointer disabled:opacity-50"
+                    >
+                      <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{isBusinessActive ? '+12 Bln Bisnis' : 'Aktifkan Bisnis'}</span>
+                    </button>
+                  )}
 
-                  {(isRegular || isBusiness) && (
+                  {!isDevSelf && (isRegular || isBusiness) && (
                     <button
                       type="button"
                       disabled={isBusy}
@@ -844,12 +877,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
             </div>
             <div>
               <label htmlFor="admin-note-input" className="block text-xs font-bold text-ink mb-1">
-                Catatan (internal admin, maks. 300 karakter)
+                Catatan (internal admin, maks. 250 karakter)
               </label>
               <textarea
                 id="admin-note-input"
                 rows={3}
-                maxLength={300}
+                maxLength={250}
                 value={noteDraft}
                 onChange={(e) => setNoteDraft(e.target.value)}
                 placeholder="Mis. Lunas transfer BCA 18 Des 2026 - WA dikonfirmasi"

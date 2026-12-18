@@ -23,6 +23,7 @@ interface LicensePageProps {
   namaUsaha: string;
   userUid: string | null | undefined;
   isLoggedIn: boolean;
+  isDeveloper?: boolean;
   onBack: () => void;
 }
 
@@ -30,33 +31,41 @@ export const LicensePage: React.FC<LicensePageProps> = ({
   namaUsaha,
   userUid,
   isLoggedIn,
+  isDeveloper: isDeveloperProp = false,
   onBack,
 }) => {
   const isOnline = useOnlineStatus();
   const trialStatus = getTrialStatus();
   const trialDays = getTrialDaysRemaining();
 
-  const isBusinessActive = trialStatus.isBusinessActive;
-  const isRegularActive = trialStatus.isRegularActive && !isBusinessActive;
+  const isDeveloper = isDeveloperProp || trialStatus.isDeveloper;
+  const isBusinessActive = !isDeveloper && trialStatus.isBusinessActive;
+  const isRegularActive = !isDeveloper && trialStatus.isRegularActive && !isBusinessActive;
   const isBusinessExpired =
-    trialStatus.accountTier === 'bisnis' && !isBusinessActive && !trialStatus.isRegularActive;
-  const isTrialEnded = !isBusinessActive && !isRegularActive && trialStatus.isExpired;
+    !isDeveloper &&
+    trialStatus.accountTier === 'bisnis' &&
+    !isBusinessActive &&
+    !trialStatus.isRegularActive;
+  const isTrialEnded =
+    !isDeveloper && !isBusinessActive && !isRegularActive && trialStatus.isExpired;
   const kodeAkun = getKodeAkun(userUid);
 
   const waUrlDasar = buildWhatsAppOrderUrl('dasar', namaUsaha, userUid);
   const waUrlTahunan = buildWhatsAppOrderUrl('tahunan', namaUsaha, userUid);
 
-  const statusLabel = isBusinessActive
-    ? `Akun Bisnis aktif (sisa ${Math.max(0, trialDays)} hari)`
-    : isRegularActive
-      ? 'Akun Reguler aktif'
-      : isBusinessExpired
-        ? 'Masa aktif Akun Bisnis berakhir'
-        : isTrialEnded
-          ? 'Trial berakhir'
-          : isLoggedIn
-            ? `Trial, sisa ${Math.max(0, trialDays)} hari`
-            : 'Mode Demo (Trial 14 hari dimulai saat masuk Google)';
+  const statusLabel = isDeveloper
+    ? 'Developer (Akses penuh semua fitur)'
+    : isBusinessActive
+      ? `Akun Bisnis aktif (sisa ${Math.max(0, trialDays)} hari)`
+      : isRegularActive
+        ? 'Akun Reguler aktif'
+        : isBusinessExpired
+          ? 'Masa aktif Akun Bisnis berakhir'
+          : isTrialEnded
+            ? 'Trial berakhir'
+            : isLoggedIn
+              ? `Trial, sisa ${Math.max(0, trialDays)} hari`
+              : 'Mode Demo (Trial 14 hari dimulai saat masuk Google)';
 
   return (
     <div className="space-y-4">
@@ -79,15 +88,17 @@ export const LicensePage: React.FC<LicensePageProps> = ({
       <section
         aria-label="Status lisensi saat ini"
         className={`rounded-2xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-[0_1px_3px_rgba(23,43,77,0.04)] ${
-          isBusinessActive || isRegularActive
-            ? 'bg-ok-bg border-ok-line text-ok-fg'
-            : isTrialEnded || isBusinessExpired
-              ? 'bg-danger-bg border-danger-line text-danger-fg'
-              : 'bg-surface border-line text-ink'
+          isDeveloper
+            ? 'bg-accent-soft border-accent/40 text-accent-soft-fg'
+            : isBusinessActive || isRegularActive
+              ? 'bg-ok-bg border-ok-line text-ok-fg'
+              : isTrialEnded || isBusinessExpired
+                ? 'bg-danger-bg border-danger-line text-danger-fg'
+                : 'bg-surface border-line text-ink'
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          {isBusinessActive || isRegularActive ? (
+          {isDeveloper || isBusinessActive || isRegularActive ? (
             <ShieldCheck className="w-5 h-5 shrink-0" aria-hidden="true" />
           ) : (
             <Clock className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -97,6 +108,11 @@ export const LicensePage: React.FC<LicensePageProps> = ({
               Status Saat Ini
             </p>
             <p className="text-base font-bold leading-snug">{statusLabel}</p>
+            {isDeveloper && (
+              <p className="text-xs opacity-85 mt-0.5">
+                Akun pengembang khusus di luar kategori paket berbayar.
+              </p>
+            )}
             {isBusinessActive && trialStatus.businessExpiresAt && (
               <p className="text-xs opacity-85 font-kasir-num mt-0.5">
                 Berlaku sampai {formatDateTimeId(trialStatus.businessExpiresAt)}

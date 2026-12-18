@@ -19,10 +19,11 @@ import {
   loadColorModePreference,
   loadDisplayStylePreference,
   loadFontSizePreference,
+  loadLastThemeId,
 } from './utils/displayPreferences';
 
 applyDisplayPreferencesToDocument(
-  'biru',
+  loadLastThemeId(),
   loadColorModePreference(),
   loadFontSizePreference(),
   loadDisplayStylePreference(),

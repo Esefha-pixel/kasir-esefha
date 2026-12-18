@@ -15,6 +15,7 @@ export default defineConfig(() => {
         includeAssets: [
           'favicon.ico',
           'logo-kasir-esefha.png',
+          'logo-kasir-esefha-dark.png',
           'icons/icon-16x16.png',
           'icons/icon-32x32.png',
           'icons/icon-48x48.png',
@@ -33,7 +34,7 @@ export default defineConfig(() => {
           short_name: 'Kasir Esefha',
           description:
             'Aplikasi kasir PWA untuk UMKM Indonesia (toko, warung, kafe, dan jasa) yang berjalan langsung di browser.',
-          theme_color: '#0F766E',
+          theme_color: '#087DEB',
           background_color: '#F8FAFC',
           display: 'standalone',
           start_url: '/',

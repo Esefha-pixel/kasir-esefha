@@ -52,12 +52,8 @@ service cloud.firestore {
       return isBusinessActiveData(userDoc.data);
     }
 
-    function isTrialActive(userId) {
-      let userDoc = get(/databases/$(database)/documents/users/$(userId));
-      let trialEndsAt = userDoc.data.trial_started_at + duration.value(14, 'd');
-      return (trialEndsAt > request.time)
-        || (userDoc.data.is_lifetime_licensed == true)
-        || isBusinessActiveData(userDoc.data);
+    function hasFullAccess(userId) {
+      return (isOwner(userId) && isAdmin()) || isBusinessActive(userId);
     }
 
     function isValidNewUserDoc(data, userId) {
@@ -256,7 +252,8 @@ service cloud.firestore {
               && incoming().displayName is string && incoming().displayName.size() <= 120)
             ||
             (incoming().diff(existing()).affectedKeys().hasOnly(['staff_count', 'updatedAt'])
-              && incoming().staff_count is int && incoming().staff_count >= 0 && incoming().staff_count <= 9)
+              && incoming().staff_count is int && incoming().staff_count >= 0 && incoming().staff_count <= 9
+              && hasFullAccess(userId))
           ))
         ||
         (isAdmin()
@@ -279,7 +276,8 @@ service cloud.firestore {
           && isValidStoreProfile(incoming(), userId)
           && incoming().createdAt is timestamp
           && incoming().updatedAt is timestamp
-          && userExists(userId);
+          && userExists(userId)
+          && hasFullAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && docId == 'profile'
           && isValidStoreProfile(incoming(), userId)
           && incoming().ownerId == existing().ownerId
@@ -290,7 +288,8 @@ service cloud.firestore {
             'alamat', 'whatsapp', 'themeId', 'cashierLayout',
             'clientUpdatedAt', 'updatedAt'
           ])
-          && userExists(userId);
+          && userExists(userId)
+          && hasFullAccess(userId);
         allow delete: if false;
       }
 
@@ -302,7 +301,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && userExists(userId)
-          && isBusinessActive(userId);
+          && hasFullAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(staffId)
           && isValidStaffMember(incoming(), userId, staffId)
           && incoming().id == existing().id
@@ -315,10 +314,10 @@ service cloud.firestore {
             'clientUpdatedAt', 'updatedAt'
           ])
           && userExists(userId)
-          && isBusinessActive(userId);
+          && hasFullAccess(userId);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(staffId)
           && userExists(userId)
-          && isBusinessActive(userId);
+          && hasFullAccess(userId);
       }
 
       match /products/{productId} {
@@ -329,7 +328,7 @@ service cloud.firestore {
           && incoming().createdAt is timestamp
           && incoming().updatedAt is timestamp
           && userExists(userId)
-          && isTrialActive(userId);
+          && hasFullAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && isValidProduct(incoming(), userId, productId)
           && incoming().id == existing().id
@@ -348,10 +347,10 @@ service cloud.firestore {
             ])
           )
           && userExists(userId)
-          && isTrialActive(userId);
+          && hasFullAccess(userId);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && userExists(userId)
-          && isTrialActive(userId);
+          && hasFullAccess(userId);
       }
 
       match /transactions/{transactionId} {
@@ -366,7 +365,7 @@ service cloud.firestore {
             (incoming().status == 'dibatalkan' && incoming().cancelReason is string)
           )
           && userExists(userId)
-          && isTrialActive(userId);
+          && hasFullAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
           && isValidTransaction(incoming(), userId, transactionId)
           && existing().status == 'selesai'
@@ -382,7 +381,7 @@ service cloud.firestore {
             'status', 'canceledAt', 'cancelReason', 'stockRestored', 'updatedAt'
           ])
           && userExists(userId)
-          && isTrialActive(userId);
+          && hasFullAccess(userId);
         allow delete: if false;
       }
     }

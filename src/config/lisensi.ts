@@ -68,6 +68,8 @@ export const TIER_LABELS: Record<AccountTier, string> = {
   bisnis: 'Akun Bisnis',
 };
 
+export const DEVELOPER_LABEL = 'Developer';
+
 export function getKodeAkun(uid: string | null | undefined): string {
   if (!uid) return '-';
   return uid.slice(-6).toUpperCase();

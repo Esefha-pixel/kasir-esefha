@@ -14,6 +14,7 @@ import type {EsefhaIconName} from './components/icons/EsefhaIconRegistry';
 import {onAuthStateChanged, type User} from 'firebase/auth';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AdminPage} from './components/AdminPage';
+import {BrandLogo} from './components/BrandLogo';
 import {BusinessMonitoringPage} from './components/BusinessMonitoringPage';
 import {CashierPage} from './components/CashierPage';
 import {DemoLimitModal} from './components/DemoLimitModal';
@@ -277,14 +278,27 @@ export default function App() {
 
   // Sinkronkan cache branding untuk halaman Login PWA (berfungsi offline)
   useEffect(() => {
-    const effectiveTier = firebaseUser ? trialStatus.accountTier : 'demo';
+    const effectiveTier: CachedLoginBranding['accountTier'] = !firebaseUser
+      ? 'demo'
+      : trialStatus.isDeveloper || isAdminUser
+        ? 'developer'
+        : trialStatus.accountTier;
     const nextBranding: CachedLoginBranding = {
       namaUsaha: settings.namaUsaha || 'Kasir Esefha',
       logoDataUrl:
-        effectiveTier === 'reguler' || effectiveTier === 'bisnis' ? settings.logoDataUrl : null,
-      loginBgDataUrl: effectiveTier === 'bisnis' ? settings.loginBgDataUrl ?? null : null,
+        effectiveTier === 'reguler' ||
+        effectiveTier === 'bisnis' ||
+        effectiveTier === 'developer'
+          ? settings.logoDataUrl
+          : null,
+      loginBgDataUrl:
+        effectiveTier === 'bisnis' || effectiveTier === 'developer'
+          ? settings.loginBgDataUrl ?? null
+          : null,
       headerBannerDataUrl:
-        effectiveTier === 'bisnis' ? settings.headerBannerDataUrl ?? null : null,
+        effectiveTier === 'bisnis' || effectiveTier === 'developer'
+          ? settings.headerBannerDataUrl ?? null
+          : null,
       accountTier: effectiveTier,
       ownerUid: firebaseUser ? firebaseUser.uid : null,
       kodeAkun: firebaseUser ? getKodeAkun(firebaseUser.uid) : '',
@@ -293,7 +307,7 @@ export default function App() {
       saveCachedLoginBranding(nextBranding);
       setCachedBranding(nextBranding);
     }
-  }, [isLoaded, settings, firebaseUser, trialStatus.accountTier]);
+  }, [isLoaded, settings, firebaseUser, trialStatus.accountTier, trialStatus.isDeveloper, isAdminUser]);
 
   useEffect(() => {
     const handleLocationCheck = () => {
@@ -405,7 +419,7 @@ export default function App() {
         const latestStatus = await ensureUserRootDocument(user);
         setTrialStatus(latestStatus);
 
-        if (latestStatus.isBusinessActive) {
+        if (latestStatus.hasFullAccess) {
           const summary = await syncAllWithCloud();
           setLastCloudSyncAt(summary.syncedAt);
           setHasPendingCloud(hasPendingCloudChanges());
@@ -508,7 +522,7 @@ export default function App() {
       }
 
       if (fromBrowserGate && !detectStandaloneMode()) {
-        if (latestStatus.isBusinessActive || adminAllowed) {
+        if (latestStatus.hasFullAccess || adminAllowed) {
           setBrowserAccessNotice(null);
           setSessionEnteredPersisted(true);
         } else {
@@ -607,6 +621,7 @@ export default function App() {
 
           const adminAllowed = user.emailVerified ? await checkIsAdmin(user.uid) : false;
           setIsAdminUser(adminAllowed);
+          setTrialStatus(getTrialStatus());
 
           const cachedStaff = loadCachedStaffList(user.uid);
           setStaffList(cachedStaff);
@@ -640,7 +655,7 @@ export default function App() {
     const unsubscribeLocal = registerLocalChangeListener((event) => {
       void refreshCounts();
       if (!auth.currentUser || isSwitchingAccountRef.current) return;
-      if (!getTrialStatus().isBusinessActive) return;
+      if (!getTrialStatus().hasFullAccess) return;
 
       setHasPendingCloud(true);
       void processLocalChangeForCloud(event)
@@ -666,14 +681,14 @@ export default function App() {
       authReady &&
       firebaseUser &&
       firebaseUser.emailVerified &&
-      trialStatus.isBusinessActive &&
+      trialStatus.hasFullAccess &&
       isOnline &&
       hasPendingCloud &&
       !isSwitchingAccountRef.current
     ) {
       void runCloudSync(false);
     }
-  }, [authReady, firebaseUser, trialStatus.isBusinessActive, isOnline, hasPendingCloud, runCloudSync]);
+  }, [authReady, firebaseUser, trialStatus.hasFullAccess, isOnline, hasPendingCloud, runCloudSync]);
 
   const handleSaveProfile = async (profile: {
     namaUsaha: string;
@@ -896,9 +911,9 @@ export default function App() {
   const isDemoMode = !firebaseUser;
   const isStaffSession = activeCashier.role === 'staff';
   const canAccessBusinessMonitoring =
-    Boolean(firebaseUser) && trialStatus.isBusinessActive && !isStaffSession;
+    Boolean(firebaseUser) && (trialStatus.hasFullAccess || isAdminUser) && !isStaffSession;
   const hasCustomHeaderBanner =
-    trialStatus.isBusinessActive && Boolean(settings.headerBannerDataUrl);
+    (trialStatus.hasFullAccess || isAdminUser) && Boolean(settings.headerBannerDataUrl);
 
   if (isAdminRoute) {
     return (
@@ -913,17 +928,13 @@ export default function App() {
   if (!isStandaloneMode && !authReady && hasPreviousGoogleLogin()) {
     return (
       <div className="font-kasir min-h-dvh flex flex-col items-center justify-center bg-canvas text-ink p-4">
-        <img
-          src="/assets/aistudio/Kasir_Esefha__Fast_POS_Branding_Logo_9e371ca4.png"
-          alt="Kasir Esefha"
-          className="h-11 w-auto object-contain mb-3"
-        />
+        <BrandLogo className="h-12 w-auto object-contain mb-3" />
         <p className="text-sm font-medium text-muted">Memulihkan sesi...</p>
       </div>
     );
   }
 
-  const canUseBrowserWeb = Boolean(firebaseUser) && (trialStatus.isBusinessActive || isAdminUser);
+  const canUseBrowserWeb = Boolean(firebaseUser) && (trialStatus.hasFullAccess || isAdminUser);
   if (!isStandaloneMode && !canUseBrowserWeb) {
     return (
       <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
@@ -1022,11 +1033,13 @@ export default function App() {
                 >
                   {isStaffSession
                     ? `Kasir: ${activeCashier.staffName}`
-                    : trialStatus.isBusinessActive
-                      ? 'Owner · Akun Bisnis'
-                      : trialStatus.isRegularActive
-                        ? 'Owner · Akun Reguler'
-                        : 'Owner · Trial'}
+                    : trialStatus.isDeveloper || isAdminUser
+                      ? 'Developer · Akses Penuh'
+                      : trialStatus.isBusinessActive
+                        ? 'Owner · Akun Bisnis'
+                        : trialStatus.isRegularActive
+                          ? 'Owner · Akun Reguler'
+                          : 'Owner · Trial'}
                 </p>
               )}
             </div>
@@ -1261,10 +1274,8 @@ export default function App() {
 
         {!isLoaded ? (
           <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
-            <img
-              src="/assets/aistudio/Kasir_Esefha__Fast_POS_Branding_Logo_9e371ca4.png"
+            <BrandLogo
               alt="Logo Kasir Esefha"
-              referrerPolicy="no-referrer"
               className="h-12 w-auto object-contain"
             />
             <p className="text-sm text-muted">Memuat data usaha...</p>

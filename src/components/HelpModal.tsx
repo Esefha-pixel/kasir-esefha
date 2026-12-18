@@ -1,5 +1,6 @@
 import {HelpCircle, X} from 'lucide-react';
 import React, {useState} from 'react';
+import {BrandLogo} from './BrandLogo';
 
 interface HelpModalProps {
   onClose: () => void;
@@ -80,12 +81,8 @@ export const HelpModal: React.FC<HelpModalProps> = ({onClose}) => {
       <div className="animate-sheet-up w-full max-w-lg max-h-[88dvh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src="/logo-kasir-esefha.png"
+            <BrandLogo
               alt="Logo Kasir Esefha"
-              width={855}
-              height={335}
-              referrerPolicy="no-referrer"
               className="h-6 sm:h-7 w-auto object-contain shrink-0"
             />
             <div className="flex items-center gap-1.5 min-w-0 border-l border-line pl-2.5">

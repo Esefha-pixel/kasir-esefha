@@ -25,7 +25,7 @@ export interface CachedLoginBranding {
   logoDataUrl: string | null;
   loginBgDataUrl: string | null;
   headerBannerDataUrl: string | null;
-  accountTier: AccountTier | 'demo';
+  accountTier: AccountTier | 'demo' | 'developer';
   ownerUid: string | null;
   kodeAkun: string;
 }
@@ -57,8 +57,11 @@ export function loadCachedLoginBranding(): CachedLoginBranding {
     const raw = window.localStorage.getItem(LOGIN_BRANDING_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<CachedLoginBranding>;
-    const tier: AccountTier | 'demo' =
-      parsed.accountTier === 'reguler' || parsed.accountTier === 'bisnis' || parsed.accountTier === 'trial'
+    const tier: AccountTier | 'demo' | 'developer' =
+      parsed.accountTier === 'reguler' ||
+      parsed.accountTier === 'bisnis' ||
+      parsed.accountTier === 'trial' ||
+      parsed.accountTier === 'developer'
         ? parsed.accountTier
         : 'demo';
     return {
@@ -67,15 +70,16 @@ export function loadCachedLoginBranding(): CachedLoginBranding {
           ? parsed.namaUsaha
           : fallback.namaUsaha,
       logoDataUrl:
-        (tier === 'reguler' || tier === 'bisnis') && typeof parsed.logoDataUrl === 'string'
+        (tier === 'reguler' || tier === 'bisnis' || tier === 'developer') &&
+        typeof parsed.logoDataUrl === 'string'
           ? parsed.logoDataUrl
           : null,
       loginBgDataUrl:
-        tier === 'bisnis' && typeof parsed.loginBgDataUrl === 'string'
+        (tier === 'bisnis' || tier === 'developer') && typeof parsed.loginBgDataUrl === 'string'
           ? parsed.loginBgDataUrl
           : null,
       headerBannerDataUrl:
-        tier === 'bisnis' && typeof parsed.headerBannerDataUrl === 'string'
+        (tier === 'bisnis' || tier === 'developer') && typeof parsed.headerBannerDataUrl === 'string'
           ? parsed.headerBannerDataUrl
           : null,
       accountTier: tier,
@@ -94,9 +98,13 @@ export function saveCachedLoginBranding(branding: CachedLoginBranding): void {
     const sanitized: CachedLoginBranding = {
       namaUsaha: branding.namaUsaha.trim() || 'Kasir Esefha',
       logoDataUrl:
-        tier === 'reguler' || tier === 'bisnis' ? branding.logoDataUrl : null,
-      loginBgDataUrl: tier === 'bisnis' ? branding.loginBgDataUrl : null,
-      headerBannerDataUrl: tier === 'bisnis' ? branding.headerBannerDataUrl : null,
+        tier === 'reguler' || tier === 'bisnis' || tier === 'developer'
+          ? branding.logoDataUrl
+          : null,
+      loginBgDataUrl:
+        tier === 'bisnis' || tier === 'developer' ? branding.loginBgDataUrl : null,
+      headerBannerDataUrl:
+        tier === 'bisnis' || tier === 'developer' ? branding.headerBannerDataUrl : null,
       accountTier: tier,
       ownerUid: branding.ownerUid,
       kodeAkun: branding.kodeAkun,

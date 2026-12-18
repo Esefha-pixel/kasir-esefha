@@ -47,7 +47,7 @@ import {
   type ResetMode,
   type StoreSettings,
 } from '../db/indexedDb';
-import {THEMES, type ThemeId} from '../themes';
+import {getThemeById, THEMES, type ThemeId} from '../themes';
 import {
   buildBackupPayload,
   createBackupFilename,
@@ -522,7 +522,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         text:
           err instanceof Error
             ? err.message
-            : 'File backup tidak valid. Data Anda tidak diubah.',
+            : 'File backup tidak valid. Datamu tidak diubah.',
       });
     }
   };
@@ -561,7 +561,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         text:
           err instanceof Error
             ? err.message
-            : 'Pemulihan gagal. Data lama Anda tetap utuh.',
+            : 'Pemulihan gagal. Data lamamu tetap utuh.',
       });
     } finally {
       setIsRestoring(false);
@@ -686,6 +686,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           namaUsaha={settings.namaUsaha}
           userUid={firebaseUser?.uid}
           isLoggedIn={Boolean(firebaseUser)}
+          isDeveloper={getTrialStatus().isDeveloper || isAdminUser}
           onBack={() => setShowLicensePage(false)}
         />
       </div>
@@ -713,27 +714,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const currentTrialStatus = getTrialStatus();
   const currentTrialDays = getTrialDaysRemaining();
+  const isDeveloper = currentTrialStatus.isDeveloper || isAdminUser;
   const isBusinessActive = currentTrialStatus.isBusinessActive;
-  const isRegularActive = currentTrialStatus.isRegularActive && !isBusinessActive;
-  const canCustomLogo = isRegularActive || isBusinessActive;
-  const canCustomBusinessBranding = isBusinessActive;
+  const hasFullAccess = isBusinessActive || isDeveloper;
+  const isRegularActive = currentTrialStatus.isRegularActive && !hasFullAccess;
+  const canCustomLogo = isRegularActive || hasFullAccess;
+  const canCustomBusinessBranding = hasFullAccess;
   const isStaffSession = activeCashier?.role === 'staff';
   const isBusinessExpired =
+    !isDeveloper &&
     currentTrialStatus.accountTier === 'bisnis' &&
     !isBusinessActive &&
     !currentTrialStatus.isRegularActive;
 
-  const licenseSummaryLabel = isBusinessActive
-    ? `Akun Bisnis aktif (sisa ${Math.max(0, currentTrialDays)} hari)`
-    : isRegularActive
-      ? 'Akun Reguler aktif'
-      : isBusinessExpired
-        ? 'Masa aktif Akun Bisnis berakhir'
-        : currentTrialStatus.isExpired
-          ? 'Trial berakhir'
-          : firebaseUser
-            ? `Trial, sisa ${Math.max(0, currentTrialDays)} hari`
-            : 'Mode Demo';
+  const licenseSummaryLabel = isDeveloper
+    ? 'Developer (Akses penuh semua fitur)'
+    : isBusinessActive
+      ? `Akun Bisnis aktif (sisa ${Math.max(0, currentTrialDays)} hari)`
+      : isRegularActive
+        ? 'Akun Reguler aktif'
+        : isBusinessExpired
+          ? 'Masa aktif Akun Bisnis berakhir'
+          : currentTrialStatus.isExpired
+            ? 'Trial berakhir'
+            : firebaseUser
+              ? `Trial, sisa ${Math.max(0, currentTrialDays)} hari`
+              : 'Mode Demo';
 
   return (
     <div className="font-kasir ui-stack">
@@ -753,11 +759,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <p className="text-xs text-muted">Status saat ini</p>
               <p
                 className={`text-sm font-bold ${
-                  isBusinessActive || isRegularActive
-                    ? 'text-ok-fg'
-                    : currentTrialStatus.isExpired
-                      ? 'text-danger-fg'
-                      : 'text-ink'
+                  isDeveloper
+                    ? 'text-accent'
+                    : isBusinessActive || isRegularActive
+                      ? 'text-ok-fg'
+                      : currentTrialStatus.isExpired
+                        ? 'text-danger-fg'
+                        : 'text-ink'
                 }`}
               >
                 {licenseSummaryLabel}
@@ -775,7 +783,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </section>
       )}
 
-      {isBusinessActive && !isStaffSession && onOpenMonitoring && (
+      {hasFullAccess && !isStaffSession && onOpenMonitoring && (
         <section className="bg-surface border border-accent/40 rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
           <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2 bg-accent-soft/25">
             <div>
@@ -813,7 +821,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-2">
           <h2 className="text-base font-bold tracking-tight text-ink">Profil Usaha</h2>
           <p className="mt-1 text-xs sm:text-sm text-muted leading-relaxed">
-            Data usaha disimpan langsung di HP atau browser Anda.
+            Data usaha disimpan langsung di perangkatmu.
           </p>
         </div>
 
@@ -1367,41 +1375,103 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
 
         <div className="p-5 space-y-5">
-          <div className="space-y-3">
-            <p className="text-xs font-bold uppercase tracking-wide text-muted">Warna Tema</p>
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-x-2 gap-y-3 items-start">
-              {THEMES.map((theme) => {
-                const isSelected = settings.themeId === theme.id;
-                return (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    onClick={() => onSelectTheme(theme.id)}
-                    aria-pressed={isSelected}
-                    aria-label={theme.name}
-                    className="flex flex-col items-center gap-1.5 w-full min-w-0 cursor-pointer group focus-visible:outline-none"
-                  >
-                    <span
-                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-transform duration-100 active:scale-95 ${theme.swatchClass} ${
-                        isSelected
-                          ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface'
-                          : 'opacity-90 group-hover:opacity-100 group-focus-visible:ring-2 group-focus-visible:ring-accent group-focus-visible:ring-offset-2'
-                      }`}
-                      aria-hidden="true"
-                    >
-                      {isSelected && (
-                        <Check className="w-5 h-5 text-white" strokeWidth={3} />
-                      )}
+          <div className="space-y-3.5">
+            {(() => {
+              const activeTheme = getThemeById(settings.themeId);
+              return (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold uppercase tracking-wide text-muted">
+                      Warna Tema
+                    </p>
+                    <span className="text-xs font-semibold text-ink">
+                      {activeTheme.name}
                     </span>
-                    {isSelected && (
-                      <span className="text-[11px] font-bold text-ink text-center leading-tight break-words w-full">
-                        {theme.name}
+                  </div>
+
+                  <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                    {THEMES.map((theme) => {
+                      const isSelected = settings.themeId === theme.id;
+                      return (
+                        <button
+                          key={theme.id}
+                          type="button"
+                          onClick={() => onSelectTheme(theme.id)}
+                          aria-pressed={isSelected}
+                          aria-label={`${theme.name} - ${theme.description}`}
+                          className={`flex flex-col items-center gap-1.5 rounded-2xl px-1 py-2 w-full min-w-0 cursor-pointer transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                            isSelected
+                              ? 'bg-accent-soft/70 ring-1 ring-accent/40'
+                              : 'hover:bg-surface-subtle'
+                          }`}
+                        >
+                          <span
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-xs transition-transform duration-150 active:scale-95 ${theme.swatchClass} ${
+                              isSelected
+                                ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface scale-105'
+                                : 'opacity-90 hover:opacity-100'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {isSelected && (
+                              <Check className="w-4 h-4 text-white drop-shadow-xs" strokeWidth={3} />
+                            )}
+                          </span>
+                          <span
+                            className={`text-[11px] leading-tight text-center truncate w-full ${
+                              isSelected ? 'font-bold text-ink' : 'font-medium text-muted'
+                            }`}
+                          >
+                            {theme.shortName}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div
+                    aria-label="Pratinjau tema aktif"
+                    className="rounded-2xl border border-line bg-canvas p-3 space-y-2.5 transition-colors duration-150"
+                  >
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-header border border-header-line px-3 py-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-6 h-6 rounded-lg shrink-0 shadow-xs ${activeTheme.swatchClass}`}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-header-fg truncate">
+                            {settings.namaUsaha || 'Kasir Esefha'}
+                          </p>
+                          <p className="text-[11px] text-muted truncate">
+                            {activeTheme.description}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-lg bg-accent-soft border border-header-chip-line px-2 py-0.5 text-[11px] font-semibold text-accent-soft-fg">
+                        {colorMode === 'gelap'
+                          ? 'Gelap'
+                          : colorMode === 'terang'
+                            ? 'Terang'
+                            : 'Otomatis'}
                       </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 px-1">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-medium text-muted">Contoh Total Bayar</p>
+                        <p className="font-kasir-num text-lg font-bold tracking-tight text-ink tabular-nums">
+                          Rp 125.000
+                        </p>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center justify-center rounded-xl bg-accent px-3.5 py-2 text-xs font-bold text-accent-fg shadow-xs">
+                        Bayar
+                      </span>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           <div className="border-t border-line pt-4 space-y-2.5">
@@ -1722,8 +1792,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 {(() => {
                   const trialDays = getTrialDaysRemaining();
                   const trialStatus = getTrialStatus();
+                  const tierDeveloper = trialStatus.isDeveloper || isAdminUser;
                   const tierActiveBusiness = trialStatus.isBusinessActive;
-                  const tierActiveRegular = trialStatus.isRegularActive && !tierActiveBusiness;
+                  const tierFullAccess = tierActiveBusiness || tierDeveloper;
+                  const tierActiveRegular = trialStatus.isRegularActive && !tierFullAccess;
                   return (
                     <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 space-y-1">
                       <p className="text-sm font-bold text-ink truncate">
@@ -1733,7 +1805,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         <p className="text-xs text-muted truncate">{firebaseUser.email}</p>
                       )}
                       <p className="font-kasir-num text-xs text-muted pt-0.5">
-                        {!tierActiveBusiness
+                        {!tierFullAccess
                           ? 'Data tersimpan lokal di perangkat. Sinkronisasi cloud aktif di Akun Bisnis.'
                           : hasPendingCloud
                             ? 'Ada perubahan lokal menunggu koneksi untuk disinkronkan.'
@@ -1745,28 +1817,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         <span className="text-muted font-medium">Status Lisensi</span>
                         <span
                           className={`font-bold ${
-                            tierActiveBusiness || tierActiveRegular
-                              ? 'text-ok-fg'
-                              : trialStatus.isWriteLocked
-                                ? 'text-danger-fg'
-                                : trialDays >= 0 && trialDays <= 3
-                                  ? 'text-warn-fg'
-                                  : 'text-ok-fg'
+                            tierDeveloper
+                              ? 'text-accent'
+                              : tierActiveBusiness || tierActiveRegular
+                                ? 'text-ok-fg'
+                                : trialStatus.isWriteLocked
+                                  ? 'text-danger-fg'
+                                  : trialDays >= 0 && trialDays <= 3
+                                    ? 'text-warn-fg'
+                                    : 'text-ok-fg'
                           }`}
                         >
-                          {tierActiveBusiness
-                            ? `Akun Bisnis aktif (sisa ${Math.max(0, trialDays)} hari)`
-                            : tierActiveRegular
-                              ? 'Akun Reguler aktif'
-                              : trialStatus.isClockTampered
-                                ? 'Terkunci (Jam Mundur)'
-                                : trialStatus.isOfflineExpired
-                                  ? 'Terkunci (>14 Hari Offline)'
-                                  : trialStatus.isExpired
-                                    ? trialStatus.accountTier === 'bisnis'
-                                      ? 'Akun Bisnis berakhir'
-                                      : 'Trial berakhir'
-                                    : `Trial, sisa ${Math.max(0, trialDays)} hari`}
+                          {tierDeveloper
+                            ? 'Developer · Akses Penuh'
+                            : tierActiveBusiness
+                              ? `Akun Bisnis aktif (sisa ${Math.max(0, trialDays)} hari)`
+                              : tierActiveRegular
+                                ? 'Akun Reguler aktif'
+                                : trialStatus.isClockTampered
+                                  ? 'Terkunci (Jam Mundur)'
+                                  : trialStatus.isOfflineExpired
+                                    ? 'Terkunci (>14 Hari Offline)'
+                                    : trialStatus.isExpired
+                                      ? trialStatus.accountTier === 'bisnis'
+                                        ? 'Akun Bisnis berakhir'
+                                        : 'Trial berakhir'
+                                      : `Trial, sisa ${Math.max(0, trialDays)} hari`}
                         </span>
                       </div>
                     </div>
@@ -1774,7 +1850,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 })()}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {isBusinessActive && (
+                  {hasFullAccess && (
                     <button
                       type="button"
                       onClick={onSyncCloudNow}
@@ -1793,7 +1869,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     type="button"
                     onClick={onGoogleSignOut}
                     disabled={isSyncingCloud}
-                    className={`${isBusinessActive ? '' : 'sm:col-span-2'} min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
+                    className={`${hasFullAccess ? '' : 'sm:col-span-2'} min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
                   >
                     <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Keluar Akun</span>
@@ -2021,7 +2097,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <p className="text-sm leading-relaxed text-muted">
               Semua data saat ini (pengaturan, logo, tema, produk, dan transaksi) akan{' '}
               <strong className="text-ink">diganti seluruhnya</strong> dengan isi file backup ini.
-              Sebelum mengganti, aplikasi akan mengunduh backup otomatis dari data Anda sekarang.
+              Sebelum mengganti, aplikasi akan mengunduh backup otomatis dari datamu sekarang.
             </p>
 
             <div className="flex items-center gap-2.5 pt-1 pb-safe">
@@ -2206,7 +2282,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3 py-2 text-xs font-medium flex items-center gap-2"
                   >
                     <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Anda sedang offline. Pengiriman permintaan butuh internet.</span>
+                    <span>Kamu sedang offline. Pengiriman permintaan butuh internet.</span>
                   </div>
                 )}
 
