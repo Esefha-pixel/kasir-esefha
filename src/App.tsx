@@ -29,6 +29,7 @@ import {
   type TrialStatusInfo,
 } from './db/firebaseSync';
 import {
+  clearAllLocalDataForAccountSwitch,
   DEFAULT_STORE_SETTINGS,
   DEMO_LIMITS,
   exportAllDataSnapshot,
@@ -304,14 +305,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
-      setFirebaseUser(user);
+    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       setAuthReady(true);
       setTrialStatus(getTrialStatus());
       if (user) {
         if (typeof window !== 'undefined') {
+          const storedUid = window.localStorage.getItem('kasir_esefha_active_uid');
+          if (storedUid && storedUid !== user.uid) {
+            try {
+              const freshSettings = await clearAllLocalDataForAccountSwitch();
+              setSettings(freshSettings);
+              window.localStorage.removeItem('kasir_esefha_cloud_outbox_v1');
+              window.localStorage.removeItem('kasir_esefha_cloud_last_sync_v1');
+            } catch {
+              // ignore
+            }
+          }
+          window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
           window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
         }
+        setFirebaseUser(user);
         setDemoModal((prev) => ({...prev, isOpen: false}));
         if (user.emailVerified && navigator.onLine) {
           void runCloudSync(false);
@@ -319,7 +332,11 @@ export default function App() {
       } else {
         if (typeof window !== 'undefined') {
           window.localStorage.removeItem('kasir_esefha_has_logged_in');
+          window.localStorage.removeItem('kasir_esefha_active_uid');
+          window.localStorage.removeItem('kasir_esefha_cloud_outbox_v1');
+          window.localStorage.removeItem('kasir_esefha_cloud_last_sync_v1');
         }
+        setFirebaseUser(null);
       }
       void refreshCounts();
     });
@@ -444,6 +461,11 @@ export default function App() {
     setCloudSyncStatus(null);
     try {
       await signOutFromFirebase();
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem('kasir_esefha_active_uid');
+        window.localStorage.removeItem('kasir_esefha_cloud_outbox_v1');
+        window.localStorage.removeItem('kasir_esefha_cloud_last_sync_v1');
+      }
       setCloudSyncStatus({
         type: 'ok',
         text: 'Berhasil keluar dari akun Google. Data lokal tetap tersimpan di perangkat.',

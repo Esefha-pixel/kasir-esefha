@@ -1040,3 +1040,49 @@ export async function mergeCloudSnapshotIntoLocal(
     }
   });
 }
+
+export async function clearAllLocalDataForAccountSwitch(): Promise<StoreSettings> {
+  const db = await openDatabase();
+  return await new Promise<StoreSettings>((resolve, reject) => {
+    const tx = db.transaction([STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS], 'readwrite');
+    let settled = false;
+
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error ?? new Error('Gagal mereset data lokal akun.'));
+      }
+    };
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Reset data lokal dibatalkan.'));
+      }
+    };
+    tx.oncomplete = () => {
+      db.close();
+      if (!settled) {
+        settled = true;
+        emitLocalChange({type: 'reset', mode: 'transactions_and_products'});
+        resolve({...DEFAULT_STORE_SETTINGS});
+      }
+    };
+
+    try {
+      tx.objectStore(STORE_SETTINGS).clear();
+      tx.objectStore(STORE_PRODUCTS).clear();
+      tx.objectStore(STORE_TRANSACTIONS).clear();
+      tx.objectStore(STORE_SETTINGS).put({...DEFAULT_STORE_SETTINGS});
+    } catch {
+      if (!settled) {
+        settled = true;
+        try {
+          tx.abort();
+        } catch {
+          // ignore
+        }
+        reject(new Error('Gagal membersihkan data lokal perangkat.'));
+      }
+    }
+  });
+}
