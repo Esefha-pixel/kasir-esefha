@@ -5,6 +5,7 @@ import {
   Check,
   Cloud,
   Download,
+  FileText,
   HelpCircle,
   ImagePlus,
   LayoutGrid,
@@ -12,6 +13,7 @@ import {
   LogIn,
   LogOut,
   RefreshCw,
+  Shield,
   ShieldCheck,
   Store,
   Trash2,
@@ -40,6 +42,9 @@ import {formatDateTimeId} from '../utils/format';
 import {resizeLogoFile} from '../utils/image';
 import {recordBackupCompleted} from '../utils/storagePersistence';
 import {checkIsAdmin, getTrialDaysRemaining, getTrialStatus} from '../db/firebaseSync';
+import {saveLegalConsent, type LegalDocType} from '../config/hukum';
+import {LegalConsentCheckbox} from './LegalConsentCheckbox';
+import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
 import {PWAInstallButton} from './PWAInstallButton';
 
@@ -68,6 +73,8 @@ interface SettingsPageProps {
   onOpenAdmin?: () => void;
   openLicenseNonce?: number;
   onConsumeLicenseNonce?: () => void;
+  focusLoginNonce?: number;
+  onConsumeFocusLoginNonce?: () => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -90,6 +97,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onOpenAdmin,
   openLicenseNonce = 0,
   onConsumeLicenseNonce,
+  focusLoginNonce = 0,
+  onConsumeFocusLoginNonce,
 }) => {
   const [namaUsaha, setNamaUsaha] = useState(settings.namaUsaha);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
@@ -123,16 +132,37 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [showLicensePage, setShowLicensePage] = useState(false);
+  const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocType | null>(null);
+  const [isLegalAgreed, setIsLegalAgreed] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
+  const loginSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (openLicenseNonce > 0) {
+      setActiveLegalDoc(null);
       setShowLicensePage(true);
       onConsumeLicenseNonce?.();
     }
   }, [openLicenseNonce, onConsumeLicenseNonce]);
+
+  useEffect(() => {
+    if (focusLoginNonce > 0) {
+      setShowLicensePage(false);
+      setActiveLegalDoc(null);
+      onConsumeFocusLoginNonce?.();
+      window.setTimeout(() => {
+        loginSectionRef.current?.scrollIntoView({behavior: 'smooth', block: 'center'});
+      }, 60);
+    }
+  }, [focusLoginNonce, onConsumeFocusLoginNonce]);
+
+  useEffect(() => {
+    if (!firebaseUser) {
+      setIsLegalAgreed(false);
+    }
+  }, [firebaseUser]);
 
   useEffect(() => {
     let active = true;
@@ -380,6 +410,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setIsResetting(false);
     }
   };
+
+  if (activeLegalDoc) {
+    return (
+      <div className="font-kasir">
+        <LegalPage
+          docType={activeLegalDoc}
+          onChangeDocType={setActiveLegalDoc}
+          onBack={() => setActiveLegalDoc(null)}
+        />
+      </div>
+    );
+  }
 
   if (showLicensePage) {
     return (
@@ -725,7 +767,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      <section className="bg-surface border border-line">
+      <section id="cloud-login-section" ref={loginSectionRef} className="bg-surface border border-line">
         <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
@@ -743,15 +785,29 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {!authReady ? (
             <p className="text-xs text-muted">Memeriksa status akun Google...</p>
           ) : !firebaseUser ? (
-            <button
-              type="button"
-              onClick={onGoogleSignIn}
-              disabled={isSyncingCloud}
-              className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
-            </button>
+            <div className="space-y-3">
+              <LegalConsentCheckbox
+                checked={isLegalAgreed}
+                onChange={(checked) => {
+                  setIsLegalAgreed(checked);
+                  if (checked) saveLegalConsent();
+                }}
+                idPrefix="settings-login"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isLegalAgreed) return;
+                  saveLegalConsent();
+                  onGoogleSignIn?.();
+                }}
+                disabled={isSyncingCloud || !isLegalAgreed}
+                className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
+              </button>
+            </div>
           ) : (
             <>
               {(() => {
@@ -857,6 +913,35 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </section>
 
       <PWAInstallButton />
+
+      <section className="bg-surface border border-line">
+        <div className="px-4 py-3 border-b border-line">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+            Kebijakan &amp; Ketentuan
+          </h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Dapat dibaca kapan saja termasuk saat aplikasi offline.
+          </p>
+        </div>
+        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setActiveLegalDoc('privasi')}
+            className="min-h-[46px] flex items-center justify-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          >
+            <Shield className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Kebijakan Privasi</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveLegalDoc('ketentuan')}
+            className="min-h-[46px] flex items-center justify-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          >
+            <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Ketentuan Layanan</span>
+          </button>
+        </div>
+      </section>
 
       {onOpenHelp && (
         <button

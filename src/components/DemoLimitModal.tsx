@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect, useState} from 'react';
 import {
   CheckCircle2,
   Cloud,
@@ -8,7 +8,9 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import {saveLegalConsent} from '../config/hukum';
 import {DEMO_LIMITS} from '../db/indexedDb';
+import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 
 interface DemoLimitModalProps {
   isOpen: boolean;
@@ -25,6 +27,14 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
   onGoogleSignIn,
   isSigningIn = false,
 }) => {
+  const [isLegalAgreed, setIsLegalAgreed] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setIsLegalAgreed(false);
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const isTransaction = reason === 'transaction';
@@ -39,7 +49,7 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
       aria-modal="true"
       aria-labelledby="demo-limit-title"
     >
-      <div className="w-full max-w-md bg-surface border border-line text-ink p-5 sm:p-6 space-y-4 shadow-xl">
+      <div className="w-full max-w-md bg-surface border border-line text-ink p-5 sm:p-6 space-y-4 shadow-xl max-h-[92dvh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-accent-soft text-accent-soft-fg flex items-center justify-center shrink-0">
@@ -105,12 +115,25 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
           </ul>
         </div>
 
-        <div className="pt-2 space-y-2">
+        <div className="pt-2 space-y-2.5">
+          <LegalConsentCheckbox
+            checked={isLegalAgreed}
+            onChange={(checked) => {
+              setIsLegalAgreed(checked);
+              if (checked) saveLegalConsent();
+            }}
+            idPrefix="demo-modal-login"
+          />
+
           <button
             type="button"
-            onClick={onGoogleSignIn}
-            disabled={isSigningIn}
-            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer disabled:opacity-60"
+            onClick={() => {
+              if (!isLegalAgreed) return;
+              saveLegalConsent();
+              onGoogleSignIn();
+            }}
+            disabled={isSigningIn || !isLegalAgreed}
+            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <LogIn className="w-4 h-4" />
             <span>{isSigningIn ? 'Menghubungkan...' : 'Masuk dengan Google & Mulai Trial'}</span>

@@ -87,6 +87,7 @@ export default function App() {
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [openAddProductNonce, setOpenAddProductNonce] = useState(0);
   const [openLicenseNonce, setOpenLicenseNonce] = useState(0);
+  const [focusLoginNonce, setFocusLoginNonce] = useState(0);
   const [backupReminder, setBackupReminder] = useState<BackupReminderInfo>({
     shouldRemind: false,
     daysSinceBackup: 0,
@@ -157,6 +158,11 @@ export default function App() {
   const handleOpenLicensePage = useCallback(() => {
     setActiveTab('pengaturan');
     setOpenLicenseNonce((prev) => prev + 1);
+  }, []);
+
+  const handleFocusLoginScreen = useCallback(() => {
+    setActiveTab('pengaturan');
+    setFocusLoginNonce((prev) => prev + 1);
   }, []);
 
   useEffect(() => {
@@ -581,7 +587,7 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={handleGoogleSignIn}
+              onClick={handleFocusLoginScreen}
               disabled={isSyncingCloud}
               className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right"
             >
@@ -681,6 +687,8 @@ export default function App() {
                 onOpenAdmin={navigateToAdmin}
                 openLicenseNonce={openLicenseNonce}
                 onConsumeLicenseNonce={() => setOpenLicenseNonce(0)}
+                focusLoginNonce={focusLoginNonce}
+                onConsumeFocusLoginNonce={() => setFocusLoginNonce(0)}
               />
             )}
           </>
