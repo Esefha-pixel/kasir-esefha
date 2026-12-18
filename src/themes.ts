@@ -25,8 +25,8 @@ export const THEMES: AppTheme[] = [
   {
     id: 'biru',
     name: 'Biru Laut',
-    swatchClass: 'bg-blue-700',
-    metaColor: '#1D4ED8',
+    swatchClass: 'bg-[#087DEB]',
+    metaColor: '#087DEB',
   },
   {
     id: 'merah',

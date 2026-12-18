@@ -57,7 +57,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Kembali ke Pengaturan"
-          className="min-h-[42px] min-w-[42px] flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
@@ -70,7 +70,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
       {/* Status Lisensi di Bagian Atas */}
       <section
         aria-label="Status lisensi saat ini"
-        className={`border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+        className={`rounded-2xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-[0_1px_3px_rgba(23,43,77,0.04)] ${
           isPermanentActive
             ? 'bg-ok-bg border-ok-line text-ok-fg'
             : isTrialEnded
@@ -103,7 +103,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
       {!isOnline && (
         <div
           role="status"
-          className="bg-warn-bg border border-warn-line text-warn-fg px-3.5 py-2.5 text-xs font-medium flex items-center gap-2"
+          className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3.5 py-2.5 text-xs font-medium flex items-center gap-2"
         >
           <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Anda sedang offline. Tombol pesan WhatsApp butuh internet untuk dibuka.</span>
@@ -113,7 +113,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
       {/* Dua Kartu Paket */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
         {/* Kartu 1: Paket Dasar */}
-        <section className="bg-surface border border-line flex flex-col justify-between">
+        <section className="rounded-2xl bg-surface border border-line flex flex-col justify-between overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
           <div>
             <div className="px-4 py-3.5 border-b border-line bg-surface-subtle space-y-1">
               <div className="flex items-baseline justify-between gap-2">
@@ -146,7 +146,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
 
           <div className="p-4 pt-0">
             {isPermanentActive ? (
-              <div className="w-full min-h-[48px] bg-ok-bg border border-ok-line text-ok-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold text-center">
+              <div className="w-full min-h-[48px] rounded-xl bg-ok-bg border border-ok-line text-ok-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold text-center">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{PAKET_DASAR.teksSudahAktif}</span>
               </div>
@@ -155,7 +155,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 href={waUrlDasar}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[48px] bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{PAKET_DASAR.teksTombol}</span>
@@ -166,7 +166,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 <button
                   type="button"
                   disabled
-                  className="w-full min-h-[48px] bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
+                  className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
                 >
                   <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{PAKET_DASAR.teksTombol}</span>
@@ -178,7 +178,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
         </section>
 
         {/* Kartu 2: Paket Tahunan */}
-        <section className="bg-surface border border-line flex flex-col justify-between">
+        <section className="rounded-2xl bg-surface border border-line flex flex-col justify-between overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
           <div>
             <div className="px-4 py-3.5 border-b border-line bg-surface-subtle space-y-1">
               <div className="flex items-baseline justify-between gap-2">
@@ -212,7 +212,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 href={waUrlTahunan}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[48px] bg-surface-subtle border border-line text-ink px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:border-ink/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:border-ink/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{PAKET_TAHUNAN.teksTombol}</span>
@@ -223,7 +223,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 <button
                   type="button"
                   disabled
-                  className="w-full min-h-[48px] bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
+                  className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
                 >
                   <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{PAKET_TAHUNAN.teksTombol}</span>

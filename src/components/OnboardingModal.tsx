@@ -75,7 +75,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       aria-modal="true"
       aria-labelledby="onboarding-title"
     >
-      <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col bg-surface border border-line text-ink">
+      <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <img
@@ -121,7 +121,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 placeholder="Contoh: Warung Mba Sari / Kopi Senja"
                 maxLength={80}
                 autoFocus
-                className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
               />
             </div>
 
@@ -130,16 +130,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 Logo Usaha <span className="font-normal text-muted">(opsional)</span>
               </span>
               <div className="flex items-center gap-3">
-                <div className="w-14 h-14 bg-surface-subtle border border-line flex items-center justify-center overflow-hidden shrink-0">
+                <div className="w-14 h-14 rounded-xl bg-surface-subtle border border-line flex items-center justify-center overflow-hidden shrink-0">
                   {logoDataUrl ? (
                     <img
                       src={logoDataUrl}
                       alt="Preview logo usaha"
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-contain p-1"
                     />
                   ) : (
-                    <Store className="w-6 h-6 text-muted" aria-hidden="true" />
+                    <Store className="w-6 h-6 text-accent" aria-hidden="true" />
                   )}
                 </div>
 
@@ -156,7 +156,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[42px] inline-flex items-center gap-1.5 bg-surface-subtle border border-line text-ink px-3.5 py-2 text-xs sm:text-sm font-semibold hover:border-ink/50 cursor-pointer"
+                    className="min-h-[42px] rounded-xl inline-flex items-center gap-1.5 bg-surface-subtle border border-line text-ink px-3.5 py-2 text-xs sm:text-sm font-semibold hover:border-accent/50 cursor-pointer"
                   >
                     <ImagePlus className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{logoDataUrl ? 'Ganti Logo' : 'Pilih Logo'}</span>
@@ -165,7 +165,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setLogoDataUrl(null)}
-                      className="min-h-[42px] inline-flex items-center gap-1 bg-danger-bg border border-danger-line text-danger-fg px-3 py-2 text-xs font-semibold cursor-pointer"
+                      className="min-h-[42px] rounded-xl inline-flex items-center gap-1 bg-danger-bg border border-danger-line text-danger-fg px-3 py-2 text-xs font-semibold cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Hapus</span>
@@ -191,7 +191,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       type="button"
                       onClick={() => void onSelectTheme(theme.id)}
                       aria-pressed={isSelected}
-                      className={`min-h-[44px] flex items-center gap-2 px-2.5 py-2 text-left border transition-colors cursor-pointer ${
+                      className={`min-h-[44px] rounded-xl flex items-center gap-2 px-2.5 py-2 text-left border transition-colors cursor-pointer ${
                         isSelected
                           ? 'bg-accent-soft border-accent text-accent-soft-fg font-bold'
                           : 'bg-surface-subtle border-line text-ink hover:border-ink/40 font-medium'
@@ -215,14 +215,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 type="button"
                 onClick={onSkip}
                 disabled={isSaving}
-                className="flex-1 min-h-[46px] bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 cursor-pointer"
+                className="flex-1 min-h-[46px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 cursor-pointer"
               >
                 Lewati
               </button>
               <button
                 type="submit"
                 disabled={isSaving}
-                className="flex-1 min-h-[46px] bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+                className="flex-1 min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {isSaving ? 'Menyimpan...' : 'Lanjut'}
               </button>
@@ -230,16 +230,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </form>
         ) : (
           <div className="p-5 sm:p-6 space-y-5 text-center">
-            <div className="w-14 h-14 mx-auto bg-surface-subtle border border-line flex items-center justify-center overflow-hidden">
+            <div className="w-16 h-16 mx-auto rounded-xl bg-surface-subtle border border-line flex items-center justify-center overflow-hidden">
               {logoDataUrl ? (
                 <img
                   src={logoDataUrl}
                   alt={namaUsaha.trim() || 'Kasir Esefha'}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-contain p-1.5"
                 />
               ) : (
-                <Package className="w-7 h-7 text-ink" aria-hidden="true" />
+                <Package className="w-7 h-7 text-accent" aria-hidden="true" />
               )}
             </div>
 
@@ -257,7 +257,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <button
                 type="button"
                 onClick={onAddFirstProduct}
-                className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+                className="w-full min-h-[48px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Tambah Produk Pertama</span>
@@ -265,7 +265,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <button
                 type="button"
                 onClick={onSkip}
-                className="w-full min-h-[44px] bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 cursor-pointer"
+                className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 cursor-pointer"
               >
                 Nanti Saja
               </button>

@@ -4,7 +4,6 @@ import {
   HelpCircle,
   RefreshCw,
   Store,
-  Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -498,7 +497,8 @@ export default function App() {
   }, []);
 
   const activeNav = NAV_ITEMS.find((item) => item.key === activeTab) ?? NAV_ITEMS[0];
-  const containerWidthClass = activeTab === 'kasir' ? 'max-w-5xl' : 'max-w-3xl';
+  const containerWidthClass =
+    activeTab === 'kasir' || activeTab === 'laporan' ? 'max-w-6xl' : 'max-w-4xl';
   const isDemoMode = !firebaseUser;
 
   if (isAdminRoute) {
@@ -511,49 +511,61 @@ export default function App() {
 
   return (
     <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
-      <header className="bg-header text-header-fg border-b border-header-line transition-colors duration-150">
+      <header className="bg-header text-header-fg border-b border-header-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] transition-colors duration-150">
         <div
-          className={`${containerWidthClass} mx-auto px-3 sm:px-4 h-15 flex items-center justify-between gap-2.5`}
+          className={`${containerWidthClass} mx-auto px-3.5 sm:px-5 h-16 sm:h-[68px] flex items-center justify-between gap-3`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-header-chip border border-header-chip-line text-header-fg flex items-center justify-center overflow-hidden shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div
+              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center overflow-hidden shrink-0 ${
+                settings.logoDataUrl
+                  ? 'bg-surface border border-line p-1 shadow-[0_1px_2px_rgba(23,43,77,0.05)]'
+                  : 'bg-header-chip border border-header-chip-line text-accent'
+              }`}
+            >
               {settings.logoDataUrl ? (
                 <img
                   src={settings.logoDataUrl}
                   alt={settings.namaUsaha}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-contain"
                 />
               ) : (
-                <Store className="w-5 h-5" aria-hidden="true" />
+                <Store className="w-6 h-6" aria-hidden="true" />
               )}
             </div>
-            <h1 className="text-base font-bold text-header-fg truncate">{settings.namaUsaha}</h1>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[15px] sm:text-[17px] font-bold tracking-tight text-header-fg truncate leading-tight">
+                {settings.namaUsaha}
+              </h1>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0">
+          <div className="flex items-center gap-2.5 text-xs font-semibold whitespace-nowrap shrink-0">
             <span
-              className="inline-flex items-center gap-1 text-header-fg"
+              className="inline-flex items-center gap-1.5 text-header-fg"
               aria-label={isOnline ? 'Status koneksi online' : 'Status koneksi offline'}
             >
               {isOnline ? (
-                <Wifi className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true" />
               ) : (
-                <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <WifiOff className="w-3.5 h-3.5 text-warn-fg shrink-0" aria-hidden="true" />
               )}
-              <span>{isOnline ? 'Online' : 'Offline'}</span>
+              <span className={isOnline ? 'text-header-fg' : 'text-warn-fg'}>
+                {isOnline ? 'Online' : 'Offline'}
+              </span>
             </span>
-            <span className="hidden sm:inline text-header-fg/75" aria-hidden="true">
+            <span className="hidden md:inline text-muted/60" aria-hidden="true">
               ·
             </span>
-            <span className="hidden sm:inline text-header-fg/90">{activeNav.label}</span>
+            <span className="hidden md:inline text-muted font-medium">{activeNav.label}</span>
             <button
               type="button"
               onClick={() => setIsHelpOpen(true)}
               aria-label="Buka panduan bantuan"
-              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-header-chip border border-header-chip-line px-3 py-1 text-xs font-bold text-header-fg hover:opacity-90 transition-opacity cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-surface-subtle/75 border border-line px-3 py-1.5 text-xs font-bold text-ink hover:border-accent/40 hover:bg-accent-soft/45 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <HelpCircle className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
               <span>Bantuan</span>
             </button>
           </div>
@@ -561,15 +573,15 @@ export default function App() {
       </header>
 
       <main
-        className={`flex-1 w-full ${containerWidthClass} mx-auto px-3 sm:px-4 ui-stack ${
-          activeTab === 'kasir' ? 'pt-2.5 pb-36' : 'pt-4 pb-24'
+        className={`flex-1 w-full ${containerWidthClass} mx-auto px-3.5 sm:px-5 ui-stack ${
+          activeTab === 'kasir' ? 'pt-3 pb-36' : 'pt-4 pb-24'
         }`}
       >
         {needRefresh && (
           <div
             role="status"
             aria-live="polite"
-            className="bg-surface border border-accent p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="bg-surface border border-accent/40 rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.05)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="min-w-0">
               <p className="text-sm font-bold text-ink">Versi baru tersedia</p>
@@ -583,7 +595,7 @@ export default function App() {
               type="button"
               onClick={() => void applyUpdate(hasActiveTransaction)}
               disabled={hasActiveTransaction || isUpdating}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-xs sm:text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-xs sm:text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RefreshCw
                 className={`w-4 h-4 shrink-0 ${isUpdating ? 'animate-spin' : ''}`}
@@ -595,7 +607,7 @@ export default function App() {
         )}
 
         {!isOnline && (
-          <p className="text-xs font-medium text-warn-fg bg-warn-bg border border-warn-line px-3.5 py-2">
+          <p className="rounded-xl text-xs font-medium text-warn-fg bg-warn-bg border border-warn-line px-3.5 py-2.5">
             Mode offline aktif. Semua transaksi tetap berjalan dan tersimpan di perangkat Anda.
           </p>
         )}
@@ -604,7 +616,7 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="bg-warn-bg border border-warn-line px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+            className="rounded-2xl bg-warn-bg border border-warn-line px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
           >
             <div className="min-w-0">
               <p className="text-xs sm:text-sm font-bold text-warn-fg">
@@ -621,7 +633,7 @@ export default function App() {
                 type="button"
                 onClick={() => void handleQuickBackup()}
                 disabled={isQuickBackingUp}
-                className="min-h-[44px] inline-flex items-center gap-1.5 bg-accent text-accent-fg px-3 py-1.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] rounded-xl inline-flex items-center gap-1.5 bg-accent text-accent-fg px-3.5 py-1.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{isQuickBackingUp ? 'Menyiapkan...' : 'Backup Sekarang'}</span>
@@ -630,7 +642,7 @@ export default function App() {
                 type="button"
                 onClick={handleSnoozeBackupReminder}
                 aria-label="Ingatkan nanti"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center border border-warn-line bg-surface text-ink hover:border-ink/40 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center border border-warn-line bg-surface text-ink hover:border-ink/40 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -642,13 +654,16 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="bg-surface border border-line px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+            className="rounded-2xl bg-surface border border-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
           >
-            <div className="flex items-center gap-2">
-              <span className="inline-block px-1.5 py-0.5 bg-accent-soft text-accent-soft-fg text-[10px] font-bold uppercase tracking-wider">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-accent tracking-wide uppercase text-[11px]">
                 Mode Demo
               </span>
-              <span className="text-ink">
+              <span className="text-muted/60" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-ink font-kasir-num">
                 Maks. {DEMO_LIMITS.MAX_TRANSACTIONS} transaksi ({dataCounts.transactionCount}/{DEMO_LIMITS.MAX_TRANSACTIONS}) &bull; Maks. {DEMO_LIMITS.MAX_PRODUCTS} produk ({dataCounts.productCount}/{DEMO_LIMITS.MAX_PRODUCTS})
               </span>
             </div>
@@ -656,7 +671,7 @@ export default function App() {
               type="button"
               onClick={handleFocusLoginScreen}
               disabled={isSyncingCloud}
-              className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right"
+              className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
             >
               {isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google & Mulai Trial 14 Hari →'}
             </button>
@@ -666,7 +681,7 @@ export default function App() {
         {trialStatus.isWriteLocked && (
           <div
             role="alert"
-            className="bg-danger-bg border border-danger-line text-danger-fg px-4 py-3 text-sm font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+            className="rounded-2xl bg-danger-bg border border-danger-line text-danger-fg px-4 py-3 text-sm font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
           >
             <div className="flex items-center gap-2 min-w-0">
               <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -679,7 +694,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenLicensePage}
-                className="min-h-[44px] px-3 py-1.5 bg-surface text-danger-fg border border-danger-line text-xs font-bold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-center"
+                className="min-h-[44px] rounded-xl px-3.5 py-1.5 bg-surface text-danger-fg border border-danger-line text-xs font-bold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-center"
               >
                 Buka Halaman Lisensi →
               </button>
@@ -801,9 +816,9 @@ export default function App() {
 
       <nav
         aria-label="Menu utama"
-        className="fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line pb-safe transition-colors duration-150"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line shadow-[0_-2px_10px_rgba(23,43,77,0.04)] pb-safe transition-colors duration-150"
       >
-        <div className="max-w-3xl mx-auto grid grid-cols-5 h-16">
+        <div className="max-w-4xl mx-auto grid grid-cols-5 h-16">
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.key;
             return (
@@ -812,19 +827,20 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab(item.key)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
                   isActive ? 'text-accent font-bold' : 'text-muted hover:text-ink font-medium'
                 }`}
               >
                 <span
-                  className={`flex items-center justify-center w-11 h-7 rounded-xl transition-colors ${
-                    isActive ? 'bg-accent text-accent-fg' : ''
+                  className={`flex items-center justify-center w-12 h-8 rounded-xl transition-colors duration-150 ${
+                    isActive ? 'bg-accent-soft text-accent' : 'text-muted'
                   }`}
                 >
                   <EsefhaIcon
                     name={item.iconName}
                     variant={isActive ? 'active' : 'inactive'}
                     size={20}
+                    secondaryColor={isActive ? 'var(--color-accent-secondary)' : undefined}
                     className="w-5 h-5"
                     aria-hidden={true}
                   />

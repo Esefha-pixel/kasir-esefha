@@ -116,7 +116,7 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({setting
             type="button"
             onClick={onBack}
             aria-label="Kembali ke Pengaturan"
-            className="min-h-[44px] min-w-[44px] rounded-2xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink shrink-0"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -133,7 +133,7 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({setting
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 space-y-5">
           {/* Logo */}
-          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+          <section className="bg-surface border border-line rounded-xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
             <div className="px-5 py-4 border-b border-line flex items-center gap-2">
               <ImageIcon className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
               <h3 className="text-sm font-bold uppercase tracking-wide text-ink">Logo Struk</h3>

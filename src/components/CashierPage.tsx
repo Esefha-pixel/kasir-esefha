@@ -614,9 +614,9 @@ export const CashierPage: React.FC<CashierPageProps> = ({
 
   if (products.length === 0 && !completedTx) {
     return (
-      <section className="font-kasir flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line">
-        <div className="w-12 h-12 bg-surface-subtle border border-line text-ink flex items-center justify-center mb-4">
-          <Package className="w-6 h-6" aria-hidden="true" />
+      <section className="font-kasir flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+        <div className="w-14 h-14 rounded-2xl bg-accent-soft border border-accent/20 text-accent flex items-center justify-center mb-4">
+          <Package className="w-7 h-7" aria-hidden="true" />
         </div>
         <h2 className="text-base font-bold text-ink">Belum ada produk atau jasa</h2>
         <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted">
@@ -625,7 +625,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
         <button
           type="button"
           onClick={onGoToProducts}
-          className="mt-5 min-h-[46px] inline-flex items-center gap-2 bg-accent text-accent-fg px-6 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="mt-5 min-h-[46px] rounded-xl inline-flex items-center gap-2 bg-accent text-accent-fg px-6 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <span>Isi Menu Produk</span>
         </button>
@@ -638,7 +638,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
       <div className="flex items-center ui-gap">
         <div className="relative flex-1 min-w-0">
           <Search
-            className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -651,7 +651,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
             onKeyDown={handleSearchKeyDown}
             placeholder="Cari nama, kode, atau barcode..."
             aria-label="Cari produk dari nama, kode, atau barcode"
-            className="w-full ui-btn bg-surface border border-line pl-9 pr-11 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+            className="w-full ui-btn rounded-xl bg-surface border border-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] pl-10 pr-11 py-2 text-sm text-ink placeholder:text-muted/75 focus:outline-2 focus:outline-accent transition-colors"
           />
           {searchQuery && (
             <button
@@ -677,9 +677,9 @@ export const CashierPage: React.FC<CashierPageProps> = ({
               setIsScannerOpen(true);
             }}
             aria-label="Scan barcode dengan kamera"
-            className="ui-btn min-w-[44px] px-3 inline-flex items-center justify-center gap-1.5 bg-surface border border-line text-ink hover:border-ink/50 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+            className="ui-btn min-w-[44px] rounded-xl px-3.5 inline-flex items-center justify-center gap-1.5 bg-surface border border-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] text-ink hover:border-accent/45 hover:bg-accent-soft/40 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
-            <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <Camera className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">Scan</span>
           </button>
         )}
@@ -708,7 +708,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
               onClick={() => setActiveTabKey(tab.key)}
               className={`ui-btn px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
                 isSelected
-                  ? 'border-ink text-ink font-bold'
+                  ? 'border-accent text-accent font-bold'
                   : 'border-transparent text-muted hover:text-ink font-medium'
               }`}
             >
@@ -721,7 +721,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
       {errorMessage && (
         <div
           role="alert"
-          className="animate-pop-in flex items-center justify-between gap-2 bg-danger-bg text-danger-fg border border-danger-line px-3 py-2 text-xs sm:text-sm font-medium"
+          className="animate-pop-in rounded-xl flex items-center justify-between gap-2 bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2 text-xs sm:text-sm font-medium"
         >
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <span>{errorMessage}</span>
@@ -750,7 +750,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="animate-pop-in flex items-center justify-between gap-2 bg-surface border border-line px-3 py-1 text-xs font-semibold text-ink"
+          className="animate-pop-in rounded-xl flex items-center justify-between gap-2 bg-surface border border-line px-3.5 py-1.5 text-xs font-semibold text-ink"
         >
           <span>{scanNotice}</span>
           <button
@@ -764,8 +764,8 @@ export const CashierPage: React.FC<CashierPageProps> = ({
         </div>
       )}
 
-      <div className="bg-surface border border-line">
-        <div className="px-3 py-1.5 border-b border-line flex items-center justify-between text-[11px] font-medium text-muted bg-surface-subtle">
+      <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] overflow-hidden">
+        <div className="px-3.5 py-2 border-b border-line flex items-center justify-between text-[11px] font-medium text-muted bg-surface-subtle/60">
           <span>Ketuk barang untuk tambah · Ketuk angka untuk ubah jumlah</span>
           <span className="font-kasir-num text-right whitespace-nowrap shrink-0">
             {filteredProducts.length.toLocaleString('id-ID')} item
@@ -795,7 +795,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                   setSearchQuery('');
                   setActiveTabKey('semua');
                 }}
-                className="mt-2 ui-btn border border-line bg-surface-subtle px-4 text-xs font-semibold text-ink cursor-pointer"
+                className="mt-2 ui-btn rounded-xl border border-line bg-surface-subtle px-4 text-xs font-semibold text-ink cursor-pointer"
               >
                 Lihat Semua Barang
               </button>
@@ -830,10 +830,10 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                   return (
                     <div
                       key={item.id}
-                      className={`${listMetrics.rowClass} flex items-center justify-between gap-2 transition-colors border-l-4 ${
+                      className={`${listMetrics.rowClass} flex items-center justify-between gap-2.5 transition-colors ${
                         isSelected
-                          ? 'border-l-accent bg-accent-soft/50'
-                          : 'border-l-transparent hover:bg-surface-subtle/60'
+                          ? 'bg-accent-soft/55 ring-1 ring-inset ring-accent/25'
+                          : 'hover:bg-surface-subtle/60'
                       }`}
                     >
                       <button
@@ -868,7 +868,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                             type="button"
                             onClick={() => updateItemQty(item.id, qtyInCart - 1)}
                             aria-label={`Kurangi ${item.nama}`}
-                            className="min-h-[44px] w-10 flex items-center justify-center border border-line bg-surface text-ink active:scale-95 transition-transform duration-100 cursor-pointer"
+                            className="min-h-[44px] w-10 rounded-xl flex items-center justify-center border border-line bg-surface text-ink active:scale-95 transition-transform duration-100 cursor-pointer"
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
@@ -891,14 +891,14 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                                 }
                               }}
                               aria-label={`Ketik jumlah ${item.nama}`}
-                              className="w-12 min-h-[44px] px-1 bg-field border-2 border-accent text-center font-kasir-num text-sm font-bold text-ink focus:outline-none"
+                              className="w-12 min-h-[44px] rounded-xl px-1 bg-field border-2 border-accent text-center font-kasir-num text-sm font-bold text-ink focus:outline-none"
                             />
                           ) : (
                             <button
                               type="button"
                               onClick={() => startEditingQty(item.id, qtyInCart)}
                               aria-label={`Ubah jumlah ${item.nama}, saat ini ${qtyInCart}`}
-                              className="min-w-[42px] min-h-[44px] px-1.5 bg-accent text-accent-fg font-kasir-num text-sm font-bold text-center active:scale-95 transition-transform duration-100 cursor-pointer"
+                              className="min-w-[42px] min-h-[44px] rounded-xl px-1.5 bg-accent text-accent-fg font-kasir-num text-sm font-bold text-center active:scale-95 transition-transform duration-100 cursor-pointer"
                             >
                               {qtyInCart}
                             </button>
@@ -932,10 +932,10 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                       return (
                         <div
                           key={item.id}
-                          className={`h-full ${gridMetrics.cellPadClass} flex flex-col justify-between transition-colors border-t-3 ${
+                          className={`h-full ${gridMetrics.cellPadClass} flex flex-col justify-between transition-colors ${
                             isSelected
-                              ? 'border-t-accent bg-accent-soft/50'
-                              : 'border-t-transparent bg-surface hover:bg-surface-subtle/50'
+                              ? 'bg-accent-soft/55 ring-1 ring-inset ring-accent/25'
+                              : 'bg-surface hover:bg-surface-subtle/50'
                           }`}
                         >
                           <button
@@ -978,7 +978,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                                   type="button"
                                   onClick={() => updateItemQty(item.id, qtyInCart - 1)}
                                   aria-label={`Kurangi ${item.nama}`}
-                                  className="min-h-[44px] min-w-[36px] flex items-center justify-center border border-line bg-surface text-ink cursor-pointer"
+                                  className="min-h-[44px] min-w-[36px] rounded-xl flex items-center justify-center border border-line bg-surface text-ink cursor-pointer"
                                 >
                                   <Minus className="w-3.5 h-3.5" />
                                 </button>
@@ -1002,14 +1002,14 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                                       }
                                     }}
                                     aria-label={`Ketik jumlah ${item.nama}`}
-                                    className="w-10 min-h-[44px] px-1 bg-field border-2 border-accent text-center font-kasir-num text-xs font-bold text-ink focus:outline-none"
+                                    className="w-10 min-h-[44px] rounded-xl px-1 bg-field border-2 border-accent text-center font-kasir-num text-xs font-bold text-ink focus:outline-none"
                                   />
                                 ) : (
                                   <button
                                     type="button"
                                     onClick={() => startEditingQty(item.id, qtyInCart)}
                                     aria-label={`Ubah jumlah ${item.nama}, saat ini ${qtyInCart}`}
-                                    className="min-w-[36px] min-h-[44px] px-1 bg-accent text-accent-fg font-kasir-num text-xs font-bold text-center cursor-pointer"
+                                    className="min-w-[36px] min-h-[44px] rounded-xl px-1 bg-accent text-accent-fg font-kasir-num text-xs font-bold text-center cursor-pointer"
                                   >
                                     {qtyInCart}
                                   </button>
@@ -1031,15 +1031,15 @@ export const CashierPage: React.FC<CashierPageProps> = ({
       </div>
 
       {/* Single bottom pay bar that opens the receipt panel upward */}
-      <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px)+8px)] left-3 right-3 z-30">
-        <div className="max-w-5xl mx-auto">
+      <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px)+8px)] left-3.5 right-3.5 z-30">
+        <div className="max-w-6xl mx-auto">
           <button
             type="button"
             onClick={() => setIsPaymentOpen(true)}
-            className="w-full min-h-[52px] ui-btn-lg bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-accent-hover active:scale-[0.99] transition-colors duration-100 cursor-pointer"
+            className="w-full min-h-[54px] ui-btn-lg rounded-2xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-between gap-3 shadow-[0_8px_20px_-6px_rgba(8,125,235,0.42)] hover:bg-accent-hover active:scale-[0.99] transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <span className="flex items-center gap-3 min-w-0">
-              <span className="font-kasir-num text-sm font-bold px-2 py-0.5 bg-white/18 whitespace-nowrap shrink-0">
+              <span className="font-kasir-num text-sm font-bold px-2.5 py-0.5 rounded-lg bg-white/18 whitespace-nowrap shrink-0">
                 {totalItemsCount} item
               </span>
               <span className="text-sm font-semibold truncate">
@@ -1076,7 +1076,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
           <div className="animate-sheet-up w-full max-w-lg max-h-[88dvh] flex flex-col">
             <div className="receipt-torn-edge shrink-0" aria-hidden="true" />
 
-            <div className="flex-1 min-h-0 flex flex-col bg-surface text-ink border-x border-line">
+            <div className="flex-1 min-h-0 flex flex-col bg-surface text-ink border-x border-b border-line rounded-b-2xl shadow-xl overflow-hidden">
               <div className="px-4 py-3 border-b border-dashed border-line flex items-center justify-between gap-2 shrink-0">
                 <div className="min-w-0">
                   <h2
@@ -1094,7 +1094,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                       type="button"
                       onClick={clearCart}
                       disabled={isSubmitting}
-                      className="min-h-[44px] px-2.5 text-xs font-bold text-danger-fg hover:bg-danger-bg cursor-pointer"
+                      className="min-h-[44px] rounded-xl px-2.5 text-xs font-bold text-danger-fg hover:bg-danger-bg cursor-pointer"
                     >
                       Kosongkan
                     </button>
@@ -1103,7 +1103,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                     type="button"
                     onClick={() => !isSubmitting && setIsPaymentOpen(false)}
                     aria-label="Tutup panel pembayaran"
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+                    className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -1114,7 +1114,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                 {errorMessage && (
                   <div
                     role="alert"
-                    className="bg-danger-bg text-danger-fg border border-danger-line px-3 py-2 text-xs sm:text-sm font-medium flex flex-wrap items-center justify-between gap-2"
+                    className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3 py-2 text-xs sm:text-sm font-medium flex flex-wrap items-center justify-between gap-2"
                   >
                     <span>{errorMessage}</span>
                     {isTrialExpired && onOpenLicense && (
@@ -1137,7 +1137,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsPaymentOpen(false)}
-                      className="min-h-[44px] border border-line bg-surface-subtle px-5 text-sm font-semibold text-ink cursor-pointer"
+                      className="min-h-[44px] rounded-xl border border-line bg-surface-subtle px-5 text-sm font-semibold text-ink cursor-pointer"
                     >
                       Kembali ke Daftar Barang
                     </button>
@@ -1167,7 +1167,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                                 type="button"
                                 onClick={() => removeItem(product.id)}
                                 aria-label={`Hapus ${product.nama} dari keranjang`}
-                                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-danger-fg cursor-pointer shrink-0"
+                                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-danger-fg cursor-pointer shrink-0"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -1179,7 +1179,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                                   type="button"
                                   onClick={() => updateItemQty(product.id, qty - 1)}
                                   aria-label={`Kurangi jumlah ${product.nama}`}
-                                  className="min-w-[44px] min-h-[44px] flex items-center justify-center border border-line bg-surface-subtle text-ink cursor-pointer"
+                                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center border border-line bg-surface-subtle text-ink cursor-pointer"
                                 >
                                   <Minus className="w-3.5 h-3.5" />
                                 </button>
@@ -1203,14 +1203,14 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                                       }
                                     }}
                                     aria-label={`Ketik jumlah ${product.nama}`}
-                                    className="w-14 min-h-[44px] px-1 bg-field border-2 border-accent text-center font-kasir-num text-sm font-bold text-ink focus:outline-none"
+                                    className="w-14 min-h-[44px] rounded-xl px-1 bg-field border-2 border-accent text-center font-kasir-num text-sm font-bold text-ink focus:outline-none"
                                   />
                                 ) : (
                                   <button
                                     type="button"
                                     onClick={() => startEditingQty(product.id, qty)}
                                     aria-label={`Ketik jumlah ${product.nama}`}
-                                    className="min-w-[44px] min-h-[44px] px-2 border border-line bg-surface text-ink font-kasir-num text-sm font-bold text-center cursor-pointer"
+                                    className="min-w-[44px] min-h-[44px] rounded-xl px-2 border border-line bg-surface text-ink font-kasir-num text-sm font-bold text-center cursor-pointer"
                                   >
                                     {qty}
                                   </button>
@@ -1220,7 +1220,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                                   onClick={() => updateItemQty(product.id, qty + 1)}
                                   disabled={atStockLimit}
                                   aria-label={`Tambah jumlah ${product.nama}`}
-                                  className="min-w-[44px] min-h-[44px] flex items-center justify-center border border-line bg-surface-subtle text-ink disabled:opacity-40 cursor-pointer"
+                                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center border border-line bg-surface-subtle text-ink disabled:opacity-40 cursor-pointer"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
                                 </button>
@@ -1240,7 +1240,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                         <label htmlFor="kasir-diskon" className="text-xs font-bold uppercase text-muted">
                           Diskon
                         </label>
-                        <div className="inline-flex border border-line bg-surface-subtle">
+                        <div className="inline-flex rounded-xl overflow-hidden border border-line bg-surface-subtle p-0.5 gap-0.5">
                           {(['rp', 'persen'] as const).map((mode) => (
                             <button
                               key={mode}
@@ -1249,9 +1249,9 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                                 setDiscountMode(mode);
                                 setDiscountInput('');
                               }}
-                              className={`min-h-[44px] min-w-[44px] px-3 text-xs font-bold cursor-pointer ${
+                              className={`min-h-[40px] min-w-[44px] rounded-lg px-3 text-xs font-bold cursor-pointer transition-colors ${
                                 discountMode === mode
-                                  ? 'bg-ink text-surface'
+                                  ? 'bg-accent text-accent-fg'
                                   : 'text-muted hover:text-ink'
                               }`}
                             >
@@ -1263,7 +1263,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
 
                       <div className="relative">
                         {discountMode === 'rp' && (
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted pointer-events-none">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted pointer-events-none">
                             Rp
                           </span>
                         )}
@@ -1281,12 +1281,12 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                             }
                           }}
                           placeholder={discountMode === 'rp' ? '0' : '0 - 100'}
-                          className={`w-full min-h-[42px] bg-field border border-line py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-ink ${
-                            discountMode === 'rp' ? 'pl-9 pr-3' : 'pl-3 pr-8'
+                          className={`w-full min-h-[44px] rounded-xl bg-field border border-line py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent ${
+                            discountMode === 'rp' ? 'pl-9 pr-3.5' : 'pl-3.5 pr-8'
                           }`}
                         />
                         {discountMode === 'persen' && (
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted pointer-events-none">
+                          <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted pointer-events-none">
                             %
                           </span>
                         )}
@@ -1339,10 +1339,10 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                                 setErrorMessage(null);
                               }}
                               aria-pressed={active}
-                              className={`min-h-[46px] flex items-center justify-center gap-1.5 border px-2 py-2 text-xs sm:text-sm font-bold cursor-pointer ${
+                              className={`min-h-[46px] rounded-xl flex items-center justify-center gap-1.5 border px-2 py-2 text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
                                 active
-                                  ? 'bg-ink text-surface border-ink'
-                                  : 'bg-surface-subtle border-line text-ink hover:border-ink/50'
+                                  ? 'bg-accent text-accent-fg border-accent'
+                                  : 'bg-surface-subtle border-line text-ink hover:border-accent/40'
                               }`}
                             >
                               <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1362,7 +1362,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                           Uang Diterima
                         </label>
                         <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted pointer-events-none">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted pointer-events-none">
                             Rp
                           </span>
                           <input
@@ -1375,7 +1375,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                               setErrorMessage(null);
                             }}
                             placeholder="0"
-                            className="w-full min-h-[46px] bg-field border border-line pl-10 pr-3 py-2 font-kasir-num text-right text-lg font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-ink"
+                            className="w-full min-h-[48px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-lg font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
                           />
                         </div>
 
@@ -1386,7 +1386,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                               setCashInput(String(grandTotal));
                               setErrorMessage(null);
                             }}
-                            className="ui-btn border border-line bg-surface-subtle text-ink px-1.5 text-xs font-bold hover:border-ink/50 whitespace-nowrap cursor-pointer"
+                            className="ui-btn rounded-xl border border-line bg-surface-subtle text-ink px-1.5 text-xs font-bold hover:border-accent/45 whitespace-nowrap cursor-pointer"
                           >
                             Uang Pas
                           </button>
@@ -1398,7 +1398,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                                 setCashInput(String(opt.amount));
                                 setErrorMessage(null);
                               }}
-                              className="ui-btn border border-line bg-surface-subtle text-ink px-1.5 font-kasir-num text-xs sm:text-sm font-bold hover:border-ink/50 whitespace-nowrap cursor-pointer"
+                              className="ui-btn rounded-xl border border-line bg-surface-subtle text-ink px-1.5 font-kasir-num text-xs sm:text-sm font-bold hover:border-accent/45 whitespace-nowrap cursor-pointer"
                             >
                               {opt.label}
                             </button>
@@ -1407,7 +1407,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
 
                         {cashInput.trim() !== '' && (
                           <div
-                            className={`border px-3 py-2.5 flex items-center justify-between text-sm font-bold ${
+                            className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between text-sm font-bold ${
                               isCashInsufficient
                                 ? 'bg-danger-bg text-danger-fg border-danger-line'
                                 : 'bg-ok-bg text-ok-fg border-ok-line'
@@ -1421,7 +1421,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                         )}
                       </div>
                     ) : (
-                      <p className="border border-dashed border-line bg-surface-subtle px-3 py-2.5 text-xs leading-relaxed text-muted">
+                      <p className="rounded-xl border border-dashed border-line bg-surface-subtle px-3.5 py-2.5 text-xs leading-relaxed text-muted">
                         {paymentMethod === 'transfer'
                           ? `Pastikan dana transfer sebesar ${formatRupiah(grandTotal)} sudah masuk sebelum menyelesaikan transaksi.`
                           : `Pastikan pembayaran QRIS manual sebesar ${formatRupiah(grandTotal)} sudah berhasil sebelum menyelesaikan transaksi.`}
@@ -1442,7 +1442,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                       detailedCart.length === 0 ||
                       (paymentMethod === 'tunai' && (cashInput.trim() === '' || isCashInsufficient))
                     }
-                    className="w-full ui-btn-lg bg-accent text-accent-fg text-base font-bold hover:bg-accent-hover active:scale-[0.99] transition-colors duration-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                    className="w-full ui-btn-lg rounded-xl bg-accent text-accent-fg text-base font-bold hover:bg-accent-hover active:scale-[0.99] transition-colors duration-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                   >
                     {isTrialExpired
                       ? 'Trial Berakhir'

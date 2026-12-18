@@ -49,10 +49,10 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
       aria-modal="true"
       aria-labelledby="demo-limit-title"
     >
-      <div className="w-full max-w-md bg-surface border border-line text-ink p-5 sm:p-6 space-y-4 shadow-xl max-h-[92dvh] overflow-y-auto">
+      <div className="w-full max-w-md rounded-2xl bg-surface border border-line text-ink p-5 sm:p-6 space-y-4 shadow-xl max-h-[92dvh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-accent-soft text-accent-soft-fg flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent-soft-fg flex items-center justify-center shrink-0">
               {isTransaction ? (
                 <ReceiptText className="w-5 h-5" aria-hidden="true" />
               ) : (
@@ -60,7 +60,7 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
               )}
             </div>
             <div>
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 bg-accent-soft text-accent-soft-fg uppercase tracking-wider">
+              <span className="inline-flex items-center gap-1 rounded-lg text-[11px] font-bold px-2 py-0.5 bg-accent-soft text-accent-soft-fg uppercase tracking-wider">
                 <Sparkles className="w-3 h-3" />
                 <span>Mode Demo</span>
               </span>
@@ -73,13 +73,13 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup modal"
-            className="text-muted hover:text-ink min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
+            className="text-muted hover:text-ink rounded-xl min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="bg-surface-subtle border border-line p-3.5 space-y-2">
+        <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2">
           <p className="text-sm font-semibold text-ink leading-relaxed">
             Ini mode demo. Silakan login dengan Google untuk menyimpan data Anda dan memulai trial 14 hari gratis.
           </p>
@@ -133,7 +133,7 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
               onGoogleSignIn();
             }}
             disabled={isSigningIn || !isLegalAgreed}
-            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full min-h-[48px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <LogIn className="w-4 h-4" />
             <span>{isSigningIn ? 'Menghubungkan...' : 'Masuk dengan Google & Mulai Trial'}</span>
@@ -142,7 +142,7 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-full min-h-[40px] text-xs font-semibold text-muted hover:text-ink transition-colors cursor-pointer"
+            className="w-full min-h-[40px] rounded-xl text-xs font-semibold text-muted hover:text-ink transition-colors cursor-pointer"
           >
             Lanjut Coba Nanti (Tutup)
           </button>

@@ -22,7 +22,7 @@ import {
 } from './utils/displayPreferences';
 
 applyDisplayPreferencesToDocument(
-  'zamrud',
+  'biru',
   loadColorModePreference(),
   loadFontSizePreference(),
   loadDisplayStylePreference(),

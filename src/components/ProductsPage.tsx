@@ -373,7 +373,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       <div className="flex items-center ui-gap">
         <div className="relative flex-1 min-w-0">
           <Search
-            className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -382,7 +382,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama, kode, barcode, atau kategori..."
             aria-label="Cari produk atau jasa"
-            className="w-full ui-btn bg-surface border border-line pl-9 pr-11 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+            className="w-full ui-btn rounded-xl bg-surface border border-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] pl-10 pr-11 py-2 text-sm text-ink placeholder:text-muted/75 focus:outline-2 focus:outline-accent transition-colors"
           />
           {searchQuery && (
             <button
@@ -399,7 +399,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         <button
           type="button"
           onClick={openAddForm}
-          className="ui-btn inline-flex items-center justify-center gap-1.5 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="ui-btn rounded-xl inline-flex items-center justify-center gap-1.5 bg-accent text-accent-fg px-4 py-2 text-sm font-bold shadow-[0_2px_8px_rgba(8,125,235,0.2)] hover:bg-accent-hover active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Tambah</span>
@@ -421,7 +421,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 onClick={() => setFilterType(typeKey)}
                 className={`ui-btn px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
                   isSelected
-                    ? 'border-ink text-ink font-bold'
+                    ? 'border-accent text-accent font-bold'
                     : 'border-transparent text-muted hover:text-ink font-medium'
                 }`}
               >
@@ -440,7 +440,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className={`flex items-center justify-between gap-3 px-3 py-1.5 text-xs sm:text-sm font-medium border ${
+          className={`rounded-xl flex items-center justify-between gap-3 px-3.5 py-2 text-xs sm:text-sm font-medium border ${
             feedback.type === 'ok'
               ? 'bg-ok-bg text-ok-fg border-ok-line'
               : 'bg-danger-bg text-danger-fg border-danger-line'
@@ -472,9 +472,9 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       {isLoading ? (
         <div className="py-16 text-center text-sm text-muted">Memuat daftar produk...</div>
       ) : products.length === 0 ? (
-        <section className="flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line">
-          <div className="w-12 h-12 bg-surface-subtle border border-line text-ink flex items-center justify-center mb-4">
-            <Package className="w-6 h-6" aria-hidden="true" />
+        <section className="flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <div className="w-14 h-14 rounded-2xl bg-accent-soft border border-accent/20 text-accent flex items-center justify-center mb-4">
+            <Package className="w-7 h-7" aria-hidden="true" />
           </div>
           <h2 className="text-base font-bold text-ink">Belum ada produk atau jasa</h2>
           <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted">
@@ -483,14 +483,14 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           <button
             type="button"
             onClick={openAddForm}
-            className="mt-5 min-h-[44px] inline-flex items-center gap-2 bg-accent text-accent-fg px-5 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="mt-5 min-h-[44px] rounded-xl inline-flex items-center gap-2 bg-accent text-accent-fg px-5 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Tambah Pertama</span>
           </button>
         </section>
       ) : filteredProducts.length === 0 ? (
-        <section className="flex flex-col items-center justify-center text-center py-12 px-6 bg-surface border border-line">
+        <section className="flex flex-col items-center justify-center text-center py-12 px-6 bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
           <h2 className="text-base font-bold text-ink">Tidak ditemukan</h2>
           <p className="mt-1.5 max-w-xs text-sm text-muted">
             Tidak ada produk atau jasa yang cocok dengan kata kunci atau filter saat ini.
@@ -501,13 +501,13 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               setSearchQuery('');
               setFilterType('semua');
             }}
-            className="mt-4 min-h-[44px] bg-surface-subtle text-ink border border-line px-4 py-2 text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
+            className="mt-4 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line px-4 py-2 text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
           >
             Tampilkan Semua
           </button>
         </section>
       ) : (
-        <div className="bg-surface border border-line">
+        <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] overflow-hidden">
           <div
             ref={scrollContainerRef}
             onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
@@ -557,7 +557,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <span className="font-kasir-num text-right text-sm sm:text-[15px] font-bold text-ink whitespace-nowrap mr-1">
+                      <span className="font-kasir-num text-right text-[15px] font-bold text-ink whitespace-nowrap mr-1.5">
                         {formatRupiah(item.hargaJual)}
                       </span>
 
@@ -565,7 +565,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                         type="button"
                         onClick={() => openEditForm(item)}
                         aria-label={`Ubah ${item.nama}`}
-                        className="min-h-[44px] min-w-[44px] ui-btn flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ink"
+                        className="min-h-[44px] min-w-[44px] ui-btn rounded-xl flex items-center justify-center text-muted hover:text-accent hover:bg-accent-soft/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -580,7 +580,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                           setItemToDelete(item);
                         }}
                         aria-label={`Hapus ${item.nama}`}
-                        className="min-h-[44px] min-w-[44px] ui-btn flex items-center justify-center text-danger-fg hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ink"
+                        className="min-h-[44px] min-w-[44px] ui-btn rounded-xl flex items-center justify-center text-danger-fg hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -601,8 +601,8 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           aria-modal="true"
           aria-labelledby="product-form-title"
         >
-          <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col bg-surface border border-line text-ink">
-            <div className="px-4 py-3 border-b border-line shrink-0 flex items-center justify-between gap-3">
+          <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col bg-surface border border-line rounded-t-2xl sm:rounded-2xl shadow-xl overflow-hidden text-ink">
+            <div className="px-4 py-3.5 border-b border-line shrink-0 flex items-center justify-between gap-3">
               <h2 id="product-form-title" className="text-base font-bold text-ink">
                 {form.id ? 'Ubah Produk / Jasa' : 'Tambah Produk / Jasa'}
               </h2>
@@ -610,7 +610,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 type="button"
                 onClick={closeForm}
                 aria-label="Tutup formulir"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -619,7 +619,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             <form onSubmit={handleSubmitForm} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
               <div>
                 <span className="block text-xs font-bold uppercase text-muted mb-1.5">Jenis</span>
-                <div className="grid grid-cols-2 border border-line bg-surface-subtle">
+                <div className="grid grid-cols-2 rounded-xl border border-line bg-surface-subtle p-1 gap-1">
                   {(['produk', 'jasa'] as const).map((jenisKey) => {
                     const active = form.jenis === jenisKey;
                     return (
@@ -634,9 +634,9 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                           }))
                         }
                         aria-pressed={active}
-                        className={`ui-btn text-sm font-semibold transition-colors cursor-pointer ${
+                        className={`ui-btn rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
                           active
-                            ? 'bg-ink text-surface'
+                            ? 'bg-accent text-accent-fg shadow-xs'
                             : 'text-muted hover:text-ink'
                         }`}
                       >
@@ -666,7 +666,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                   }
                   maxLength={100}
                   autoFocus
-                  className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+                  className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
                 />
               </div>
 
@@ -695,7 +695,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                         setFormError(null);
                       }}
                       placeholder="0"
-                      className="w-full min-h-[44px] bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+                      className="w-full min-h-[44px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
                     />
                   </div>
                   {form.hargaJual !== '' && (
@@ -728,7 +728,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                         }))
                       }
                       placeholder="Kosongkan jika tidak perlu"
-                      className="w-full min-h-[44px] bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+                      className="w-full min-h-[44px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
                     />
                   </div>
                   {form.hargaModal !== '' && (
@@ -757,7 +757,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                     }
                     placeholder="Contoh: Minuman, Sembako, Jasa"
                     maxLength={50}
-                    className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
                   />
                   <datalist id="kategori-saran">
                     {categorySuggestions.map((cat) => (
@@ -787,7 +787,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                         : 'Contoh: pcs, cup, bungkus, kg'
                     }
                     maxLength={30}
-                    className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
                   />
                   <datalist id="satuan-saran">
                     {SUGGESTED_UNITS.map((unit) => (
@@ -811,11 +811,11 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                       setForm((prev) => ({...prev, stok: parseDigitsInput(e.target.value)}))
                     }
                     placeholder="Kosongkan jika tidak melacak stok"
-                    className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
                   />
                 </div>
               ) : (
-                <p className="bg-surface-subtle border border-line px-3.5 py-2.5 text-xs text-muted">
+                <p className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 text-xs text-muted">
                   Untuk layanan jasa, kolom stok tidak diperlukan.
                 </p>
               )}
@@ -832,7 +832,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                     onChange={(e) => setForm((prev) => ({...prev, kode: e.target.value}))}
                     placeholder="Contoh: MNM-01"
                     maxLength={40}
-                    className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
                   />
                 </div>
 
@@ -848,14 +848,14 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                       onChange={(e) => setForm((prev) => ({...prev, barcode: e.target.value}))}
                       placeholder="Contoh: 8991234567890"
                       maxLength={80}
-                      className="flex-1 min-w-0 min-h-[44px] bg-field border border-line px-3.5 py-2 font-kasir-num text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+                      className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 font-kasir-num text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
                     />
                     {scannerSupported && (
                       <button
                         type="button"
                         onClick={() => setIsScannerOpen(true)}
                         aria-label="Scan barcode dengan kamera"
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center bg-surface-subtle border border-line text-ink hover:border-ink/50 cursor-pointer shrink-0"
+                        className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface-subtle border border-line text-ink hover:border-accent/50 cursor-pointer shrink-0"
                       >
                         <Camera className="w-4 h-4" />
                       </button>
@@ -864,7 +864,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 </div>
               </div>
 
-              <label className="flex items-center gap-3 bg-surface-subtle border border-line px-3.5 py-3 cursor-pointer">
+              <label className="flex items-center gap-3 rounded-xl bg-surface-subtle border border-line px-3.5 py-3 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.favorit}
@@ -879,7 +879,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               {formError && (
                 <p
                   role="alert"
-                  className="bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2.5 text-sm font-medium"
+                  className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2.5 text-sm font-medium"
                 >
                   {formError}
                 </p>
@@ -890,14 +890,14 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                   type="button"
                   onClick={closeForm}
                   disabled={isSaving}
-                  className="flex-1 min-h-[48px] bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
+                  className="flex-1 min-h-[48px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="flex-1 min-h-[48px] bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+                  className="flex-1 min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   {isSaving ? 'Menyimpan...' : form.id ? 'Simpan Perubahan' : 'Simpan'}
                 </button>
@@ -914,7 +914,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           aria-modal="true"
           aria-labelledby="delete-confirm-title"
         >
-          <div className="w-full max-w-sm bg-surface border border-line text-ink p-5">
+          <div className="w-full max-w-sm bg-surface border border-line rounded-2xl shadow-xl text-ink p-5">
             <h3 id="delete-confirm-title" className="text-base font-bold text-ink">
               Hapus {itemToDelete.jenis === 'jasa' ? 'Jasa' : 'Produk'}?
             </h3>
@@ -928,7 +928,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 type="button"
                 onClick={() => setItemToDelete(null)}
                 disabled={isDeleting}
-                className="flex-1 min-h-[44px] bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
               >
                 Batal
               </button>
@@ -936,7 +936,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={isDeleting}
-                className="flex-1 min-h-[44px] bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {isDeleting ? 'Menghapus...' : 'Hapus'}
               </button>

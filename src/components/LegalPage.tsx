@@ -31,7 +31,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Kembali"
-          className="min-h-[42px] min-w-[42px] flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
@@ -44,11 +44,11 @@ export const LegalPage: React.FC<LegalPageProps> = ({
       </div>
 
       {onChangeDocType && (
-        <div className="grid grid-cols-2 gap-2 bg-surface border border-line p-1.5">
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-surface border border-line p-1.5">
           <button
             type="button"
             onClick={() => onChangeDocType('privasi')}
-            className={`min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               docType === 'privasi'
                 ? 'bg-accent text-accent-fg'
                 : 'bg-transparent text-muted hover:text-ink'
@@ -60,7 +60,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
           <button
             type="button"
             onClick={() => onChangeDocType('ketentuan')}
-            className={`min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               docType === 'ketentuan'
                 ? 'bg-accent text-accent-fg'
                 : 'bg-transparent text-muted hover:text-ink'
@@ -72,7 +72,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
         </div>
       )}
 
-      <article className="bg-surface border border-line divide-y divide-line">
+      <article className="rounded-2xl bg-surface border border-line divide-y divide-line overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="p-4 bg-surface-subtle space-y-2">
           <p className="text-sm text-ink leading-relaxed">{doc.ringkasan}</p>
           <div className="text-xs text-muted space-y-0.5 pt-1">

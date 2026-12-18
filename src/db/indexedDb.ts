@@ -116,7 +116,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   logoDataUrl: null,
   alamat: '',
   whatsapp: '',
-  themeId: 'zamrud',
+  themeId: 'biru',
   cashierLayout: 'daftar',
   updatedAt: 0,
 };
