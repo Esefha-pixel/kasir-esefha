@@ -119,6 +119,39 @@ const NAV_ITEMS: Array<{
   {key: 'pengaturan', label: 'Pengaturan', iconName: 'pengaturan'},
 ];
 
+const SESSION_ENTERED_KEY = 'kasir_esefha_session_entered_v1';
+
+function loadSessionEntered(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SESSION_ENTERED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveSessionEntered(value: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (value) {
+      window.localStorage.setItem(SESSION_ENTERED_KEY, '1');
+    } else {
+      window.localStorage.removeItem(SESSION_ENTERED_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function hasPreviousGoogleLogin(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem('kasir_esefha_has_logged_in') === '1';
+  } catch {
+    return false;
+  }
+}
+
 function detectStandaloneMode(): boolean {
   if (typeof window === 'undefined') return false;
   const nav = navigator as Navigator & {standalone?: boolean};
@@ -174,7 +207,11 @@ export default function App() {
   }>({isOpen: false, user: null});
 
   const [isStandaloneMode, setIsStandaloneMode] = useState<boolean>(() => detectStandaloneMode());
-  const [isSessionEntered, setIsSessionEntered] = useState<boolean>(false);
+  const [isSessionEntered, setIsSessionEntered] = useState<boolean>(() => loadSessionEntered());
+  const setSessionEnteredPersisted = useCallback((value: boolean) => {
+    saveSessionEntered(value);
+    setIsSessionEntered(value);
+  }, []);
   const [activeCashier, setActiveCashier] = useState<ActiveCashierSession>(() =>
     loadActiveCashierSession(),
   );
@@ -473,15 +510,15 @@ export default function App() {
       if (fromBrowserGate && !detectStandaloneMode()) {
         if (latestStatus.isBusinessActive || adminAllowed) {
           setBrowserAccessNotice(null);
-          setIsSessionEntered(true);
+          setSessionEnteredPersisted(true);
         } else {
           setBrowserAccessNotice(
             'Akses browser web khusus untuk Owner Akun Bisnis aktif. Untuk Demo, Trial, atau Akun Reguler, silakan instal dan buka aplikasi PWA Kasir Esefha di perangkatmu.',
           );
-          setIsSessionEntered(false);
+          setSessionEnteredPersisted(false);
         }
       } else {
-        setIsSessionEntered(true);
+        setSessionEnteredPersisted(true);
       }
 
       if (
@@ -494,7 +531,7 @@ export default function App() {
       }
       void refreshCounts();
     },
-    [refreshCounts, runCloudSync],
+    [refreshCounts, runCloudSync, setSessionEnteredPersisted],
   );
 
   const handleConfirmMigrateDemo = async () => {
@@ -751,7 +788,7 @@ export default function App() {
       setTrialStatus(getTrialStatus());
       setActiveTab('kasir');
       if (isStandaloneMode) {
-        setIsSessionEntered(false);
+        setSessionEnteredPersisted(false);
       }
       setCloudSyncStatus({
         type: 'ok',
@@ -777,14 +814,14 @@ export default function App() {
     };
     setActiveCashier(nextCashier);
     saveActiveCashierSession(nextCashier);
-    setIsSessionEntered(true);
+    setSessionEnteredPersisted(true);
     setActiveTab('kasir');
   };
 
   const handleStaffAuthenticated = (session: ActiveCashierSession) => {
     setActiveCashier(session);
     saveActiveCashierSession(session);
-    setIsSessionEntered(true);
+    setSessionEnteredPersisted(true);
     setActiveTab('kasir');
   };
 
@@ -798,14 +835,14 @@ export default function App() {
     };
     setActiveCashier(nextCashier);
     saveActiveCashierSession(nextCashier);
-    setIsSessionEntered(true);
+    setSessionEnteredPersisted(true);
     setActiveTab('kasir');
   };
 
   const handleSwitchCashier = () => {
     setPwaLoginNotice(null);
     setActiveTab('kasir');
-    setIsSessionEntered(false);
+    setSessionEnteredPersisted(false);
   };
 
   const handleOnboardingSkip = () => {
@@ -873,6 +910,19 @@ export default function App() {
 
   // Gate 1: Semua browser (Windows, Android, iOS non-standalone) hanya bisa membuka Landing Page
   // kecuali akun Google terverifikasi dengan Akun Bisnis aktif (atau Admin).
+  if (!isStandaloneMode && !authReady && hasPreviousGoogleLogin()) {
+    return (
+      <div className="font-kasir min-h-dvh flex flex-col items-center justify-center bg-canvas text-ink p-4">
+        <img
+          src="/assets/aistudio/Kasir_Esefha__Fast_POS_Branding_Logo_9e371ca4.png"
+          alt="Kasir Esefha"
+          className="h-11 w-auto object-contain mb-3"
+        />
+        <p className="text-sm font-medium text-muted">Memulihkan sesi...</p>
+      </div>
+    );
+  }
+
   const canUseBrowserWeb = Boolean(firebaseUser) && (trialStatus.isBusinessActive || isAdminUser);
   if (!isStandaloneMode && !canUseBrowserWeb) {
     return (
