@@ -14,6 +14,17 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import {ErrorBoundary} from './components/ErrorBoundary.tsx';
 import './index.css';
+import {
+  applyDisplayPreferencesToDocument,
+  loadColorModePreference,
+  loadFontSizePreference,
+} from './utils/displayPreferences';
+
+applyDisplayPreferencesToDocument(
+  'zamrud',
+  loadColorModePreference(),
+  loadFontSizePreference(),
+);
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>

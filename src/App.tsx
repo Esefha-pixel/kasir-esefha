@@ -48,7 +48,17 @@ import {
 import {auth, signInWithGoogle, signOutFromFirebase} from './firebase';
 import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {usePWAUpdate} from './hooks/usePWAUpdate';
-import {applyThemeToDocument, type ThemeId} from './themes';
+import {type ThemeId} from './themes';
+import {
+  applyDisplayPreferencesToDocument,
+  loadColorModePreference,
+  loadFontSizePreference,
+  saveColorModePreference,
+  saveFontSizePreference,
+  subscribeSystemColorMode,
+  type ColorModePreference,
+  type FontSizePreference,
+} from './utils/displayPreferences';
 import {
   buildBackupPayload,
   createBackupFilename,
@@ -117,10 +127,23 @@ export default function App() {
     const hash = window.location.hash;
     return path === '/admin' || path.startsWith('/admin/') || hash === '#admin' || hash === '#/admin';
   });
+  const [colorMode, setColorMode] = useState<ColorModePreference>(() => loadColorModePreference());
+  const [fontSize, setFontSize] = useState<FontSizePreference>(() => loadFontSizePreference());
   const hasActiveTransactionRef = useRef(false);
 
   const isOnline = useOnlineStatus();
   const {needRefresh, isUpdating, applyUpdate} = usePWAUpdate();
+
+  useEffect(() => {
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize);
+  }, [settings.themeId, colorMode, fontSize]);
+
+  useEffect(() => {
+    if (colorMode !== 'ikut') return;
+    return subscribeSystemColorMode(() => {
+      applyDisplayPreferencesToDocument(settings.themeId, 'ikut', fontSize);
+    });
+  }, [colorMode, settings.themeId, fontSize]);
 
   useEffect(() => {
     const handleLocationCheck = () => {
@@ -179,7 +202,7 @@ export default function App() {
         ]);
         if (!active) return;
         setSettings(loaded);
-        applyThemeToDocument(loaded.themeId);
+        applyDisplayPreferencesToDocument(loaded.themeId, colorMode, fontSize);
         setBackupReminder(reminder);
         setDataCounts(counts);
 
@@ -225,7 +248,7 @@ export default function App() {
       setTrialStatus(getTrialStatus());
       if (summary.updatedSettings) {
         setSettings(summary.updatedSettings);
-        applyThemeToDocument(summary.updatedSettings.themeId);
+        applyDisplayPreferencesToDocument(summary.updatedSettings.themeId, colorMode, fontSize);
       }
       if (
         (summary.downloadedProducts > 0 ||
@@ -334,10 +357,22 @@ export default function App() {
   };
 
   const handleSelectTheme = async (themeId: ThemeId) => {
-    applyThemeToDocument(themeId);
+    applyDisplayPreferencesToDocument(themeId, colorMode, fontSize);
     setSettings((prev) => ({...prev, themeId}));
     const updated = await saveStoreSettings({themeId});
     setSettings(updated);
+  };
+
+  const handleSelectColorMode = (nextMode: ColorModePreference) => {
+    saveColorModePreference(nextMode);
+    setColorMode(nextMode);
+    applyDisplayPreferencesToDocument(settings.themeId, nextMode, fontSize);
+  };
+
+  const handleSelectFontSize = (nextSize: FontSizePreference) => {
+    saveFontSizePreference(nextSize);
+    setFontSize(nextSize);
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, nextSize);
   };
 
   const handleSelectCashierLayout = async (cashierLayout: CashierLayout) => {
@@ -348,7 +383,7 @@ export default function App() {
 
   const handleRestoreComplete = (restoredSettings: StoreSettings) => {
     setSettings(restoredSettings);
-    applyThemeToDocument(restoredSettings.themeId);
+    applyDisplayPreferencesToDocument(restoredSettings.themeId, colorMode, fontSize);
   };
 
   const handleTransactionStateChange = useCallback((active: boolean) => {
@@ -442,12 +477,12 @@ export default function App() {
 
   return (
     <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
-      <header className="bg-surface border-b border-line">
+      <header className="bg-header text-header-fg border-b border-header-line transition-colors duration-150">
         <div
           className={`${containerWidthClass} mx-auto px-3 sm:px-4 h-15 flex items-center justify-between gap-2.5`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 bg-surface-subtle border border-line text-ink flex items-center justify-center overflow-hidden shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-header-chip border border-header-chip-line text-header-fg flex items-center justify-center overflow-hidden shrink-0">
               {settings.logoDataUrl ? (
                 <img
                   src={settings.logoDataUrl}
@@ -459,14 +494,12 @@ export default function App() {
                 <Store className="w-5 h-5" aria-hidden="true" />
               )}
             </div>
-            <h1 className="text-base font-bold text-ink truncate">{settings.namaUsaha}</h1>
+            <h1 className="text-base font-bold text-header-fg truncate">{settings.namaUsaha}</h1>
           </div>
 
           <div className="flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0">
             <span
-              className={`inline-flex items-center gap-1 ${
-                isOnline ? 'text-ok-fg' : 'text-warn-fg'
-              }`}
+              className="inline-flex items-center gap-1 text-header-fg"
               aria-label={isOnline ? 'Status koneksi online' : 'Status koneksi offline'}
             >
               {isOnline ? (
@@ -476,15 +509,15 @@ export default function App() {
               )}
               <span>{isOnline ? 'Online' : 'Offline'}</span>
             </span>
-            <span className="hidden sm:inline text-muted" aria-hidden="true">
+            <span className="hidden sm:inline text-header-fg/75" aria-hidden="true">
               ·
             </span>
-            <span className="hidden sm:inline text-muted">{activeNav.label}</span>
+            <span className="hidden sm:inline text-header-fg/90">{activeNav.label}</span>
             <button
               type="button"
               onClick={() => setIsHelpOpen(true)}
               aria-label="Buka panduan bantuan"
-              className="min-h-[38px] inline-flex items-center gap-1.5 bg-surface-subtle border border-line px-2.5 py-1 text-xs font-bold text-ink hover:border-ink/50 transition-colors cursor-pointer"
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-header-chip border border-header-chip-line px-2.5 py-1 text-xs font-bold text-header-fg hover:opacity-90 transition-opacity cursor-pointer"
             >
               <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Bantuan</span>
@@ -672,6 +705,10 @@ export default function App() {
                 onSaveProfile={handleSaveProfile}
                 onSelectTheme={handleSelectTheme}
                 onSelectCashierLayout={handleSelectCashierLayout}
+                colorMode={colorMode}
+                onSelectColorMode={handleSelectColorMode}
+                fontSize={fontSize}
+                onSelectFontSize={handleSelectFontSize}
                 onRestoreComplete={handleRestoreComplete}
                 onBackupCompleted={handleBackupCompleted}
                 onOpenHelp={() => setIsHelpOpen(true)}
@@ -717,7 +754,7 @@ export default function App() {
 
       <nav
         aria-label="Menu utama"
-        className="fixed bottom-0 left-0 right-0 z-40 bg-nav backdrop-blur-md border-t border-line pb-safe"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line pb-safe transition-colors duration-150"
       >
         <div className="max-w-3xl mx-auto grid grid-cols-5 h-16">
           {NAV_ITEMS.map((item) => {
@@ -734,8 +771,8 @@ export default function App() {
                 }`}
               >
                 <span
-                  className={`flex items-center justify-center w-11 h-7 transition-colors ${
-                    isActive ? 'bg-accent-soft text-accent-soft-fg' : ''
+                  className={`flex items-center justify-center w-11 h-7 rounded-xl transition-colors ${
+                    isActive ? 'bg-accent text-accent-fg' : ''
                   }`}
                 >
                   <Icon className="w-5 h-5" strokeWidth={isActive ? 2.4 : 2} aria-hidden="true" />

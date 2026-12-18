@@ -2,6 +2,7 @@ import type {User} from 'firebase/auth';
 import {
   AlertTriangle,
   Award,
+  Camera,
   Check,
   CheckCircle2,
   Cloud,
@@ -9,17 +10,22 @@ import {
   ExternalLink,
   FileText,
   HelpCircle,
-  ImagePlus,
   LayoutGrid,
   List,
   LogIn,
   LogOut,
+  MapPin,
   MessageCircle,
+  Monitor,
+  Moon,
+  Phone,
   RefreshCw,
   Shield,
   ShieldCheck,
   Store,
+  Sun,
   Trash2,
+  Type,
   Upload,
   WifiOff,
   X,
@@ -50,6 +56,7 @@ import {checkIsAdmin, getTrialDaysRemaining, getTrialStatus} from '../db/firebas
 import {saveLegalConsent, type LegalDocType} from '../config/hukum';
 import {buildWhatsAppDeleteRequestUrl, getKodeAkun} from '../config/lisensi';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
+import type {ColorModePreference, FontSizePreference} from '../utils/displayPreferences';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
@@ -65,6 +72,10 @@ interface SettingsPageProps {
   }) => Promise<void>;
   onSelectTheme: (themeId: ThemeId) => Promise<void>;
   onSelectCashierLayout: (layout: CashierLayout) => Promise<void>;
+  colorMode?: ColorModePreference;
+  onSelectColorMode?: (mode: ColorModePreference) => void;
+  fontSize?: FontSizePreference;
+  onSelectFontSize?: (size: FontSizePreference) => void;
   onRestoreComplete: (restoredSettings: StoreSettings) => void;
   onBackupCompleted?: () => void;
   onOpenHelp?: () => void;
@@ -89,6 +100,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onSaveProfile,
   onSelectTheme,
   onSelectCashierLayout,
+  colorMode = 'ikut',
+  onSelectColorMode,
+  fontSize = 'normal',
+  onSelectFontSize,
   onRestoreComplete,
   onBackupCompleted,
   onOpenHelp,
@@ -111,11 +126,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
   const [alamat, setAlamat] = useState(settings.alamat);
   const [whatsapp, setWhatsapp] = useState(settings.whatsapp);
+  const [fieldErrors, setFieldErrors] = useState<{
+    namaUsaha?: string;
+    alamat?: string;
+    whatsapp?: string;
+  }>({});
   const [isSaving, setIsSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'ok' | 'error';
     text: string;
   } | null>(null);
+  const [showSaveToast, setShowSaveToast] = useState(false);
+  const saveToastTimerRef = useRef<number | null>(null);
 
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
@@ -200,6 +222,47 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setWhatsapp(settings.whatsapp);
   }, [settings.namaUsaha, settings.logoDataUrl, settings.alamat, settings.whatsapp]);
 
+  useEffect(() => {
+    return () => {
+      if (saveToastTimerRef.current !== null) {
+        window.clearTimeout(saveToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerSavedToast = () => {
+    if (saveToastTimerRef.current !== null) {
+      window.clearTimeout(saveToastTimerRef.current);
+    }
+    setShowSaveToast(true);
+    saveToastTimerRef.current = window.setTimeout(() => {
+      setShowSaveToast(false);
+      saveToastTimerRef.current = null;
+    }, 2000);
+  };
+
+  const validateProfileFields = (
+    nextNama: string,
+    nextAlamat: string,
+    nextWa: string,
+  ): {namaUsaha?: string; alamat?: string; whatsapp?: string} => {
+    const errors: {namaUsaha?: string; alamat?: string; whatsapp?: string} = {};
+    if (!nextNama.trim()) {
+      errors.namaUsaha = 'Nama usaha wajib diisi.';
+    }
+    if (nextAlamat.trim().length > 240) {
+      errors.alamat = 'Alamat maksimal 240 karakter.';
+    }
+    const waTrim = nextWa.trim();
+    if (waTrim) {
+      const digitsOnly = waTrim.replace(/\D/g, '');
+      if (!/^[+\d\s\-()]+$/.test(waTrim) || digitsOnly.length < 8 || digitsOnly.length > 15) {
+        errors.whatsapp = 'Nomor WhatsApp harus berisi 8–15 angka (contoh: 081234567890).';
+      }
+    }
+    return errors;
+  };
+
   const handleLogoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -215,7 +278,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         alamat: alamat.trim(),
         whatsapp: whatsapp.trim(),
       });
-      setStatusMessage({type: 'ok', text: 'Logo usaha tersimpan.'});
+      triggerSavedToast();
     } catch (err) {
       setStatusMessage({
         type: 'error',
@@ -234,7 +297,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         alamat: alamat.trim(),
         whatsapp: whatsapp.trim(),
       });
-      setStatusMessage({type: 'ok', text: 'Logo usaha dihapus.'});
+      triggerSavedToast();
     } catch {
       setStatusMessage({type: 'error', text: 'Gagal menghapus logo.'});
     }
@@ -242,16 +305,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setIsSaving(true);
     setStatusMessage(null);
+
+    const errors = validateProfileFields(namaUsaha, alamat, whatsapp);
+    setFieldErrors(errors);
+    if (errors.namaUsaha || errors.alamat || errors.whatsapp) {
+      return;
+    }
+
+    setIsSaving(true);
     try {
       await onSaveProfile({
-        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
+        namaUsaha: namaUsaha.trim(),
         logoDataUrl,
         alamat: alamat.trim(),
         whatsapp: whatsapp.trim(),
       });
-      setStatusMessage({type: 'ok', text: 'Pengaturan usaha berhasil disimpan.'});
+      triggerSavedToast();
     } catch {
       setStatusMessage({type: 'error', text: 'Gagal menyimpan pengaturan ke perangkat.'});
     } finally {
@@ -477,9 +547,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         : 'Mode Demo';
 
   return (
-    <div className="font-kasir space-y-4">
-      <section className="bg-surface border border-line">
-        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
+    <div className="font-kasir space-y-5">
+      <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Lisensi</h2>
             <p className="mt-0.5 text-xs text-muted">
@@ -488,7 +558,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
           <Award className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
         </div>
-        <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <p className="text-xs text-muted">Status saat ini</p>
             <p
@@ -506,7 +576,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="button"
             onClick={() => setShowLicensePage(true)}
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="min-h-[44px] rounded-2xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Buka Halaman Lisensi</span>
@@ -514,127 +584,214 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      <section className="bg-surface border border-line">
-        <div className="px-4 py-3 border-b border-line">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Profil Usaha</h2>
-          <p className="mt-0.5 text-xs text-muted">
+      <section className="bg-profile border border-line rounded-3xl overflow-hidden">
+        <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-2">
+          <h2 className="text-base font-bold tracking-tight text-ink">Profil Usaha</h2>
+          <p className="mt-1 text-xs sm:text-sm text-muted leading-relaxed">
             Data usaha disimpan langsung di HP atau browser Anda.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
-          <div>
-            <span className="block text-sm font-semibold text-ink mb-2">Logo Usaha</span>
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 bg-surface-subtle border border-line flex items-center justify-center overflow-hidden shrink-0">
+        <form onSubmit={handleSubmit} noValidate className="p-5 sm:p-6 pt-4 space-y-5">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label={logoDataUrl ? 'Pratinjau logo usaha, ketuk untuk mengganti' : 'Pilih logo usaha'}
+                className="w-20 h-20 rounded-full bg-surface border-2 border-accent/35 flex items-center justify-center overflow-hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
                 {logoDataUrl ? (
                   <img
                     src={logoDataUrl}
-                    alt="Logo usaha"
+                    alt="Pratinjau logo usaha"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <Store className="w-7 h-7 text-muted" aria-hidden="true" />
+                  <Store className="w-8 h-8 text-muted" aria-hidden="true" />
                 )}
-              </div>
+              </button>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleLogoChange}
-                  className="sr-only"
-                  aria-label="Unggah logo usaha"
-                />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label={logoDataUrl ? 'Ganti logo usaha' : 'Unggah logo usaha'}
+                className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-accent text-accent-fg border-2 border-surface flex items-center justify-center shadow-sm hover:bg-accent-hover active:scale-95 transition-transform duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <Camera className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleLogoChange}
+              className="sr-only"
+              aria-label="Unggah logo usaha"
+            />
+
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="text-sm font-bold text-ink">Logo Usaha</p>
+              <p className="text-xs text-muted leading-relaxed">
+                Ketuk ikon kamera untuk memilih logo dari galeri.
+              </p>
+              {logoDataUrl && (
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[44px] inline-flex items-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-semibold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  onClick={handleRemoveLogo}
+                  className="min-h-[36px] rounded-xl inline-flex items-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line px-3 py-1 text-xs font-bold hover:opacity-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
-                  <ImagePlus className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{logoDataUrl ? 'Ganti Logo' : 'Pilih Logo'}</span>
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Hapus Logo</span>
                 </button>
-
-                {logoDataUrl && (
-                  <button
-                    type="button"
-                    onClick={handleRemoveLogo}
-                    className="min-h-[44px] inline-flex items-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2 text-sm font-semibold transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                  >
-                    <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Hapus</span>
-                  </button>
-                )}
-              </div>
+              )}
             </div>
           </div>
 
-          <div>
-            <label htmlFor="nama-usaha" className="block text-sm font-semibold text-ink mb-1.5">
-              Nama Usaha
-            </label>
-            <input
-              id="nama-usaha"
-              type="text"
-              value={namaUsaha}
-              onChange={(e) => {
-                setNamaUsaha(e.target.value);
-                setStatusMessage(null);
-              }}
-              placeholder="Contoh: Warung Mba Sari / Kopi Senja"
-              maxLength={80}
-              className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
-            />
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <div className="relative">
+                <Store
+                  className="w-4 h-4 text-muted absolute left-3.5 top-5 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="nama-usaha"
+                  type="text"
+                  value={namaUsaha}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setNamaUsaha(nextVal);
+                    setStatusMessage(null);
+                    if (fieldErrors.namaUsaha && nextVal.trim()) {
+                      setFieldErrors((prev) => ({...prev, namaUsaha: undefined}));
+                    }
+                  }}
+                  placeholder=" "
+                  maxLength={80}
+                  aria-invalid={Boolean(fieldErrors.namaUsaha)}
+                  aria-describedby={fieldErrors.namaUsaha ? 'nama-usaha-error' : undefined}
+                  className={`peer w-full min-h-[58px] rounded-2xl bg-field border pl-10 pr-3.5 pt-6 pb-2 text-sm font-medium text-ink focus:outline-2 focus:outline-accent transition-colors ${
+                    fieldErrors.namaUsaha ? 'border-danger-line' : 'border-line'
+                  }`}
+                />
+                <label
+                  htmlFor="nama-usaha"
+                  className={`pointer-events-none absolute left-10 right-3.5 truncate transition-all duration-100 ${
+                    namaUsaha.length > 0
+                      ? 'top-2 text-[11px] font-bold text-muted'
+                      : 'top-4.5 text-sm font-medium text-muted peer-focus:top-2 peer-focus:text-[11px] peer-focus:font-bold peer-focus:text-accent'
+                  }`}
+                >
+                  Nama Usaha
+                </label>
+              </div>
+              {fieldErrors.namaUsaha && (
+                <p id="nama-usaha-error" role="alert" className="text-xs font-semibold text-danger-fg px-1">
+                  {fieldErrors.namaUsaha}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="relative">
+                <MapPin
+                  className="w-4 h-4 text-muted absolute left-3.5 top-5 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <textarea
+                  id="alamat-usaha"
+                  rows={3}
+                  value={alamat}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setAlamat(nextVal);
+                    setStatusMessage(null);
+                    if (fieldErrors.alamat && nextVal.trim().length <= 240) {
+                      setFieldErrors((prev) => ({...prev, alamat: undefined}));
+                    }
+                  }}
+                  placeholder=" "
+                  maxLength={240}
+                  aria-invalid={Boolean(fieldErrors.alamat)}
+                  aria-describedby={fieldErrors.alamat ? 'alamat-usaha-error' : undefined}
+                  className={`peer w-full rounded-2xl bg-field border pl-10 pr-3.5 pt-6 pb-2.5 text-sm font-medium text-ink focus:outline-2 focus:outline-accent resize-y transition-colors ${
+                    fieldErrors.alamat ? 'border-danger-line' : 'border-line'
+                  }`}
+                />
+                <label
+                  htmlFor="alamat-usaha"
+                  className={`pointer-events-none absolute left-10 right-3.5 truncate transition-all duration-100 ${
+                    alamat.length > 0
+                      ? 'top-2 text-[11px] font-bold text-muted'
+                      : 'top-4.5 text-sm font-medium text-muted peer-focus:top-2 peer-focus:text-[11px] peer-focus:font-bold peer-focus:text-accent'
+                  }`}
+                >
+                  Alamat
+                </label>
+              </div>
+              {fieldErrors.alamat && (
+                <p id="alamat-usaha-error" role="alert" className="text-xs font-semibold text-danger-fg px-1">
+                  {fieldErrors.alamat}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="relative">
+                <Phone
+                  className="w-4 h-4 text-muted absolute left-3.5 top-5 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="whatsapp-usaha"
+                  type="tel"
+                  inputMode="tel"
+                  value={whatsapp}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setWhatsapp(nextVal);
+                    setStatusMessage(null);
+                    if (fieldErrors.whatsapp) {
+                      const check = validateProfileFields(namaUsaha || 'x', alamat, nextVal);
+                      if (!check.whatsapp) {
+                        setFieldErrors((prev) => ({...prev, whatsapp: undefined}));
+                      }
+                    }
+                  }}
+                  placeholder=" "
+                  maxLength={30}
+                  aria-invalid={Boolean(fieldErrors.whatsapp)}
+                  aria-describedby={fieldErrors.whatsapp ? 'whatsapp-usaha-error' : undefined}
+                  className={`peer w-full min-h-[58px] rounded-2xl bg-field border pl-10 pr-3.5 pt-6 pb-2 font-kasir-num text-sm font-medium text-ink focus:outline-2 focus:outline-accent transition-colors ${
+                    fieldErrors.whatsapp ? 'border-danger-line' : 'border-line'
+                  }`}
+                />
+                <label
+                  htmlFor="whatsapp-usaha"
+                  className={`pointer-events-none absolute left-10 right-3.5 truncate transition-all duration-100 ${
+                    whatsapp.length > 0
+                      ? 'top-2 text-[11px] font-bold text-muted'
+                      : 'top-4.5 text-sm font-medium text-muted peer-focus:top-2 peer-focus:text-[11px] peer-focus:font-bold peer-focus:text-accent'
+                  }`}
+                >
+                  Nomor WhatsApp
+                </label>
+              </div>
+              {fieldErrors.whatsapp && (
+                <p id="whatsapp-usaha-error" role="alert" className="text-xs font-semibold text-danger-fg px-1">
+                  {fieldErrors.whatsapp}
+                </p>
+              )}
+            </div>
           </div>
 
-          <div>
-            <label htmlFor="alamat-usaha" className="block text-sm font-semibold text-ink mb-1.5">
-              Alamat
-            </label>
-            <textarea
-              id="alamat-usaha"
-              rows={3}
-              value={alamat}
-              onChange={(e) => {
-                setAlamat(e.target.value);
-                setStatusMessage(null);
-              }}
-              placeholder="Contoh: Jl. Merdeka No. 12, Kecamatan Coblong, Bandung"
-              maxLength={240}
-              className="w-full bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink resize-y"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="whatsapp-usaha" className="block text-sm font-semibold text-ink mb-1.5">
-              Nomor WhatsApp
-            </label>
-            <input
-              id="whatsapp-usaha"
-              type="tel"
-              inputMode="tel"
-              value={whatsapp}
-              onChange={(e) => {
-                setWhatsapp(e.target.value);
-                setStatusMessage(null);
-              }}
-              placeholder="Contoh: 081234567890"
-              maxLength={30}
-              className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 font-kasir-num text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
-            />
-          </div>
-
-          {statusMessage && (
+          {statusMessage && statusMessage.type === 'error' && (
             <p
-              role="status"
-              aria-live="polite"
-              className={`px-3.5 py-2.5 text-sm font-medium border ${
-                statusMessage.type === 'ok'
-                  ? 'bg-ok-bg text-ok-fg border-ok-line'
-                  : 'bg-danger-bg text-danger-fg border-danger-line'
-              }`}
+              role="alert"
+              className="rounded-2xl px-4 py-2.5 text-sm font-medium border bg-danger-bg text-danger-fg border-danger-line"
             >
               {statusMessage.text}
             </p>
@@ -643,51 +800,136 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="submit"
             disabled={isSaving}
-            className="w-full min-h-[48px] bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="w-full min-h-[52px] rounded-2xl bg-accent text-accent-fg px-5 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {isSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
           </button>
         </form>
       </section>
 
-      <section className="bg-surface border border-line">
-        <div className="px-4 py-3 border-b border-line">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Warna Tema</h2>
+      <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-line">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+            Tema &amp; Tampilan
+          </h2>
           <p className="mt-0.5 text-xs text-muted">
-            Pilih salah satu dari 8 tema warna. Tampilan langsung berubah.
+            Pilih warna tema, mode terang/gelap, dan ukuran huruf yang paling nyaman dibaca.
           </p>
         </div>
 
-        <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {THEMES.map((theme) => {
-            const isSelected = settings.themeId === theme.id;
-            return (
-              <button
-                key={theme.id}
-                type="button"
-                onClick={() => onSelectTheme(theme.id)}
-                aria-pressed={isSelected}
-                className={`min-h-[48px] flex items-center gap-2.5 px-3 py-2 text-left border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                  isSelected
-                    ? 'bg-accent-soft border-accent text-accent-soft-fg font-bold'
-                    : 'bg-surface-subtle border-line text-ink hover:border-ink/40 font-medium'
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center ${theme.swatchClass}`}
-                  aria-hidden="true"
-                >
-                  {isSelected && <Check className="w-3 h-3 text-white" strokeWidth={3} />}
-                </span>
-                <span className="text-xs sm:text-sm leading-tight truncate">{theme.name}</span>
-              </button>
-            );
-          })}
+        <div className="p-5 space-y-5">
+          <div className="space-y-3">
+            <p className="text-xs font-bold uppercase tracking-wide text-muted">Warna Tema</p>
+            <div className="grid grid-cols-4 sm:grid-cols-8 gap-x-2 gap-y-3 items-start">
+              {THEMES.map((theme) => {
+                const isSelected = settings.themeId === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => onSelectTheme(theme.id)}
+                    aria-pressed={isSelected}
+                    aria-label={theme.name}
+                    className="flex flex-col items-center gap-1.5 w-full min-w-0 cursor-pointer group focus-visible:outline-none"
+                  >
+                    <span
+                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-transform duration-100 active:scale-95 ${theme.swatchClass} ${
+                        isSelected
+                          ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface'
+                          : 'opacity-90 group-hover:opacity-100 group-focus-visible:ring-2 group-focus-visible:ring-accent group-focus-visible:ring-offset-2'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {isSelected && (
+                        <Check className="w-5 h-5 text-white" strokeWidth={3} />
+                      )}
+                    </span>
+                    {isSelected && (
+                      <span className="text-[11px] font-bold text-ink text-center leading-tight break-words w-full">
+                        {theme.name}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-line pt-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-muted">Mode</p>
+              <span className="text-[11px] text-muted">Khusus perangkat ini</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  {key: 'terang', label: 'Terang', icon: Sun},
+                  {key: 'gelap', label: 'Gelap', icon: Moon},
+                  {key: 'ikut', label: 'Ikuti perangkat', icon: Monitor},
+                ] as const
+              ).map((option) => {
+                const Icon = option.icon;
+                const isSelected = colorMode === option.key;
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    onClick={() => onSelectColorMode?.(option.key)}
+                    aria-pressed={isSelected}
+                    className={`min-h-[48px] rounded-2xl px-2 py-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 border text-xs font-bold text-center leading-tight min-w-0 break-words transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                      isSelected
+                        ? 'bg-accent text-accent-fg border-accent'
+                        : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-line pt-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-muted flex items-center gap-1.5">
+                <Type className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Ukuran huruf</span>
+              </p>
+              <span className="text-[11px] text-muted">Khusus perangkat ini</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  {key: 'normal', label: 'Normal'},
+                  {key: 'besar', label: 'Besar'},
+                  {key: 'sangat_besar', label: 'Sangat besar'},
+                ] as const
+              ).map((option) => {
+                const isSelected = fontSize === option.key;
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    onClick={() => onSelectFontSize?.(option.key)}
+                    aria-pressed={isSelected}
+                    className={`min-h-[48px] rounded-2xl px-2 py-2 flex items-center justify-center border text-xs font-bold text-center leading-tight min-w-0 break-words transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                      isSelected
+                        ? 'bg-accent text-accent-fg border-accent'
+                        : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
 
-      <section className="bg-surface border border-line">
-        <div className="px-4 py-3 border-b border-line">
+      <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-line">
           <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Tampilan Kasir</h2>
           <p className="mt-0.5 text-xs text-muted">
             Pilih bentuk daftar produk di menu Kasir. Daftar Padat memuat lebih banyak barang di layar HP.
@@ -721,13 +963,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={() => onSelectCashierLayout(option.key)}
                 aria-pressed={isSelected}
-                className={`min-h-[60px] flex items-center gap-3 px-4 py-3 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
+                className={`min-h-[60px] flex items-center gap-3 px-5 py-3.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
                   isSelected
                     ? 'bg-accent-soft text-accent-soft-fg'
                     : 'bg-surface text-ink hover:bg-surface-subtle/60'
                 }`}
               >
-                <span className="w-9 h-9 bg-surface border border-line flex items-center justify-center shrink-0 text-ink">
+                <span className="w-9 h-9 rounded-xl bg-surface border border-line flex items-center justify-center shrink-0 text-ink">
                   <Icon className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0">
@@ -740,8 +982,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      <section className="bg-surface border border-line">
-        <div className="px-4 py-3 border-b border-line">
+      <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-line">
           <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Cadangan Data</h2>
           <p className="mt-0.5 text-xs text-muted">
             Simpan seluruh data usaha (pengaturan, logo, tema, produk, dan transaksi) ke satu file
@@ -758,13 +1000,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           aria-label="Pilih file backup JSON untuk dipulihkan"
         />
 
-        <div className="p-4 space-y-3">
+        <div className="p-5 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={handleBackupDownload}
               disabled={isBackingUp || isRestoring}
-              className="min-h-[48px] flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="min-h-[48px] rounded-2xl flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{isBackingUp ? 'Menyiapkan...' : 'Backup Data'}</span>
@@ -774,7 +1016,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               type="button"
               onClick={() => restoreInputRef.current?.click()}
               disabled={isBackingUp || isRestoring}
-              className="min-h-[48px] flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="min-h-[48px] rounded-2xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Pulihkan Data</span>
@@ -785,7 +1027,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <p
               role="status"
               aria-live="polite"
-              className={`px-3.5 py-2.5 text-sm font-medium border ${
+              className={`rounded-2xl px-3.5 py-2.5 text-sm font-medium border ${
                 backupStatus.type === 'ok'
                   ? 'bg-ok-bg text-ok-fg border-ok-line'
                   : 'bg-danger-bg text-danger-fg border-danger-line'
@@ -797,8 +1039,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      <section id="cloud-login-section" ref={loginSectionRef} className="bg-surface border border-line">
-        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
+      <section id="cloud-login-section" ref={loginSectionRef} className="bg-surface border border-line rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
               Sinkronisasi Cloud (Firebase)
@@ -811,7 +1053,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <Cloud className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
         </div>
 
-        <div className="p-4 space-y-3">
+        <div className="p-5 space-y-3">
           {!authReady ? (
             <p className="text-xs text-muted">Memeriksa status akun Google...</p>
           ) : !firebaseUser ? (
@@ -832,7 +1074,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   onGoogleSignIn?.();
                 }}
                 disabled={isSyncingCloud || !isLegalAgreed}
-                className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="w-full min-h-[48px] rounded-2xl flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
@@ -844,7 +1086,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 const trialDays = getTrialDaysRemaining();
                 const trialStatus = getTrialStatus();
                 return (
-                  <div className="bg-surface-subtle border border-line px-3.5 py-2.5 space-y-1">
+                  <div className="rounded-2xl bg-surface-subtle border border-line px-3.5 py-2.5 space-y-1">
                     <p className="text-sm font-bold text-ink truncate">
                       {firebaseUser.displayName || firebaseUser.email || 'Akun Google'}
                     </p>
@@ -891,7 +1133,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   type="button"
                   onClick={onSyncCloudNow}
                   disabled={isSyncingCloud}
-                  className="min-h-[48px] flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="min-h-[48px] rounded-2xl flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <RefreshCw
                     className={`w-4 h-4 shrink-0 ${isSyncingCloud ? 'animate-spin' : ''}`}
@@ -904,7 +1146,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   type="button"
                   onClick={onGoogleSignOut}
                   disabled={isSyncingCloud}
-                  className="min-h-[48px] flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="min-h-[48px] rounded-2xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Keluar Akun</span>
@@ -916,7 +1158,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={onOpenAdmin}
-                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-ink/50 transition-colors cursor-pointer"
+                    className="w-full min-h-[42px] rounded-2xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-ink/50 transition-colors cursor-pointer"
                   >
                     <ShieldCheck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
                     <span>Buka Pengelola Lisensi</span>
@@ -930,7 +1172,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <p
               role="status"
               aria-live="polite"
-              className={`px-3.5 py-2.5 text-sm font-medium border ${
+              className={`rounded-2xl px-3.5 py-2.5 text-sm font-medium border ${
                 cloudSyncStatus.type === 'ok'
                   ? 'bg-ok-bg text-ok-fg border-ok-line'
                   : 'bg-danger-bg text-danger-fg border-danger-line'
@@ -944,8 +1186,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       <PWAInstallButton />
 
-      <section className="bg-surface border border-line">
-        <div className="px-4 py-3 border-b border-line">
+      <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-line">
           <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
             Kebijakan &amp; Ketentuan
           </h2>
@@ -953,11 +1195,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             Dapat dibaca kapan saja termasuk saat aplikasi offline.
           </p>
         </div>
-        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => setActiveLegalDoc('privasi')}
-            className="min-h-[46px] flex items-center justify-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            className="min-h-[46px] rounded-2xl flex items-center justify-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             <Shield className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Kebijakan Privasi</span>
@@ -965,7 +1207,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="button"
             onClick={() => setActiveLegalDoc('ketentuan')}
-            className="min-h-[46px] flex items-center justify-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            className="min-h-[46px] rounded-2xl flex items-center justify-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Ketentuan Layanan</span>
@@ -977,15 +1219,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <button
           type="button"
           onClick={onOpenHelp}
-          className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-surface border border-line text-ink px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="w-full min-h-[48px] rounded-2xl flex items-center justify-center gap-2 bg-surface border border-line text-ink px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Bantuan &amp; Panduan Penggunaan</span>
         </button>
       )}
 
-      <section className="bg-surface border border-danger-line">
-        <div className="px-4 py-3 border-b border-danger-line">
+      <section className="bg-surface border border-danger-line rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-danger-line">
           <h2 className="text-sm font-bold uppercase tracking-wide text-danger-fg">Reset Data</h2>
           <p className="mt-0.5 text-xs text-muted">
             Kosongkan riwayat transaksi atau hapus bersama daftar produk. Pengaturan usaha, logo,
@@ -993,13 +1235,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </p>
         </div>
 
-        <div className="p-4 space-y-3">
+        <div className="p-5 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => openResetModal('transactions_only')}
               disabled={isPreparingReset || isResetting}
-              className="min-h-[48px] flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
+              className="min-h-[48px] rounded-2xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
             >
               <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Hapus Transaksi Saja</span>
@@ -1009,7 +1251,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               type="button"
               onClick={() => openResetModal('transactions_and_products')}
               disabled={isPreparingReset || isResetting}
-              className="min-h-[48px] flex items-center justify-center gap-2 bg-danger-bg text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
+              className="min-h-[48px] rounded-2xl flex items-center justify-center gap-2 bg-danger-bg text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
             >
               <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Hapus Transaksi &amp; Produk</span>
@@ -1020,7 +1262,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <p
               role="status"
               aria-live="polite"
-              className={`px-3.5 py-2.5 text-sm font-medium border ${
+              className={`rounded-2xl px-3.5 py-2.5 text-sm font-medium border ${
                 resetStatus.type === 'ok'
                   ? 'bg-ok-bg text-ok-fg border-ok-line'
                   : 'bg-danger-bg text-danger-fg border-danger-line'
@@ -1032,8 +1274,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      <section className="bg-surface border border-line">
-        <div className="px-4 py-3 border-b border-line">
+      <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-line">
           <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
             Minta Hapus Akun dan Data Cloud
           </h2>
@@ -1043,11 +1285,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </p>
         </div>
 
-        <div className="p-4 space-y-3">
+        <div className="p-5 space-y-3">
           <button
             type="button"
             onClick={openDeleteAccountModal}
-            className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-surface-subtle text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            className="w-full min-h-[48px] rounded-2xl flex items-center justify-center gap-2 bg-surface-subtle text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Minta Hapus Akun dan Data Cloud</span>
@@ -1057,13 +1299,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <p
               role="status"
               aria-live="polite"
-              className="px-3.5 py-2.5 text-sm font-medium border bg-ok-bg text-ok-fg border-ok-line"
+              className="rounded-2xl px-3.5 py-2.5 text-sm font-medium border bg-ok-bg text-ok-fg border-ok-line"
             >
               Permintaan dibuat. Mohon tunggu konfirmasi dari kami.
             </p>
           )}
         </div>
       </section>
+
+      {showSaveToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-ok-bg border border-ok-line text-ok-fg shadow-lg flex items-center gap-2 text-sm font-bold whitespace-nowrap pointer-events-none animate-pop-in"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Pengaturan tersimpan</span>
+        </div>
+      )}
 
       <footer className="pt-2 pb-4 text-center">
         <p className="text-sm font-medium text-muted">by Esefha Labs</p>

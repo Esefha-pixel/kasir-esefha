@@ -23,7 +23,7 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={handleClick}
-        className="font-kasir w-full min-h-[48px] flex items-center justify-center gap-2 bg-surface border border-line text-ink px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        className="font-kasir w-full min-h-[48px] rounded-2xl flex items-center justify-center gap-2 bg-surface border border-line text-ink px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         {isIOS ? (
           <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -40,7 +40,7 @@ export const PWAInstallButton: React.FC = () => {
           aria-modal="true"
           aria-labelledby="install-guide-title"
         >
-          <div className="w-full max-w-sm bg-surface border border-line text-ink p-5 space-y-4">
+          <div className="w-full max-w-sm bg-surface border border-line rounded-3xl text-ink p-5 space-y-4">
             <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
               <h3 id="install-guide-title" className="text-base font-bold text-ink">
                 {isIOS ? 'Cara Pasang di iPhone / iPad' : 'Cara Pasang Aplikasi'}
@@ -96,7 +96,7 @@ export const PWAInstallButton: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowManualGuide(false)}
-              className="w-full min-h-[44px] bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+              className="w-full min-h-[44px] rounded-2xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
             >
               Mengerti
             </button>
