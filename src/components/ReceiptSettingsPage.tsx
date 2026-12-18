@@ -1,0 +1,404 @@
+import {ArrowLeft, Eye, Image as ImageIcon, Printer, RotateCcw, Store, Type} from 'lucide-react';
+import React, {useMemo, useState} from 'react';
+import type {StoreSettings, TransactionRecord} from '../db/indexedDb';
+import {
+  loadReceiptSettings,
+  MAX_RECEIPT_FOOTER_LENGTH,
+  resetReceiptSettingsToDefault,
+  saveReceiptSettings,
+  type ReceiptFontSize,
+  type ReceiptLogoSize,
+  type ReceiptPaperWidth,
+  type ReceiptSettings,
+} from '../utils/receiptSettings';
+import {ReceiptPaperPreview} from './ReceiptModal';
+
+interface ReceiptSettingsPageProps {
+  settings: StoreSettings;
+  onBack: () => void;
+}
+
+interface ToggleRowProps {
+  id: string;
+  label: string;
+  description?: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}
+
+const ToggleRow: React.FC<ToggleRowProps> = ({id, label, description, checked, onChange}) => {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
+        <span className="block text-sm font-semibold text-ink">{label}</span>
+        {description && <span className="block text-xs text-muted mt-0.5">{description}</span>}
+      </label>
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+          checked ? 'bg-accent border-accent' : 'bg-surface-subtle border-line'
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform duration-150 ${
+            checked ? 'translate-x-6' : 'translate-x-1'
+          }`}
+        />
+      </button>
+    </div>
+  );
+};
+
+export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({settings, onBack}) => {
+  const [receiptSettings, setReceiptSettings] = useState<ReceiptSettings>(() =>
+    loadReceiptSettings(),
+  );
+  const [resetNotice, setResetNotice] = useState(false);
+
+  const sampleTransaction = useMemo<TransactionRecord>(
+    () => ({
+      id: 'TRX-CONTOH-001',
+      createdAt: new Date(2026, 0, 15, 10, 30).getTime(),
+      items: [
+        {
+          productId: 'contoh-1',
+          jenis: 'produk',
+          namaSaatDijual: 'Kopi Susu Aren',
+          satuanSaatDijual: 'cup',
+          hargaJualSaatDijual: 18000,
+          hargaModalSaatDijual: 9000,
+          qty: 2,
+          subtotal: 36000,
+        },
+        {
+          productId: 'contoh-2',
+          jenis: 'produk',
+          namaSaatDijual: 'Roti Bakar Cokelat',
+          satuanSaatDijual: 'porsi',
+          hargaJualSaatDijual: 15000,
+          hargaModalSaatDijual: 8000,
+          qty: 1,
+          subtotal: 15000,
+        },
+      ],
+      subtotal: 51000,
+      diskon: 3000,
+      total: 48000,
+      metodePembayaran: 'tunai',
+      jumlahBayar: 50000,
+      kembalian: 2000,
+      status: 'selesai',
+    }),
+    [],
+  );
+
+  const updateSettings = (patch: Partial<ReceiptSettings>) => {
+    setResetNotice(false);
+    setReceiptSettings((prev) => saveReceiptSettings({...prev, ...patch}));
+  };
+
+  const handleResetDefaults = () => {
+    const defaults = resetReceiptSettingsToDefault();
+    setReceiptSettings(defaults);
+    setResetNotice(true);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3 pb-1">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Kembali ke Pengaturan"
+            className="min-h-[44px] min-w-[44px] rounded-2xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">Pengaturan Struk</h2>
+            <p className="text-xs text-muted">
+              Berlaku untuk pratinjau, cetak hitam putih, dan bagikan ke WhatsApp. Disimpan di
+              perangkat ini.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-7 space-y-5">
+          {/* Logo */}
+          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-line flex items-center gap-2">
+              <ImageIcon className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+              <h3 className="text-sm font-bold uppercase tracking-wide text-ink">Logo Struk</h3>
+            </div>
+            <div className="p-5 space-y-4">
+              <ToggleRow
+                id="receipt-show-logo"
+                label="Tampilkan logo usaha"
+                description="Logo dicetak hitam putih agar tajam di kertas struk."
+                checked={receiptSettings.showLogo}
+                onChange={(val) => updateSettings({showLogo: val})}
+              />
+
+              <div className="border-t border-line pt-3.5 space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-muted">Ukuran logo</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      {key: 'kecil', label: 'Kecil'},
+                      {key: 'sedang', label: 'Sedang'},
+                    ] as const satisfies readonly {key: ReceiptLogoSize; label: string}[]
+                  ).map((option) => {
+                    const isSelected = receiptSettings.logoSize === option.key;
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        disabled={!receiptSettings.showLogo}
+                        aria-pressed={isSelected}
+                        onClick={() => updateSettings({logoSize: option.key})}
+                        className={`min-h-[44px] rounded-2xl px-3 py-2 text-xs font-bold border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                          isSelected
+                            ? 'bg-accent text-accent-fg border-accent'
+                            : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Kop Struk */}
+          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-line flex items-center gap-2">
+              <Store className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+              <h3 className="text-sm font-bold uppercase tracking-wide text-ink">Kop Struk</h3>
+            </div>
+            <div className="p-5 divide-y divide-line">
+              <ToggleRow
+                id="receipt-show-store-name"
+                label="Tampilkan nama usaha"
+                checked={receiptSettings.showStoreName}
+                onChange={(val) => updateSettings({showStoreName: val})}
+              />
+              <ToggleRow
+                id="receipt-show-address"
+                label="Tampilkan alamat"
+                checked={receiptSettings.showAddress}
+                onChange={(val) => updateSettings({showAddress: val})}
+              />
+              <ToggleRow
+                id="receipt-show-whatsapp"
+                label="Tampilkan nomor WhatsApp"
+                checked={receiptSettings.showWhatsapp}
+                onChange={(val) => updateSettings({showWhatsapp: val})}
+              />
+            </div>
+          </section>
+
+          {/* Info Transaksi */}
+          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-line flex items-center gap-2">
+              <Eye className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+              <h3 className="text-sm font-bold uppercase tracking-wide text-ink">Info Transaksi</h3>
+            </div>
+            <div className="p-5 divide-y divide-line">
+              <ToggleRow
+                id="receipt-show-trx-number"
+                label="Tampilkan nomor transaksi"
+                checked={receiptSettings.showTransactionNumber}
+                onChange={(val) => updateSettings({showTransactionNumber: val})}
+              />
+              <ToggleRow
+                id="receipt-show-cashier"
+                label="Tampilkan kasir"
+                description="Memakai label umum (tidak menampilkan email atau nama akun)."
+                checked={receiptSettings.showCashierName}
+                onChange={(val) => updateSettings({showCashierName: val})}
+              />
+              <ToggleRow
+                id="receipt-show-date"
+                label="Tampilkan tanggal & waktu"
+                checked={receiptSettings.showDate}
+                onChange={(val) => updateSettings({showDate: val})}
+              />
+            </div>
+          </section>
+
+          {/* Kertas & Huruf */}
+          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-line flex items-center gap-2">
+              <Printer className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+              <h3 className="text-sm font-bold uppercase tracking-wide text-ink">
+                Kertas &amp; Ukuran Huruf
+              </h3>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-muted">Lebar kertas</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      {key: '58mm', label: '58 mm (Kecil)'},
+                      {key: '80mm', label: '80 mm (Lebar)'},
+                    ] as const satisfies readonly {key: ReceiptPaperWidth; label: string}[]
+                  ).map((option) => {
+                    const isSelected = receiptSettings.paperWidth === option.key;
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => updateSettings({paperWidth: option.key})}
+                        className={`min-h-[44px] rounded-2xl px-3 py-2 text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                          isSelected
+                            ? 'bg-accent text-accent-fg border-accent'
+                            : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-line pt-3.5 space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-muted flex items-center gap-1.5">
+                  <Type className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Ukuran huruf struk</span>
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      {key: 'normal', label: 'Normal'},
+                      {key: 'besar', label: 'Besar'},
+                    ] as const satisfies readonly {key: ReceiptFontSize; label: string}[]
+                  ).map((option) => {
+                    const isSelected = receiptSettings.fontSize === option.key;
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => updateSettings({fontSize: option.key})}
+                        className={`min-h-[44px] rounded-2xl px-3 py-2 text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                          isSelected
+                            ? 'bg-accent text-accent-fg border-accent'
+                            : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Kaki Struk */}
+          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-line">
+              <h3 className="text-sm font-bold uppercase tracking-wide text-ink">Kaki Struk</h3>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="receipt-footer-note" className="text-xs font-bold text-ink">
+                    Catatan kaki bebas
+                  </label>
+                  <span className="font-kasir-num text-[11px] text-muted">
+                    {receiptSettings.footerNote.length}/{MAX_RECEIPT_FOOTER_LENGTH}
+                  </span>
+                </div>
+                <textarea
+                  id="receipt-footer-note"
+                  rows={3}
+                  maxLength={MAX_RECEIPT_FOOTER_LENGTH}
+                  value={receiptSettings.footerNote}
+                  onChange={(e) =>
+                    updateSettings({
+                      footerNote: e.target.value.slice(0, MAX_RECEIPT_FOOTER_LENGTH),
+                    })
+                  }
+                  placeholder="Contoh: Terima kasih atau info rekening BCA 1234567890"
+                  className="w-full rounded-2xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent resize-y"
+                />
+              </div>
+
+              <div className="border-t border-line pt-2">
+                <ToggleRow
+                  id="receipt-show-brand"
+                  label='Tampilkan "by Esefha Labs" di kaki struk'
+                  checked={receiptSettings.showBrandFooter}
+                  onChange={(val) => updateSettings({showBrandFooter: val})}
+                />
+              </div>
+            </div>
+          </section>
+
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={handleResetDefaults}
+              className="w-full min-h-[48px] rounded-2xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+              <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Kembalikan ke bawaan</span>
+            </button>
+
+            {resetNotice && (
+              <p
+                role="status"
+                aria-live="polite"
+                className="rounded-2xl px-3.5 py-2.5 text-xs font-semibold border bg-ok-bg text-ok-fg border-ok-line text-center"
+              >
+                Tampilan struk dikembalikan ke pengaturan bawaan.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Live Sample Preview on same page */}
+        <aside className="lg:col-span-5 lg:sticky lg:top-4 space-y-3">
+          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-wide text-ink">
+                  Pratinjau Struk
+                </h3>
+                <p className="mt-0.5 text-xs text-muted">
+                  Berubah langsung memakai data contoh ({receiptSettings.paperWidth}).
+                </p>
+              </div>
+              <span className="font-kasir-num text-xs font-bold px-2.5 py-1 rounded-xl bg-surface-subtle border border-line text-ink">
+                {receiptSettings.paperWidth}
+              </span>
+            </div>
+
+            <div className="p-4 sm:p-5 bg-surface-subtle/60">
+              <ReceiptPaperPreview
+                transaction={sampleTransaction}
+                settings={settings}
+                receiptSettings={receiptSettings}
+                isSamplePreview
+              />
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+};

@@ -19,6 +19,7 @@ import {
   Monitor,
   Moon,
   Phone,
+  ReceiptText,
   RefreshCw,
   Shield,
   ShieldCheck,
@@ -61,6 +62,8 @@ import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
 import {PWAInstallButton} from './PWAInstallButton';
+import {ReceiptSettingsPage} from './ReceiptSettingsPage';
+import {saveReceiptSettings} from '../utils/receiptSettings';
 
 interface SettingsPageProps {
   settings: StoreSettings;
@@ -161,6 +164,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [showLicensePage, setShowLicensePage] = useState(false);
+  const [showReceiptSettingsPage, setShowReceiptSettingsPage] = useState(false);
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocType | null>(null);
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
 
@@ -179,6 +183,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   useEffect(() => {
     if (openLicenseNonce > 0) {
       setActiveLegalDoc(null);
+      setShowReceiptSettingsPage(false);
       setShowLicensePage(true);
       onConsumeLicenseNonce?.();
     }
@@ -187,6 +192,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   useEffect(() => {
     if (focusLoginNonce > 0) {
       setShowLicensePage(false);
+      setShowReceiptSettingsPage(false);
       setActiveLegalDoc(null);
       onConsumeFocusLoginNonce?.();
       window.setTimeout(() => {
@@ -392,6 +398,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       // Ganti seluruh data secara atomik di IndexedDB
       const restoredSettings = await restoreAllDataSnapshot(pendingRestore.snapshot);
+      if (pendingRestore.receiptSettings) {
+        saveReceiptSettings(pendingRestore.receiptSettings);
+      }
       onRestoreComplete(restoredSettings);
       setPendingRestore(null);
       setBackupStatus({
@@ -531,6 +540,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           userUid={firebaseUser?.uid}
           isLoggedIn={Boolean(firebaseUser)}
           onBack={() => setShowLicensePage(false)}
+        />
+      </div>
+    );
+  }
+
+  if (showReceiptSettingsPage) {
+    return (
+      <div className="font-kasir">
+        <ReceiptSettingsPage
+          settings={settings}
+          onBack={() => setShowReceiptSettingsPage(false)}
         />
       </div>
     );
@@ -979,6 +999,34 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </button>
             );
           })}
+        </div>
+      </section>
+
+      <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+              Pengaturan Struk
+            </h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Atur logo, kop usaha, catatan kaki, ukuran kertas 58/80 mm, dan info struk.
+            </p>
+          </div>
+          <ReceiptText className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+        </div>
+        <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs text-muted leading-relaxed">
+            Berlaku untuk pratinjau, cetak hitam putih, dan bagikan ke WhatsApp. Disimpan di
+            perangkat ini.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowReceiptSettingsPage(true)}
+            className="min-h-[44px] rounded-2xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <ReceiptText className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Buka Pengaturan Struk</span>
+          </button>
         </div>
       </section>
 

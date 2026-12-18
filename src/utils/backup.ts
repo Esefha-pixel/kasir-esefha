@@ -9,6 +9,11 @@ import {
   type TransactionRecord,
 } from '../db/indexedDb';
 import {THEMES, type ThemeId} from '../themes';
+import {
+  loadReceiptSettings,
+  normalizeReceiptSettings,
+  type ReceiptSettings,
+} from './receiptSettings';
 
 export const BACKUP_APP_ID = 'kasir-esefha';
 export const BACKUP_SCHEMA_VERSION = 1;
@@ -18,6 +23,7 @@ export interface KasirBackupFile {
   version: number;
   exportedAt: number;
   data: AllDatabaseSnapshot;
+  receiptSettings?: ReceiptSettings;
 }
 
 export interface ValidatedBackupPreview {
@@ -27,18 +33,23 @@ export interface ValidatedBackupPreview {
   productCount: number;
   transactionCount: number;
   snapshot: AllDatabaseSnapshot;
+  receiptSettings: ReceiptSettings | null;
 }
 
 const VALID_THEME_IDS = new Set<ThemeId>(THEMES.map((t) => t.id));
 const VALID_PRODUCT_TYPES = new Set<ProductType>(['produk', 'jasa']);
 const VALID_PAYMENT_METHODS = new Set<PaymentMethod>(['tunai', 'transfer', 'qris']);
 
-export function buildBackupPayload(snapshot: AllDatabaseSnapshot): KasirBackupFile {
+export function buildBackupPayload(
+  snapshot: AllDatabaseSnapshot,
+  receiptSettings: ReceiptSettings = loadReceiptSettings(),
+): KasirBackupFile {
   return {
     app: BACKUP_APP_ID,
     version: BACKUP_SCHEMA_VERSION,
     exportedAt: Date.now(),
     data: snapshot,
+    receiptSettings: normalizeReceiptSettings(receiptSettings),
   };
 }
 
@@ -327,6 +338,14 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
   const settings = normalizeSettings(parsed.data.settings);
   const products = parsed.data.products.map(normalizeProduct);
   const transactions = parsed.data.transactions.map(normalizeTransaction);
+  const rawReceiptSettings = isRecord(parsed.receiptSettings)
+    ? parsed.receiptSettings
+    : isRecord(parsed.data.receiptSettings)
+      ? parsed.data.receiptSettings
+      : null;
+  const receiptSettings = rawReceiptSettings
+    ? normalizeReceiptSettings(rawReceiptSettings)
+    : null;
 
   return {
     version: parsed.version,
@@ -342,5 +361,6 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
       products,
       transactions,
     },
+    receiptSettings,
   };
 }

@@ -534,13 +534,12 @@ html[data-font-size="sangat_besar"] {
 
 @media print {
   @page {
-    size: 58mm auto;
     margin: 0;
   }
 
   html,
   body {
-    width: 58mm;
+    width: auto;
     margin: 0;
     padding: 0;
     background: #ffffff !important;
@@ -555,10 +554,20 @@ html[data-font-size="sangat_besar"] {
     display: block !important;
     width: 58mm;
     padding: 3mm 3mm 6mm 3mm;
-    background: #ffffff;
-    color: #000000;
+    background: #ffffff !important;
+    color: #000000 !important;
     font-family: "Courier New", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 11px;
     line-height: 1.35;
+  }
+
+  .receipt-print-root.receipt-print-80mm {
+    width: 80mm;
+    padding: 4mm 4mm 8mm 4mm;
+  }
+
+  .receipt-print-root.receipt-print-font-besar {
+    font-size: 13px;
+    line-height: 1.4;
   }
 }
