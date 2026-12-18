@@ -73,3 +73,16 @@ export function buildWhatsAppOrderUrl(
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(pesan)}`;
 }
+
+export function buildWhatsAppDeleteRequestUrl(
+  namaUsaha: string,
+  uid: string | null | undefined,
+): string {
+  const digits = NOMOR_WHATSAPP.replace(/\D/g, '');
+  const cleanStoreName = namaUsaha.trim() || 'Kasir Esefha';
+  const kodeAkun = getKodeAkun(uid);
+
+  const pesan = `Halo, saya meminta penghapusan akun dan data cloud Kasir Esefha. Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`;
+
+  return `https://wa.me/${digits}?text=${encodeURIComponent(pesan)}`;
+}

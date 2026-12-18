@@ -3,8 +3,10 @@ import {
   AlertTriangle,
   Award,
   Check,
+  CheckCircle2,
   Cloud,
   Download,
+  ExternalLink,
   FileText,
   HelpCircle,
   ImagePlus,
@@ -12,12 +14,15 @@ import {
   List,
   LogIn,
   LogOut,
+  MessageCircle,
   RefreshCw,
   Shield,
   ShieldCheck,
   Store,
   Trash2,
   Upload,
+  WifiOff,
+  X,
 } from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 import {
@@ -43,6 +48,8 @@ import {resizeLogoFile} from '../utils/image';
 import {recordBackupCompleted} from '../utils/storagePersistence';
 import {checkIsAdmin, getTrialDaysRemaining, getTrialStatus} from '../db/firebaseSync';
 import {saveLegalConsent, type LegalDocType} from '../config/hukum';
+import {buildWhatsAppDeleteRequestUrl, getKodeAkun} from '../config/lisensi';
+import {useOnlineStatus} from '../hooks/useOnlineStatus';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
@@ -134,6 +141,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [showLicensePage, setShowLicensePage] = useState(false);
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocType | null>(null);
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
+
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+  const [isDeleteUnderstood, setIsDeleteUnderstood] = useState(false);
+  const [deleteModalBackupDone, setDeleteModalBackupDone] = useState(false);
+  const [deleteRequestSent, setDeleteRequestSent] = useState(false);
+
+  const isOnline = useOnlineStatus();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
@@ -366,6 +381,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       recordBackupCompleted();
       onBackupCompleted?.();
       setResetModalBackupDone(true);
+      setDeleteModalBackupDone(true);
     } catch {
       setResetStatus({
         type: 'error',
@@ -374,6 +390,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     } finally {
       setIsBackingUp(false);
     }
+  };
+
+  const openDeleteAccountModal = () => {
+    setDeleteConfirmInput('');
+    setIsDeleteUnderstood(false);
+    setDeleteModalBackupDone(false);
+    setShowDeleteAccountModal(true);
+  };
+
+  const closeDeleteAccountModal = () => {
+    setShowDeleteAccountModal(false);
+    setDeleteConfirmInput('');
+    setIsDeleteUnderstood(false);
+    setDeleteModalBackupDone(false);
   };
 
   const handleConfirmReset = async (event: React.FormEvent) => {
@@ -1002,6 +1032,39 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
+      <section className="bg-surface border border-line">
+        <div className="px-4 py-3 border-b border-line">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+            Minta Hapus Akun dan Data Cloud
+          </h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Ajukan penghapusan akun Google beserta salinan data usaha, produk, dan transaksi yang
+            tersimpan di cloud.
+          </p>
+        </div>
+
+        <div className="p-4 space-y-3">
+          <button
+            type="button"
+            onClick={openDeleteAccountModal}
+            className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-surface-subtle text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          >
+            <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Minta Hapus Akun dan Data Cloud</span>
+          </button>
+
+          {deleteRequestSent && (
+            <p
+              role="status"
+              aria-live="polite"
+              className="px-3.5 py-2.5 text-sm font-medium border bg-ok-bg text-ok-fg border-ok-line"
+            >
+              Permintaan dibuat. Mohon tunggu konfirmasi dari kami.
+            </p>
+          )}
+        </div>
+      </section>
+
       <footer className="pt-2 pb-4 text-center">
         <p className="text-sm font-medium text-muted">by Esefha Labs</p>
       </footer>
@@ -1189,6 +1252,187 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </form>
         </div>
       )}
+
+      {showDeleteAccountModal &&
+        (() => {
+          const isReadyToSend =
+            deleteConfirmInput.trim() === 'HAPUS' && isDeleteUnderstood && isOnline;
+          const waDeleteUrl = buildWhatsAppDeleteRequestUrl(
+            settings.namaUsaha,
+            firebaseUser?.uid,
+          );
+          const kodeAkun = getKodeAkun(firebaseUser?.uid);
+
+          return (
+            <div
+              className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-account-title"
+            >
+              <div className="w-full max-w-md bg-surface border border-line text-ink p-5 space-y-4 max-h-[92dvh] overflow-y-auto">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 bg-danger-bg text-danger-fg flex items-center justify-center shrink-0">
+                      <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 id="delete-account-title" className="text-base font-bold text-ink">
+                        Minta Hapus Akun dan Data Cloud
+                      </h3>
+                      <p className="mt-0.5 text-xs text-muted">
+                        Kode akun: <span className="font-mono font-semibold text-ink">{kodeAkun}</span>
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeDeleteAccountModal}
+                    aria-label="Tutup dialog"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {!isOnline && (
+                  <div
+                    role="status"
+                    className="bg-warn-bg border border-warn-line text-warn-fg px-3 py-2 text-xs font-medium flex items-center gap-2"
+                  >
+                    <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Anda sedang offline. Pengiriman permintaan butuh internet.</span>
+                  </div>
+                )}
+
+                <div className="bg-surface-subtle border border-line p-3.5 space-y-2 text-xs sm:text-sm text-ink leading-relaxed">
+                  <ul className="list-disc pl-4 space-y-1.5">
+                    <li>
+                      Data cloud dan akun akan dihapus oleh pengelola maksimal{' '}
+                      <strong>14 hari</strong> setelah permintaan diverifikasi.
+                    </li>
+                    <li>
+                      Data di perangkat ini <strong>TIDAK ikut terhapus otomatis</strong> (gunakan{' '}
+                      <strong>Reset Data</strong> jika ingin menghapus data lokal).
+                    </li>
+                    <li>
+                      <strong>Lisensi pada akun ini ikut hilang</strong> dan tidak dapat dipulihkan.
+                    </li>
+                    <li>
+                      Disarankan untuk mengunduh cadangan data terlebih dahulu sebelum mengirim
+                      permintaan.
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="bg-surface-subtle border border-line p-3 space-y-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadBackupBeforeReset}
+                    disabled={isBackingUp}
+                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{isBackingUp ? 'Menyiapkan Backup...' : 'Unduh Backup'}</span>
+                  </button>
+                  {deleteModalBackupDone && (
+                    <p className="text-xs font-semibold text-ok-fg flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>File backup berhasil diunduh.</span>
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="delete-account-confirm-input"
+                    className="block text-sm font-semibold text-ink mb-1.5"
+                  >
+                    Ketik <strong className="font-mono text-danger-fg">HAPUS</strong> untuk melanjutkan
+                  </label>
+                  <input
+                    id="delete-account-confirm-input"
+                    type="text"
+                    value={deleteConfirmInput}
+                    onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                    placeholder="HAPUS"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="w-full min-h-[44px] bg-field border border-line px-3.5 py-2 text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-ink"
+                  />
+                </div>
+
+                <label
+                  htmlFor="delete-account-understood"
+                  className="flex items-start gap-2.5 bg-surface-subtle border border-line px-3 py-2.5 cursor-pointer select-none"
+                >
+                  <input
+                    id="delete-account-understood"
+                    type="checkbox"
+                    checked={isDeleteUnderstood}
+                    onChange={(e) => setIsDeleteUnderstood(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-accent cursor-pointer"
+                  />
+                  <span className="text-xs text-ink leading-relaxed">
+                    Saya mengerti bahwa akun, data cloud, dan lisensi pada akun ini akan dihapus
+                    permanen dan tidak dapat dipulihkan.
+                  </span>
+                </label>
+
+                {deleteRequestSent && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className="px-3.5 py-2.5 text-sm font-medium border bg-ok-bg text-ok-fg border-ok-line"
+                  >
+                    Permintaan dibuat. Mohon tunggu konfirmasi dari kami.
+                  </p>
+                )}
+
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={closeDeleteAccountModal}
+                      className="flex-1 min-h-[44px] bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
+                    >
+                      Tutup
+                    </button>
+
+                    {isReadyToSend ? (
+                      <a
+                        href={waDeleteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setDeleteRequestSent(true)}
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-red-700 text-white px-3 text-sm font-bold hover:bg-red-800 transition-colors cursor-pointer"
+                      >
+                        <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>Kirim Permintaan</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-red-700 text-white px-3 text-sm font-bold opacity-40 cursor-not-allowed"
+                      >
+                        <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>Kirim Permintaan</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {!isOnline && (
+                    <p className="text-[11px] text-right text-muted font-medium">
+                      Butuh internet untuk mengirim permintaan
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
     </div>
   );
 };

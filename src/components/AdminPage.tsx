@@ -20,6 +20,7 @@ import {
 } from 'firebase/firestore';
 import {auth, db} from '../firebase';
 import {checkIsAdmin} from '../db/firebaseSync';
+import {getKodeAkun} from '../config/lisensi';
 import {formatDateTimeId} from '../utils/format';
 
 interface AdminPageProps {
@@ -164,9 +165,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return users;
-    return users.filter(
-      (u) => u.email.toLowerCase().includes(q) || u.displayName.toLowerCase().includes(q) || u.uid.toLowerCase().includes(q),
-    );
+    return users.filter((u) => {
+      const last6 = getKodeAkun(u.uid).toLowerCase();
+      return (
+        last6.includes(q) ||
+        u.uid.toLowerCase().includes(q) ||
+        u.displayName.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q)
+      );
+    });
   }, [users, searchQuery]);
 
   if (!authReady || isCheckingAdmin) {
@@ -270,7 +277,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari user berdasarkan email atau nama..."
+            placeholder="Cari 6 karakter terakhir UID, nama, atau email..."
+            aria-label="Cari pengguna berdasarkan 6 karakter terakhir UID, nama, atau email"
             className="w-full min-h-[44px] bg-surface border border-line pl-9 pr-3 py-2 text-xs sm:text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
           />
         </div>
@@ -330,6 +338,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                     {!isLifetime && userItem.trialEndsAtMs > 0 && (
                       <span>Batas Trial: {formatDateTimeId(userItem.trialEndsAtMs)}</span>
                     )}
+                    <span className="text-[11px] font-mono text-ink/80">
+                      Kode akun: {getKodeAkun(userItem.uid)}
+                    </span>
                     <span className="text-[10px] opacity-70 font-mono">UID: {userItem.uid.slice(0, 10)}...</span>
                   </div>
                 </div>
