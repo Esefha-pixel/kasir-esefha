@@ -16,6 +16,7 @@ import {AdminPage} from './components/AdminPage';
 import {DemoLimitModal} from './components/DemoLimitModal';
 import {HelpModal} from './components/HelpModal';
 import {MigrateDemoDataModal} from './components/MigrateDemoDataModal';
+import {PwaLandingGate} from './components/PwaLandingGate';
 import {HistoryPage} from './components/HistoryPage';
 import {OnboardingModal} from './components/OnboardingModal';
 import {ProductsPage} from './components/ProductsPage';
@@ -144,6 +145,33 @@ export default function App() {
     loadDisplayStylePreference(),
   );
   const hasActiveTransactionRef = useRef(false);
+
+  const [isDesktopWeb, setIsDesktopWeb] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & {standalone?: boolean}).standalone === true;
+    const isWideScreen = window.innerWidth >= 1024;
+    const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+      navigator.userAgent,
+    );
+    return isWideScreen && !isStandalone && !isMobileDevice;
+  });
+
+  useEffect(() => {
+    const handleResize = () => {
+      const isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (navigator as Navigator & {standalone?: boolean}).standalone === true;
+      const isWideScreen = window.innerWidth >= 1024;
+      const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+        navigator.userAgent,
+      );
+      setIsDesktopWeb(isWideScreen && !isStandalone && !isMobileDevice);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const isOnline = useOnlineStatus();
   const {needRefresh, isUpdating, applyUpdate} = usePWAUpdate();
@@ -592,6 +620,22 @@ export default function App() {
     return (
       <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
         <AdminPage onBack={navigateFromAdmin} />
+      </div>
+    );
+  }
+
+  if (isDesktopWeb && !trialStatus.isLifetimeLicensed && !isAdminRoute) {
+    return (
+      <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
+        <PwaLandingGate
+          onGoogleSignIn={handleGoogleSignIn}
+          onOpenLicense={handleOpenLicensePage}
+          onInstallPwa={() => {
+            if (typeof window !== 'undefined') {
+              window.alert('Silakan pilih opsi "Install App" atau "Add to Home Screen" dari menu browser Anda untuk menggunakan Kasir Esefha sebagai aplikasi PWA seluler.');
+            }
+          }}
+        />
       </div>
     );
   }
