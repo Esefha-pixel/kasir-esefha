@@ -1,11 +1,13 @@
 import type {User} from 'firebase/auth';
 import {
   AlertTriangle,
+  ArrowLeft,
   Award,
   BarChart3,
   Camera,
   Check,
   CheckCircle2,
+  ChevronRight,
   Cloud,
   Download,
   ExternalLink,
@@ -32,7 +34,6 @@ import {
   Trash2,
   Type,
   Upload,
-  Users,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -202,6 +203,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const resettingLockRef = useRef(false);
 
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [activeSection, setActiveSection] = useState<
+    | 'profil'
+    | 'branding'
+    | 'gaya'
+    | 'tema'
+    | 'kasir'
+    | 'cadangan'
+    | 'akun'
+    | 'kebijakan'
+    | 'reset'
+    | 'hapus_akun'
+    | null
+  >(null);
   const [showLicensePage, setShowLicensePage] = useState(false);
   const [showReceiptSettingsPage, setShowReceiptSettingsPage] = useState(false);
   const [showIconPreviewPage, setShowIconPreviewPage] = useState(false);
@@ -223,11 +237,31 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const loginSectionRef = useRef<HTMLElement | null>(null);
 
+  const openSection = (
+    section:
+      | 'profil'
+      | 'branding'
+      | 'gaya'
+      | 'tema'
+      | 'kasir'
+      | 'cadangan'
+      | 'akun'
+      | 'kebijakan'
+      | 'reset'
+      | 'hapus_akun',
+  ) => {
+    setActiveSection(section);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({top: 0});
+    }
+  };
+
   useEffect(() => {
     if (openLicenseNonce > 0) {
       setActiveLegalDoc(null);
       setShowReceiptSettingsPage(false);
       setShowIconPreviewPage(false);
+      setActiveSection(null);
       setShowLicensePage(true);
       onConsumeLicenseNonce?.();
     }
@@ -239,6 +273,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setShowReceiptSettingsPage(false);
       setShowIconPreviewPage(false);
       setActiveLegalDoc(null);
+      setActiveSection('akun');
       onConsumeFocusLoginNonce?.();
       window.setTimeout(() => {
         loginSectionRef.current?.scrollIntoView({behavior: 'smooth', block: 'center'});
@@ -727,96 +762,263 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     !isBusinessActive &&
     !currentTrialStatus.isRegularActive;
 
-  const licenseSummaryLabel = isDeveloper
-    ? 'Developer (Akses penuh semua fitur)'
+  const activeSectionTitleMap: Record<NonNullable<typeof activeSection>, string> = {
+    profil: 'Profil Usaha',
+    branding: 'Branding Header & Login',
+    gaya: 'Gaya Tampilan',
+    tema: 'Tema & Warna',
+    kasir: 'Tampilan Kasir',
+    cadangan: 'Cadangan Data',
+    akun: 'Akun & Cloud',
+    kebijakan: 'Kebijakan & Ketentuan',
+    reset: 'Reset Data',
+    hapus_akun: 'Hapus Akun & Cloud',
+  };
+
+  const activeThemeShortLabel = getThemeById(settings.themeId).shortName;
+  const activeStyleLabel =
+    displayStyle === 'ringkas' ? 'Ringkas' : displayStyle === 'besar' ? 'Besar' : 'Nyaman';
+  const activeLayoutLabel = settings.cashierLayout === 'kotak' ? 'Kotak' : 'Daftar';
+  const shortLicenseBadge = isDeveloper
+    ? 'Developer'
     : isBusinessActive
-      ? `Akun Bisnis aktif (sisa ${Math.max(0, currentTrialDays)} hari)`
+      ? 'Akun Bisnis'
       : isRegularActive
-        ? 'Akun Reguler aktif'
+        ? 'Akun Reguler'
         : isBusinessExpired
-          ? 'Masa aktif Akun Bisnis berakhir'
+          ? 'Bisnis Habis'
           : currentTrialStatus.isExpired
-            ? 'Trial berakhir'
+            ? 'Trial Habis'
             : firebaseUser
-              ? `Trial, sisa ${Math.max(0, currentTrialDays)} hari`
-              : 'Mode Demo';
+              ? `Trial ${Math.max(0, currentTrialDays)} hr`
+              : 'Demo';
+
+  const renderMenuRow = (item: {
+    key: string;
+    label: string;
+    value?: string;
+    icon: React.ComponentType<{className?: string}>;
+    danger?: boolean;
+    onClick: () => void;
+  }) => {
+    const Icon = item.icon;
+    return (
+      <button
+        key={item.key}
+        type="button"
+        onClick={item.onClick}
+        className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-surface-subtle/70 active:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span
+            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+              item.danger
+                ? 'bg-danger-bg text-danger-fg'
+                : 'bg-accent-soft/75 text-accent-soft-fg'
+            }`}
+            aria-hidden="true"
+          >
+            <Icon className="w-4 h-4" />
+          </span>
+          <span
+            className={`text-sm font-semibold truncate ${
+              item.danger ? 'text-danger-fg' : 'text-ink'
+            }`}
+          >
+            {item.label}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {item.value && (
+            <span
+              className={`text-xs font-medium truncate max-w-[120px] ${
+                item.key === 'lisensi' && isDeveloper
+                  ? 'text-accent font-semibold'
+                  : 'text-muted'
+              }`}
+            >
+              {item.value}
+            </span>
+          )}
+          <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+        </div>
+      </button>
+    );
+  };
 
   return (
     <div className="font-kasir ui-stack">
-      {!isStaffSession && (
-        <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-          <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Lisensi</h2>
-              <p className="mt-0.5 text-xs text-muted">
-                Status akses aplikasi dan pilihan paket Kasir Esefha.
+      {activeSection === null ? (
+        <>
+          {(!isStaffSession || Boolean(onSwitchCashier)) && (
+            <div className="space-y-1.5">
+              <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+                Akun &amp; Paket
               </p>
+              <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+                {!isStaffSession &&
+                  renderMenuRow({
+                    key: 'lisensi',
+                    label: 'Lisensi',
+                    value: shortLicenseBadge,
+                    icon: Award,
+                    onClick: () => setShowLicensePage(true),
+                  })}
+                {hasFullAccess &&
+                  !isStaffSession &&
+                  onOpenMonitoring &&
+                  renderMenuRow({
+                    key: 'monitoring',
+                    label: 'Monitoring & Staff',
+                    icon: BarChart3,
+                    onClick: () => onOpenMonitoring('monitoring'),
+                  })}
+                {!isStaffSession &&
+                  renderMenuRow({
+                    key: 'akun',
+                    label: 'Akun & Cloud',
+                    value: firebaseUser ? 'Terhubung' : undefined,
+                    icon: Cloud,
+                    onClick: () => openSection('akun'),
+                  })}
+                {isAdminUser &&
+                  onOpenAdmin &&
+                  renderMenuRow({
+                    key: 'admin',
+                    label: 'Dashboard Admin',
+                    icon: ShieldCheck,
+                    onClick: onOpenAdmin,
+                  })}
+                {onSwitchCashier &&
+                  renderMenuRow({
+                    key: 'shift',
+                    label: 'Ganti Shift',
+                    value: activeCashier?.staffName || undefined,
+                    icon: LogOut,
+                    onClick: onSwitchCashier,
+                  })}
+              </div>
             </div>
-            <Award className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-          </div>
-          <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <p className="text-xs text-muted">Status saat ini</p>
-              <p
-                className={`text-sm font-bold ${
-                  isDeveloper
-                    ? 'text-accent'
-                    : isBusinessActive || isRegularActive
-                      ? 'text-ok-fg'
-                      : currentTrialStatus.isExpired
-                        ? 'text-danger-fg'
-                        : 'text-ink'
-                }`}
-              >
-                {licenseSummaryLabel}
-              </p>
+          )}
+
+          <div className="space-y-1.5">
+            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+              Usaha &amp; Tampilan
+            </p>
+            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+              {renderMenuRow({
+                key: 'profil',
+                label: 'Profil Usaha',
+                icon: Store,
+                onClick: () => openSection('profil'),
+              })}
+              {!isStaffSession &&
+                renderMenuRow({
+                  key: 'branding',
+                  label: 'Branding Header & Login',
+                  icon: ImageIcon,
+                  onClick: () => openSection('branding'),
+                })}
+              {renderMenuRow({
+                key: 'gaya',
+                label: 'Gaya Tampilan',
+                value: activeStyleLabel,
+                icon: Type,
+                onClick: () => openSection('gaya'),
+              })}
+              {renderMenuRow({
+                key: 'tema',
+                label: 'Tema & Warna',
+                value: activeThemeShortLabel,
+                icon: Sun,
+                onClick: () => openSection('tema'),
+              })}
+              {renderMenuRow({
+                key: 'kasir',
+                label: 'Tampilan Kasir',
+                value: activeLayoutLabel,
+                icon: LayoutGrid,
+                onClick: () => openSection('kasir'),
+              })}
+              {renderMenuRow({
+                key: 'struk',
+                label: 'Pengaturan Struk',
+                icon: ReceiptText,
+                onClick: () => setShowReceiptSettingsPage(true),
+              })}
             </div>
-            <button
-              type="button"
-              onClick={() => setShowLicensePage(true)}
-              className="min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Buka Halaman Lisensi</span>
-            </button>
           </div>
-        </section>
+
+          <div className="space-y-1.5">
+            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+              Data &amp; Keamanan
+            </p>
+            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+              {renderMenuRow({
+                key: 'cadangan',
+                label: 'Cadangan Data',
+                icon: Download,
+                onClick: () => openSection('cadangan'),
+              })}
+              {!isStaffSession &&
+                renderMenuRow({
+                  key: 'reset',
+                  label: 'Reset Data',
+                  icon: RotateCcw,
+                  danger: true,
+                  onClick: () => openSection('reset'),
+                })}
+              {!isStaffSession &&
+                renderMenuRow({
+                  key: 'hapus_akun',
+                  label: 'Hapus Akun & Cloud',
+                  icon: Trash2,
+                  danger: true,
+                  onClick: () => openSection('hapus_akun'),
+                })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+              Informasi
+            </p>
+            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+              {renderMenuRow({
+                key: 'kebijakan',
+                label: 'Kebijakan & Ketentuan',
+                icon: Shield,
+                onClick: () => openSection('kebijakan'),
+              })}
+              {onOpenHelp &&
+                renderMenuRow({
+                  key: 'bantuan',
+                  label: 'Bantuan',
+                  icon: HelpCircle,
+                  onClick: onOpenHelp,
+                })}
+            </div>
+          </div>
+
+          <PWAInstallButton />
+        </>
+      ) : (
+        <div className="flex items-center gap-3 pb-1">
+          <button
+            type="button"
+            onClick={() => setActiveSection(null)}
+            aria-label="Kembali ke daftar Pengaturan"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+            {activeSectionTitleMap[activeSection]}
+          </h2>
+        </div>
       )}
 
-      {hasFullAccess && !isStaffSession && onOpenMonitoring && (
-        <section className="bg-surface border border-accent/40 rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-          <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2 bg-accent-soft/25">
-            <div>
-              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
-                Monitoring &amp; Kelola Staff
-              </h2>
-              <p className="mt-0.5 text-xs text-muted">
-                Pantau omzet per kasir, pembatalan, dan atur hingga 9 akun staff dengan PIN.
-              </p>
-            </div>
-            <BarChart3 className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-          </div>
-          <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => onOpenMonitoring('monitoring')}
-              className="min-h-[46px] rounded-xl bg-accent text-accent-fg px-4 py-2 text-sm font-bold inline-flex items-center justify-center gap-2 hover:bg-accent-hover cursor-pointer"
-            >
-              <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Dashboard Monitoring</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenMonitoring('staff')}
-              className="min-h-[46px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-bold inline-flex items-center justify-center gap-2 hover:border-ink/40 cursor-pointer"
-            >
-              <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Kelola Staff (maks. 9)</span>
-            </button>
-          </div>
-        </section>
-      )}
-
+      {activeSection === 'profil' && (
       <section className="bg-profile border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-2">
           <h2 className="text-base font-bold tracking-tight text-ink">Profil Usaha</h2>
@@ -1052,8 +1254,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </button>
         </form>
       </section>
+      )}
 
-      {!isStaffSession && (
+      {activeSection === 'branding' && !isStaffSession && (
         <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
           <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
             <div>
@@ -1209,6 +1412,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </section>
       )}
 
+      {activeSection === 'gaya' && (
       <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="ui-card-pad border-b border-line flex items-center justify-between gap-2">
           <div>
@@ -1363,7 +1567,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </div>
       </section>
+      )}
 
+      {activeSection === 'tema' && (
       <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="px-5 py-4 border-b border-line">
           <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
@@ -1584,7 +1790,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </div>
       </section>
+      )}
 
+      {activeSection === 'kasir' && (
       <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="px-5 py-4 border-b border-line">
           <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Tampilan Kasir</h2>
@@ -1638,35 +1846,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           })}
         </div>
       </section>
+      )}
 
-      <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
-              Pengaturan Struk
-            </h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Atur logo, kop usaha, catatan kaki, ukuran kertas 58/80 mm, dan info struk.
-            </p>
-          </div>
-          <ReceiptText className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-        </div>
-        <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p className="text-xs text-muted leading-relaxed">
-            Berlaku untuk pratinjau, cetak hitam putih, dan bagikan ke WhatsApp. Disimpan di
-            perangkat ini.
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowReceiptSettingsPage(true)}
-            className="min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <ReceiptText className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Buka Pengaturan Struk</span>
-          </button>
-        </div>
-      </section>
-
+      {activeSection === 'cadangan' && (
       <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="px-5 py-4 border-b border-line">
           <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Cadangan Data</h2>
@@ -1723,29 +1905,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           )}
         </div>
       </section>
-
-      {onSwitchCashier && (
-        <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-          <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wide text-muted">Sesi Kasir Aktif</p>
-              <p className="text-sm font-bold text-ink mt-0.5">
-                {activeCashier?.staffName || 'Owner'} ({activeCashier?.role === 'staff' ? 'Staff' : activeCashier?.role === 'demo' ? 'Mode Demo' : 'Owner'})
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onSwitchCashier}
-              className="min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 cursor-pointer"
-            >
-              <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Ganti Shift / Ke Halaman Login</span>
-            </button>
-          </div>
-        </section>
       )}
 
-      {!isStaffSession && (
+      {activeSection === 'akun' && !isStaffSession && (
         <section id="cloud-login-section" ref={loginSectionRef} className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
           <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
             <div>
@@ -1908,8 +2070,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </section>
       )}
 
-      <PWAInstallButton />
-
+      {activeSection === 'kebijakan' && (
       <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="px-5 py-4 border-b border-line">
           <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
@@ -1938,20 +2099,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </button>
         </div>
       </section>
-
-      {onOpenHelp && (
-        <button
-          type="button"
-          onClick={onOpenHelp}
-          className="w-full min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface border border-line text-ink px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink shadow-[0_1px_2px_rgba(23,43,77,0.03)]"
-        >
-          <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Bantuan &amp; Panduan Penggunaan</span>
-        </button>
       )}
 
       {!isStaffSession && (
         <>
+          {activeSection === 'reset' && (
           <section className="bg-surface border border-danger-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
             <div className="px-5 py-4 border-b border-danger-line">
               <h2 className="text-sm font-bold uppercase tracking-wide text-danger-fg">Reset Data</h2>
@@ -1999,7 +2151,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               )}
             </div>
           </section>
+          )}
 
+          {activeSection === 'hapus_akun' && (
           <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
             <div className="px-5 py-4 border-b border-line">
               <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
@@ -2032,6 +2186,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               )}
             </div>
           </section>
+          )}
         </>
       )}
 
