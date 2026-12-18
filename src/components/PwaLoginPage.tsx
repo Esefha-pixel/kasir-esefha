@@ -3,6 +3,7 @@ import {
   ArrowRight,
   KeyRound,
   LogIn,
+  LogOut,
   PlayCircle,
   Store,
   UserCheck,
@@ -24,6 +25,7 @@ interface PwaLoginPageProps {
   isSigningIn?: boolean;
   statusMessage?: string | null;
   onOwnerGoogleSignIn: () => void;
+  onOwnerSignOut?: () => void;
   onContinueAsOwner: () => void;
   onStaffAuthenticated: (session: ActiveCashierSession) => void;
   onEnterDemoMode: () => void;
@@ -39,6 +41,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   isSigningIn = false,
   statusMessage = null,
   onOwnerGoogleSignIn,
+  onOwnerSignOut,
   onContinueAsOwner,
   onStaffAuthenticated,
   onEnterDemoMode,
@@ -251,6 +254,17 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                       <span>Lanjut sebagai Owner</span>
                       <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                     </button>
+                    {onOwnerSignOut && (
+                      <button
+                        type="button"
+                        onClick={onOwnerSignOut}
+                        disabled={isSigningIn}
+                        className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-xs font-bold flex items-center justify-center gap-2 hover:border-danger-line hover:text-danger-fg transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>Keluar Akun Google</span>
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-3">

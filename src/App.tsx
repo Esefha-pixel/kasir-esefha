@@ -949,6 +949,7 @@ export default function App() {
           isSigningIn={isSyncingCloud}
           statusMessage={pwaLoginNotice}
           onOwnerGoogleSignIn={() => void handleGoogleSignIn(false)}
+          onOwnerSignOut={() => void handleGoogleSignOut()}
           onContinueAsOwner={handleContinueAsOwner}
           onStaffAuthenticated={handleStaffAuthenticated}
           onEnterDemoMode={handleEnterDemoMode}
@@ -1079,7 +1080,7 @@ export default function App() {
               </button>
             )}
 
-            {isStandaloneMode && (
+            {isStandaloneMode ? (
               <button
                 type="button"
                 onClick={handleSwitchCashier}
@@ -1093,6 +1094,22 @@ export default function App() {
                 <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="hidden md:inline">Ganti Shift</span>
               </button>
+            ) : (
+              firebaseUser && (
+                <button
+                  type="button"
+                  onClick={() => void handleGoogleSignOut()}
+                  aria-label="Keluar akun Google"
+                  className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                    hasCustomHeaderBanner
+                      ? 'bg-white/15 border-white/30 text-white hover:bg-white/25'
+                      : 'bg-surface-subtle border-line text-ink hover:border-danger-line hover:text-danger-fg'
+                  }`}
+                >
+                  <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="hidden md:inline">Keluar</span>
+                </button>
+              )
             )}
 
             <button
