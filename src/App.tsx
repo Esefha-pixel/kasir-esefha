@@ -15,6 +15,7 @@ import {CashierPage} from './components/CashierPage';
 import {AdminPage} from './components/AdminPage';
 import {DemoLimitModal} from './components/DemoLimitModal';
 import {HelpModal} from './components/HelpModal';
+import {MigrateDemoDataModal} from './components/MigrateDemoDataModal';
 import {HistoryPage} from './components/HistoryPage';
 import {OnboardingModal} from './components/OnboardingModal';
 import {ProductsPage} from './components/ProductsPage';
@@ -124,6 +125,10 @@ export default function App() {
     isOpen: boolean;
     reason: 'transaction' | 'product';
   }>({isOpen: false, reason: 'transaction'});
+  const [migrateModal, setMigrateModal] = useState<{
+    isOpen: boolean;
+    user: User | null;
+  }>({isOpen: false, user: null});
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const path = window.location.pathname;
@@ -304,6 +309,44 @@ export default function App() {
     setDemoModal((prev) => ({...prev, isOpen: false}));
   }, []);
 
+  const handleConfirmMigrateDemo = async () => {
+    const user = migrateModal.user;
+    setMigrateModal({isOpen: false, user: null});
+    if (!user) return;
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
+      window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
+    }
+    setFirebaseUser(user);
+    if (user.emailVerified && navigator.onLine) {
+      await runCloudSync(true);
+    }
+    void refreshCounts();
+  };
+
+  const handleDiscardLocalDemo = async () => {
+    const user = migrateModal.user;
+    setMigrateModal({isOpen: false, user: null});
+    if (!user) return;
+    try {
+      const freshSettings = await clearAllLocalDataForAccountSwitch();
+      setSettings(freshSettings);
+      window.localStorage.removeItem('kasir_esefha_cloud_outbox_v1');
+      window.localStorage.removeItem('kasir_esefha_cloud_last_sync_v1');
+    } catch {
+      // ignore
+    }
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
+      window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
+    }
+    setFirebaseUser(user);
+    if (user.emailVerified && navigator.onLine) {
+      await runCloudSync(false);
+    }
+    void refreshCounts();
+  };
+
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       setAuthReady(true);
@@ -320,19 +363,41 @@ export default function App() {
             } catch {
               // ignore
             }
+            window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
+            window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
+            setFirebaseUser(user);
+            setDemoModal((prev) => ({...prev, isOpen: false}));
+            if (user.emailVerified && navigator.onLine) {
+              void runCloudSync(false);
+            }
+          } else if (!storedUid || storedUid === 'demo') {
+            const counts = await getDataCounts();
+            if (counts.productCount > 0 || counts.transactionCount > 0) {
+              setMigrateModal({isOpen: true, user});
+              return;
+            } else {
+              window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
+              window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
+              setFirebaseUser(user);
+              setDemoModal((prev) => ({...prev, isOpen: false}));
+              if (user.emailVerified && navigator.onLine) {
+                void runCloudSync(false);
+              }
+            }
+          } else {
+            window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
+            window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
+            setFirebaseUser(user);
+            setDemoModal((prev) => ({...prev, isOpen: false}));
+            if (user.emailVerified && navigator.onLine) {
+              void runCloudSync(false);
+            }
           }
-          window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
-          window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
-        }
-        setFirebaseUser(user);
-        setDemoModal((prev) => ({...prev, isOpen: false}));
-        if (user.emailVerified && navigator.onLine) {
-          void runCloudSync(false);
         }
       } else {
         if (typeof window !== 'undefined') {
           window.localStorage.removeItem('kasir_esefha_has_logged_in');
-          window.localStorage.removeItem('kasir_esefha_active_uid');
+          window.localStorage.setItem('kasir_esefha_active_uid', 'demo');
           window.localStorage.removeItem('kasir_esefha_cloud_outbox_v1');
           window.localStorage.removeItem('kasir_esefha_cloud_last_sync_v1');
         }
@@ -834,6 +899,14 @@ export default function App() {
         onClose={handleCloseDemoLimit}
         onGoogleSignIn={handleGoogleSignIn}
         isSigningIn={isSyncingCloud}
+      />
+
+      <MigrateDemoDataModal
+        isOpen={migrateModal.isOpen}
+        userEmail={migrateModal.user?.email || 'Akun Google'}
+        onConfirmMigrate={handleConfirmMigrateDemo}
+        onDiscardLocal={handleDiscardLocalDemo}
+        onClose={() => setMigrateModal({isOpen: false, user: null})}
       />
 
       <nav

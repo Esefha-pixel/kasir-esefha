@@ -157,6 +157,19 @@ function emitLocalChange(event: LocalChangeEvent): void {
   }
 }
 
+function getDatabaseName(): string {
+  if (typeof window === 'undefined') return 'kasir_esefha_db';
+  try {
+    const activeUid = window.localStorage.getItem('kasir_esefha_active_uid');
+    if (activeUid && activeUid !== 'demo' && activeUid.length > 0) {
+      return `kasir_esefha_db_${activeUid}`;
+    }
+  } catch {
+    // ignore
+  }
+  return 'kasir_esefha_db_demo';
+}
+
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
@@ -164,7 +177,8 @@ function openDatabase(): Promise<IDBDatabase> {
       return;
     }
 
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const dbName = getDatabaseName();
+    const request = indexedDB.open(dbName, DB_VERSION);
 
     request.onupgradeneeded = () => {
       const db = request.result;
