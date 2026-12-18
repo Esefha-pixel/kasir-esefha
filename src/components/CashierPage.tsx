@@ -43,6 +43,7 @@ interface CashierPageProps {
   isDemoMode?: boolean;
   transactionCount?: number;
   onOpenDemoLimit?: (reason: 'transaction' | 'product') => void;
+  onOpenLicense?: () => void;
 }
 
 interface CartEntry {
@@ -75,6 +76,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   isDemoMode = false,
   transactionCount = 0,
   onOpenDemoLimit,
+  onOpenLicense,
 }) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [soldCounts, setSoldCounts] = useState<Map<string, number>>(() => new Map());
@@ -657,7 +659,18 @@ export const CashierPage: React.FC<CashierPageProps> = ({
           role="alert"
           className="animate-pop-in flex items-center justify-between gap-2 bg-danger-bg text-danger-fg border border-danger-line px-3 py-2 text-xs sm:text-sm font-medium"
         >
-          <span>{errorMessage}</span>
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span>{errorMessage}</span>
+            {isTrialExpired && onOpenLicense && (
+              <button
+                type="button"
+                onClick={onOpenLicense}
+                className="underline font-bold cursor-pointer"
+              >
+                Buka Halaman Lisensi →
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
@@ -1033,9 +1046,18 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                 {errorMessage && (
                   <div
                     role="alert"
-                    className="bg-danger-bg text-danger-fg border border-danger-line px-3 py-2 text-xs sm:text-sm font-medium"
+                    className="bg-danger-bg text-danger-fg border border-danger-line px-3 py-2 text-xs sm:text-sm font-medium flex flex-wrap items-center justify-between gap-2"
                   >
-                    {errorMessage}
+                    <span>{errorMessage}</span>
+                    {isTrialExpired && onOpenLicense && (
+                      <button
+                        type="button"
+                        onClick={onOpenLicense}
+                        className="underline font-bold cursor-pointer"
+                      >
+                        Buka Halaman Lisensi →
+                      </button>
+                    )}
                   </div>
                 )}
 

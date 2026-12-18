@@ -86,6 +86,7 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [openAddProductNonce, setOpenAddProductNonce] = useState(0);
+  const [openLicenseNonce, setOpenLicenseNonce] = useState(0);
   const [backupReminder, setBackupReminder] = useState<BackupReminderInfo>({
     shouldRemind: false,
     daysSinceBackup: 0,
@@ -151,6 +152,11 @@ export default function App() {
       window.location.hash = '';
     }
     setIsAdminRoute(false);
+  }, []);
+
+  const handleOpenLicensePage = useCallback(() => {
+    setActiveTab('pengaturan');
+    setOpenLicenseNonce((prev) => prev + 1);
   }, []);
 
   useEffect(() => {
@@ -587,13 +593,24 @@ export default function App() {
         {trialStatus.isWriteLocked && (
           <div
             role="alert"
-            className="bg-danger-bg border border-danger-line text-danger-fg px-4 py-3 text-sm font-bold flex items-center gap-2"
+            className="bg-danger-bg border border-danger-line text-danger-fg px-4 py-3 text-sm font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
           >
-            <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
-            <span>
-              {trialStatus.lockReason ??
-                '⚠️ Fitur transaksi dan produk baru dikunci. Silakan hubungkan internet atau hubungi admin.'}
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span>
+                {trialStatus.lockReason ??
+                  '⚠️ Fitur transaksi dan produk baru dikunci. Silakan hubungkan internet atau buka halaman Lisensi.'}
+              </span>
+            </div>
+            {trialStatus.isExpired && !trialStatus.isClockTampered && !trialStatus.isOfflineExpired && (
+              <button
+                type="button"
+                onClick={handleOpenLicensePage}
+                className="min-h-[38px] px-3 py-1.5 bg-surface text-danger-fg border border-danger-line text-xs font-bold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-center"
+              >
+                Buka Halaman Lisensi →
+              </button>
+            )}
           </div>
         )}
 
@@ -621,6 +638,7 @@ export default function App() {
                 isDemoMode={isDemoMode}
                 transactionCount={dataCounts.transactionCount}
                 onOpenDemoLimit={handleOpenDemoLimit}
+                onOpenLicense={handleOpenLicensePage}
               />
             )}
 
@@ -632,6 +650,7 @@ export default function App() {
                 isTrialExpired={trialStatus.isWriteLocked}
                 isDemoMode={isDemoMode}
                 onOpenDemoLimit={handleOpenDemoLimit}
+                onOpenLicense={handleOpenLicensePage}
               />
             )}
 
@@ -660,6 +679,8 @@ export default function App() {
                 onGoogleSignOut={handleGoogleSignOut}
                 onSyncCloudNow={() => void runCloudSync(true)}
                 onOpenAdmin={navigateToAdmin}
+                openLicenseNonce={openLicenseNonce}
+                onConsumeLicenseNonce={() => setOpenLicenseNonce(0)}
               />
             )}
           </>

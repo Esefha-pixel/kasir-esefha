@@ -1,6 +1,7 @@
 import type {User} from 'firebase/auth';
 import {
   AlertTriangle,
+  Award,
   Check,
   Cloud,
   Download,
@@ -39,6 +40,7 @@ import {formatDateTimeId} from '../utils/format';
 import {resizeLogoFile} from '../utils/image';
 import {recordBackupCompleted} from '../utils/storagePersistence';
 import {checkIsAdmin, getTrialDaysRemaining, getTrialStatus} from '../db/firebaseSync';
+import {LicensePage} from './LicensePage';
 import {PWAInstallButton} from './PWAInstallButton';
 
 interface SettingsPageProps {
@@ -64,6 +66,8 @@ interface SettingsPageProps {
   onGoogleSignOut?: () => void;
   onSyncCloudNow?: () => void;
   onOpenAdmin?: () => void;
+  openLicenseNonce?: number;
+  onConsumeLicenseNonce?: () => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -84,6 +88,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onGoogleSignOut,
   onSyncCloudNow,
   onOpenAdmin,
+  openLicenseNonce = 0,
+  onConsumeLicenseNonce,
 }) => {
   const [namaUsaha, setNamaUsaha] = useState(settings.namaUsaha);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
@@ -116,9 +122,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const resettingLockRef = useRef(false);
 
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [showLicensePage, setShowLicensePage] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (openLicenseNonce > 0) {
+      setShowLicensePage(true);
+      onConsumeLicenseNonce?.();
+    }
+  }, [openLicenseNonce, onConsumeLicenseNonce]);
 
   useEffect(() => {
     let active = true;
@@ -367,8 +381,67 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
   };
 
+  if (showLicensePage) {
+    return (
+      <div className="font-kasir">
+        <LicensePage
+          namaUsaha={settings.namaUsaha}
+          userUid={firebaseUser?.uid}
+          isLoggedIn={Boolean(firebaseUser)}
+          onBack={() => setShowLicensePage(false)}
+        />
+      </div>
+    );
+  }
+
+  const currentTrialStatus = getTrialStatus();
+  const currentTrialDays = getTrialDaysRemaining();
+  const licenseSummaryLabel = currentTrialStatus.isLifetimeLicensed
+    ? 'Lisensi Permanen aktif'
+    : currentTrialStatus.isExpired
+      ? 'Trial berakhir'
+      : firebaseUser
+        ? `Trial, sisa ${Math.max(0, currentTrialDays)} hari`
+        : 'Mode Demo';
+
   return (
     <div className="font-kasir space-y-4">
+      <section className="bg-surface border border-line">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Lisensi</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Status akses aplikasi dan pilihan paket Kasir Esefha.
+            </p>
+          </div>
+          <Award className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+        </div>
+        <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-xs text-muted">Status saat ini</p>
+            <p
+              className={`text-sm font-bold ${
+                currentTrialStatus.isLifetimeLicensed
+                  ? 'text-ok-fg'
+                  : currentTrialStatus.isExpired
+                    ? 'text-danger-fg'
+                    : 'text-ink'
+              }`}
+            >
+              {licenseSummaryLabel}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowLicensePage(true)}
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Buka Halaman Lisensi</span>
+          </button>
+        </div>
+      </section>
+
       <section className="bg-surface border border-line">
         <div className="px-4 py-3 border-b border-line">
           <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Profil Usaha</h2>
@@ -713,16 +786,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }`}
                       >
                         {trialStatus.isLifetimeLicensed
-                          ? 'Lisensi Lifetime Aktif'
+                          ? 'Lisensi Permanen aktif'
                           : trialStatus.isClockTampered
                             ? 'Terkunci (Jam Mundur)'
                             : trialStatus.isOfflineExpired
                               ? 'Terkunci (>14 Hari Offline)'
                               : trialStatus.isExpired
-                                ? 'Masa Trial Berakhir'
-                                : trialDays === 0
-                                  ? 'Trial Berakhir Hari Ini'
-                                  : `Masa Trial · Sisa ${trialDays} hari`}
+                                ? 'Trial berakhir'
+                                : `Trial, sisa ${Math.max(0, trialDays)} hari`}
                       </span>
                     </div>
                   </div>

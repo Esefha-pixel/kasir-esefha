@@ -457,7 +457,7 @@ export function getTrialStatus(): TrialStatusInfo {
     lockReason =
       '⚠️ Anda telah offline lebih dari 14 hari. Harap hubungkan internet untuk memverifikasi lisensi dan melanjutkan transaksi.';
   } else if (isExpired) {
-    lockReason = '⚠️ Masa trial Anda telah berakhir. Hubungi admin untuk aktivasi lisensi lifetime.';
+    lockReason = '⚠️ Masa trial berakhir. Buka halaman Lisensi untuk mengaktifkan Lisensi Permanen.';
   }
 
   const isWriteLocked = isClockTampered || isOfflineExpired || isExpired;

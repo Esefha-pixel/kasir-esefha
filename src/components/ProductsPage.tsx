@@ -24,6 +24,7 @@ interface ProductsPageProps {
   isTrialExpired?: boolean;
   isDemoMode?: boolean;
   onOpenDemoLimit?: (reason: 'transaction' | 'product') => void;
+  onOpenLicense?: () => void;
 }
 
 type FilterType = 'semua' | ProductType;
@@ -67,6 +68,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   isTrialExpired = false,
   isDemoMode = false,
   onOpenDemoLimit,
+  onOpenLicense,
 }) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -416,7 +418,18 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               : 'bg-danger-bg text-danger-fg border-danger-line'
           }`}
         >
-          <span>{feedback.text}</span>
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span>{feedback.text}</span>
+            {feedback.type === 'error' && isTrialExpired && onOpenLicense && (
+              <button
+                type="button"
+                onClick={onOpenLicense}
+                className="underline font-bold cursor-pointer"
+              >
+                Buka Halaman Lisensi →
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setFeedback(null)}
