@@ -15,10 +15,12 @@ import {
   type ProductType,
 } from '../db/indexedDb';
 import {formatRupiah, parseDigitsInput} from '../utils/format';
+import type {DisplayStylePreference} from '../utils/displayPreferences';
 import {requestPersistentStorage} from '../utils/storagePersistence';
 import {BarcodeScannerModal, isBarcodeScannerSupported} from './BarcodeScannerModal';
 
 interface ProductsPageProps {
+  displayStyle?: DisplayStylePreference;
   initialOpenAddNonce?: number;
   onInitialAddHandled?: () => void;
   isTrialExpired?: boolean;
@@ -59,10 +61,34 @@ const EMPTY_FORM: FormState = {
 const SUGGESTED_CATEGORIES = ['Makanan', 'Minuman', 'Sembako', 'ATK', 'Jasa', 'Lainnya'];
 const SUGGESTED_UNITS = ['pcs', 'bungkus', 'porsi', 'cup', 'botol', 'kg', 'liter', 'jam', 'kali', 'paket'];
 
-const ROW_HEIGHT = 60;
+const PRODUCT_ROW_METRICS: Record<
+  DisplayStylePreference,
+  {height: number; rowClass: string; titleClass: string; metaClass: string}
+> = {
+  ringkas: {
+    height: 54,
+    rowClass: 'h-[54px] px-2.5 py-1.5',
+    titleClass: 'text-sm font-semibold text-ink truncate leading-tight',
+    metaClass: 'text-[11px] truncate leading-tight',
+  },
+  nyaman: {
+    height: 64,
+    rowClass: 'h-[64px] px-3 py-2',
+    titleClass: 'text-sm sm:text-[15px] font-semibold text-ink truncate leading-tight',
+    metaClass: 'mt-0.5 text-[11px] truncate leading-tight',
+  },
+  besar: {
+    height: 78,
+    rowClass: 'h-[78px] px-3.5 py-2.5',
+    titleClass: 'text-base font-bold text-ink truncate leading-tight',
+    metaClass: 'mt-1 text-xs truncate leading-tight',
+  },
+};
+
 const OVERSCAN_ROWS = 4;
 
 export const ProductsPage: React.FC<ProductsPageProps> = ({
+  displayStyle = 'nyaman',
   initialOpenAddNonce = 0,
   onInitialAddHandled,
   isTrialExpired = false,
@@ -188,13 +214,15 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     setScrollTop(0);
   }, [searchQuery, filterType]);
 
+  const rowMetrics = PRODUCT_ROW_METRICS[displayStyle];
+  const rowHeight = rowMetrics.height;
   const totalCount = filteredProducts.length;
-  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN_ROWS);
-  const visibleCapacity = Math.ceil(viewportHeight / ROW_HEIGHT);
+  const startIndex = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN_ROWS);
+  const visibleCapacity = Math.ceil(viewportHeight / rowHeight);
   const endIndex = Math.min(totalCount, startIndex + visibleCapacity + OVERSCAN_ROWS * 2);
 
-  const topSpacerHeight = startIndex * ROW_HEIGHT;
-  const bottomSpacerHeight = Math.max(0, (totalCount - endIndex) * ROW_HEIGHT);
+  const topSpacerHeight = startIndex * rowHeight;
+  const bottomSpacerHeight = Math.max(0, (totalCount - endIndex) * rowHeight);
 
   useLayoutEffect(() => {
     if (topSpacerRef.current) {
@@ -341,8 +369,8 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   };
 
   return (
-    <div className="font-kasir space-y-2.5">
-      <div className="flex items-center gap-2">
+    <div className="font-kasir ui-stack">
+      <div className="flex items-center ui-gap">
         <div className="relative flex-1 min-w-0">
           <Search
             className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -354,14 +382,14 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama, kode, barcode, atau kategori..."
             aria-label="Cari produk atau jasa"
-            className="w-full min-h-[44px] bg-surface border border-line pl-9 pr-9 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
+            className="w-full ui-btn bg-surface border border-line pl-9 pr-11 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Hapus pencarian"
-              className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+              className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -371,7 +399,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         <button
           type="button"
           onClick={openAddForm}
-          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="ui-btn inline-flex items-center justify-center gap-1.5 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Tambah</span>
@@ -391,7 +419,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setFilterType(typeKey)}
-                className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+                className={`ui-btn px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
                   isSelected
                     ? 'border-ink text-ink font-bold'
                     : 'border-transparent text-muted hover:text-ink font-medium'
@@ -412,7 +440,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className={`flex items-center justify-between gap-3 px-3 py-2 text-xs sm:text-sm font-medium border ${
+          className={`flex items-center justify-between gap-3 px-3 py-1.5 text-xs sm:text-sm font-medium border ${
             feedback.type === 'ok'
               ? 'bg-ok-bg text-ok-fg border-ok-line'
               : 'bg-danger-bg text-danger-fg border-danger-line'
@@ -434,7 +462,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             type="button"
             onClick={() => setFeedback(null)}
             aria-label="Tutup pemberitahuan"
-            className="min-h-[32px] min-w-[32px] flex items-center justify-center opacity-80 hover:opacity-100 cursor-pointer"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center opacity-80 hover:opacity-100 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -505,7 +533,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 return (
                   <li
                     key={item.id}
-                    className="h-[60px] px-3 py-2 flex items-center justify-between gap-2 hover:bg-surface-subtle/60 transition-colors"
+                    className={`${rowMetrics.rowClass} flex items-center justify-between gap-2 hover:bg-surface-subtle/60 transition-colors`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 min-w-0">
@@ -515,12 +543,12 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                             aria-label="Favorit"
                           />
                         )}
-                        <p className="text-sm sm:text-[15px] font-semibold text-ink truncate leading-tight">
+                        <p className={rowMetrics.titleClass}>
                           {item.nama}
                         </p>
                       </div>
                       <p
-                        className={`mt-0.5 text-[11px] truncate leading-tight ${
+                        className={`${rowMetrics.metaClass} ${
                           isOutOfStock ? 'text-danger-fg font-semibold' : 'text-muted'
                         }`}
                       >
@@ -537,7 +565,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                         type="button"
                         onClick={() => openEditForm(item)}
                         aria-label={`Ubah ${item.nama}`}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ink"
+                        className="min-h-[44px] min-w-[44px] ui-btn flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ink"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -552,7 +580,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                           setItemToDelete(item);
                         }}
                         aria-label={`Hapus ${item.nama}`}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center text-danger-fg hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ink"
+                        className="min-h-[44px] min-w-[44px] ui-btn flex items-center justify-center text-danger-fg hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ink"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -582,7 +610,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 type="button"
                 onClick={closeForm}
                 aria-label="Tutup formulir"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -606,7 +634,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                           }))
                         }
                         aria-pressed={active}
-                        className={`min-h-[40px] text-sm font-semibold transition-colors cursor-pointer ${
+                        className={`ui-btn text-sm font-semibold transition-colors cursor-pointer ${
                           active
                             ? 'bg-ink text-surface'
                             : 'text-muted hover:text-ink'

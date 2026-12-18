@@ -6,6 +6,11 @@ import {
   type TransactionRecord,
 } from '../db/indexedDb';
 import {formatRupiah} from '../utils/format';
+import type {DisplayStylePreference} from '../utils/displayPreferences';
+
+interface ReportsPageProps {
+  displayStyle?: DisplayStylePreference;
+}
 
 type ReportPeriod = 'hari_ini' | '7_hari' | 'bulan_ini' | 'rentang';
 
@@ -36,7 +41,8 @@ function formatDateShort(timestamp: number): string {
   }).format(new Date(timestamp));
 }
 
-export const ReportsPage: React.FC = () => {
+export const ReportsPage: React.FC<ReportsPageProps> = ({displayStyle = 'nyaman'}) => {
+  void displayStyle;
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -243,7 +249,7 @@ export const ReportsPage: React.FC = () => {
   }
 
   return (
-    <div className="font-kasir space-y-3.5">
+    <div className="font-kasir ui-stack">
       <div className="space-y-2.5">
         <div
           className="flex items-center border-b border-line overflow-x-auto no-scrollbar"
@@ -266,7 +272,7 @@ export const ReportsPage: React.FC = () => {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setPeriod(opt.key)}
-                className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+                className={`ui-btn px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
                   active
                     ? 'border-ink text-ink font-bold'
                     : 'border-transparent text-muted hover:text-ink font-medium'
@@ -279,7 +285,7 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         {period === 'rentang' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 ui-gap">
             <div>
               <label htmlFor="laporan-dari" className="block text-xs font-semibold text-muted mb-1">
                 Dari Tanggal
@@ -294,7 +300,7 @@ export const ReportsPage: React.FC = () => {
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full min-h-[42px] bg-surface border border-line pl-9 pr-3 py-1.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-ink"
+                  className="w-full ui-btn bg-surface border border-line pl-9 pr-3 py-1.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-ink"
                 />
               </div>
             </div>
@@ -316,7 +322,7 @@ export const ReportsPage: React.FC = () => {
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full min-h-[42px] bg-surface border border-line pl-9 pr-3 py-1.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-ink"
+                  className="w-full ui-btn bg-surface border border-line pl-9 pr-3 py-1.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-ink"
                 />
               </div>
             </div>
@@ -353,7 +359,7 @@ export const ReportsPage: React.FC = () => {
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 border border-line bg-surface divide-y sm:divide-y-0 sm:divide-x divide-line">
-            <section className="p-4">
+            <section className="ui-card-pad">
               <p className="text-xs font-bold uppercase text-muted">Omzet (Setelah Diskon)</p>
               <p className="mt-1 font-kasir-num text-right text-2xl font-bold text-ink">
                 {formatRupiah(report.omzet)}
@@ -365,7 +371,7 @@ export const ReportsPage: React.FC = () => {
               )}
             </section>
 
-            <section className="p-4">
+            <section className="ui-card-pad">
               <p className="text-xs font-bold uppercase text-muted">Jumlah Transaksi</p>
               <p className="mt-1 font-kasir-num text-right text-2xl font-bold text-ink">
                 {report.completedCount.toLocaleString('id-ID')} transaksi
@@ -378,7 +384,7 @@ export const ReportsPage: React.FC = () => {
             </section>
           </div>
 
-          <section className="bg-surface border border-line p-4 space-y-3">
+          <section className="bg-surface border border-line ui-card-pad space-y-3">
             <div>
               <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
                 Perkiraan Laba Kotor
@@ -451,7 +457,7 @@ export const ReportsPage: React.FC = () => {
                 return (
                   <li
                     key={method.key}
-                    className="px-4 py-3 flex items-center justify-between gap-3 text-sm"
+                    className="ui-row-pad flex items-center justify-between gap-3 text-sm"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="w-8 h-8 bg-surface-subtle border border-line flex items-center justify-center text-muted shrink-0">
@@ -475,20 +481,20 @@ export const ReportsPage: React.FC = () => {
           </section>
 
           <section className="bg-surface border border-line">
-            <div className="px-4 py-3 border-b border-line">
+            <div className="ui-row-pad border-b border-line">
               <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
                 Produk Terlaris
               </h2>
             </div>
 
             {report.topProducts.length === 0 ? (
-              <p className="p-4 text-sm text-muted">Belum ada barang terjual.</p>
+              <p className="ui-card-pad text-sm text-muted">Belum ada barang terjual.</p>
             ) : (
               <ol className="divide-y divide-line">
                 {report.topProducts.map((item, idx) => (
                   <li
                     key={item.key}
-                    className="px-4 py-3 flex items-center justify-between gap-3 text-sm"
+                    className="ui-row-pad flex items-center justify-between gap-3 text-sm"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="w-7 h-7 bg-surface-subtle border border-line flex items-center justify-center font-kasir-num text-xs font-bold text-ink shrink-0">

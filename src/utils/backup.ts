@@ -14,6 +14,11 @@ import {
   normalizeReceiptSettings,
   type ReceiptSettings,
 } from './receiptSettings';
+import {
+  loadDisplayStylePreference,
+  normalizeDisplayStylePreference,
+  type DisplayStylePreference,
+} from './displayPreferences';
 
 export const BACKUP_APP_ID = 'kasir-esefha';
 export const BACKUP_SCHEMA_VERSION = 1;
@@ -24,6 +29,7 @@ export interface KasirBackupFile {
   exportedAt: number;
   data: AllDatabaseSnapshot;
   receiptSettings?: ReceiptSettings;
+  displayStyle?: DisplayStylePreference;
 }
 
 export interface ValidatedBackupPreview {
@@ -34,6 +40,7 @@ export interface ValidatedBackupPreview {
   transactionCount: number;
   snapshot: AllDatabaseSnapshot;
   receiptSettings: ReceiptSettings | null;
+  displayStyle: DisplayStylePreference | null;
 }
 
 const VALID_THEME_IDS = new Set<ThemeId>(THEMES.map((t) => t.id));
@@ -43,6 +50,7 @@ const VALID_PAYMENT_METHODS = new Set<PaymentMethod>(['tunai', 'transfer', 'qris
 export function buildBackupPayload(
   snapshot: AllDatabaseSnapshot,
   receiptSettings: ReceiptSettings = loadReceiptSettings(),
+  displayStyle: DisplayStylePreference = loadDisplayStylePreference(),
 ): KasirBackupFile {
   return {
     app: BACKUP_APP_ID,
@@ -50,6 +58,7 @@ export function buildBackupPayload(
     exportedAt: Date.now(),
     data: snapshot,
     receiptSettings: normalizeReceiptSettings(receiptSettings),
+    displayStyle: normalizeDisplayStylePreference(displayStyle),
   };
 }
 
@@ -346,6 +355,16 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
   const receiptSettings = rawReceiptSettings
     ? normalizeReceiptSettings(rawReceiptSettings)
     : null;
+  const rawDisplayStyle =
+    typeof parsed.displayStyle === 'string'
+      ? parsed.displayStyle
+      : typeof parsed.data.displayStyle === 'string'
+        ? parsed.data.displayStyle
+        : null;
+  const displayStyle =
+    rawDisplayStyle === 'ringkas' || rawDisplayStyle === 'nyaman' || rawDisplayStyle === 'besar'
+      ? rawDisplayStyle
+      : null;
 
   return {
     version: parsed.version,
@@ -362,5 +381,6 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
       transactions,
     },
     receiptSettings,
+    displayStyle,
   };
 }

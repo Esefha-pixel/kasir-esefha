@@ -51,12 +51,18 @@ import {usePWAUpdate} from './hooks/usePWAUpdate';
 import {type ThemeId} from './themes';
 import {
   applyDisplayPreferencesToDocument,
+  clearManualFontSizeOverride,
+  hasManualFontSizeOverride,
   loadColorModePreference,
+  loadDisplayStylePreference,
   loadFontSizePreference,
+  resetDisplayStylePreference,
   saveColorModePreference,
+  saveDisplayStylePreference,
   saveFontSizePreference,
   subscribeSystemColorMode,
   type ColorModePreference,
+  type DisplayStylePreference,
   type FontSizePreference,
 } from './utils/displayPreferences';
 import {
@@ -129,21 +135,27 @@ export default function App() {
   });
   const [colorMode, setColorMode] = useState<ColorModePreference>(() => loadColorModePreference());
   const [fontSize, setFontSize] = useState<FontSizePreference>(() => loadFontSizePreference());
+  const [isFontSizeManual, setIsFontSizeManual] = useState<boolean>(() =>
+    hasManualFontSizeOverride(),
+  );
+  const [displayStyle, setDisplayStyle] = useState<DisplayStylePreference>(() =>
+    loadDisplayStylePreference(),
+  );
   const hasActiveTransactionRef = useRef(false);
 
   const isOnline = useOnlineStatus();
   const {needRefresh, isUpdating, applyUpdate} = usePWAUpdate();
 
   useEffect(() => {
-    applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize);
-  }, [settings.themeId, colorMode, fontSize]);
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize, displayStyle);
+  }, [settings.themeId, colorMode, fontSize, displayStyle]);
 
   useEffect(() => {
     if (colorMode !== 'ikut') return;
     return subscribeSystemColorMode(() => {
-      applyDisplayPreferencesToDocument(settings.themeId, 'ikut', fontSize);
+      applyDisplayPreferencesToDocument(settings.themeId, 'ikut', fontSize, displayStyle);
     });
-  }, [colorMode, settings.themeId, fontSize]);
+  }, [colorMode, settings.themeId, fontSize, displayStyle]);
 
   useEffect(() => {
     const handleLocationCheck = () => {
@@ -202,7 +214,7 @@ export default function App() {
         ]);
         if (!active) return;
         setSettings(loaded);
-        applyDisplayPreferencesToDocument(loaded.themeId, colorMode, fontSize);
+        applyDisplayPreferencesToDocument(loaded.themeId, colorMode, fontSize, displayStyle);
         setBackupReminder(reminder);
         setDataCounts(counts);
 
@@ -248,7 +260,12 @@ export default function App() {
       setTrialStatus(getTrialStatus());
       if (summary.updatedSettings) {
         setSettings(summary.updatedSettings);
-        applyDisplayPreferencesToDocument(summary.updatedSettings.themeId, colorMode, fontSize);
+        applyDisplayPreferencesToDocument(
+          summary.updatedSettings.themeId,
+          colorMode,
+          fontSize,
+          displayStyle,
+        );
       }
       if (
         (summary.downloadedProducts > 0 ||
@@ -357,7 +374,7 @@ export default function App() {
   };
 
   const handleSelectTheme = async (themeId: ThemeId) => {
-    applyDisplayPreferencesToDocument(themeId, colorMode, fontSize);
+    applyDisplayPreferencesToDocument(themeId, colorMode, fontSize, displayStyle);
     setSettings((prev) => ({...prev, themeId}));
     const updated = await saveStoreSettings({themeId});
     setSettings(updated);
@@ -366,13 +383,33 @@ export default function App() {
   const handleSelectColorMode = (nextMode: ColorModePreference) => {
     saveColorModePreference(nextMode);
     setColorMode(nextMode);
-    applyDisplayPreferencesToDocument(settings.themeId, nextMode, fontSize);
+    applyDisplayPreferencesToDocument(settings.themeId, nextMode, fontSize, displayStyle);
   };
 
   const handleSelectFontSize = (nextSize: FontSizePreference) => {
-    saveFontSizePreference(nextSize);
+    saveFontSizePreference(nextSize, true);
     setFontSize(nextSize);
-    applyDisplayPreferencesToDocument(settings.themeId, colorMode, nextSize);
+    setIsFontSizeManual(true);
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, nextSize, displayStyle);
+  };
+
+  const handleResetFontSizeOverride = () => {
+    clearManualFontSizeOverride();
+    setFontSize('normal');
+    setIsFontSizeManual(false);
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, 'normal', displayStyle);
+  };
+
+  const handleSelectDisplayStyle = (nextStyle: DisplayStylePreference) => {
+    const saved = saveDisplayStylePreference(nextStyle);
+    setDisplayStyle(saved);
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize, saved);
+  };
+
+  const handleResetDisplayStyle = () => {
+    const resetStyle = resetDisplayStylePreference();
+    setDisplayStyle(resetStyle);
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize, resetStyle);
   };
 
   const handleSelectCashierLayout = async (cashierLayout: CashierLayout) => {
@@ -383,7 +420,7 @@ export default function App() {
 
   const handleRestoreComplete = (restoredSettings: StoreSettings) => {
     setSettings(restoredSettings);
-    applyDisplayPreferencesToDocument(restoredSettings.themeId, colorMode, fontSize);
+    applyDisplayPreferencesToDocument(restoredSettings.themeId, colorMode, fontSize, displayStyle);
   };
 
   const handleTransactionStateChange = useCallback((active: boolean) => {
@@ -517,7 +554,7 @@ export default function App() {
               type="button"
               onClick={() => setIsHelpOpen(true)}
               aria-label="Buka panduan bantuan"
-              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-header-chip border border-header-chip-line px-2.5 py-1 text-xs font-bold text-header-fg hover:opacity-90 transition-opacity cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-header-chip border border-header-chip-line px-3 py-1 text-xs font-bold text-header-fg hover:opacity-90 transition-opacity cursor-pointer"
             >
               <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Bantuan</span>
@@ -527,7 +564,7 @@ export default function App() {
       </header>
 
       <main
-        className={`flex-1 w-full ${containerWidthClass} mx-auto px-3 sm:px-4 space-y-4 ${
+        className={`flex-1 w-full ${containerWidthClass} mx-auto px-3 sm:px-4 ui-stack ${
           activeTab === 'kasir' ? 'pt-2.5 pb-36' : 'pt-4 pb-24'
         }`}
       >
@@ -587,7 +624,7 @@ export default function App() {
                 type="button"
                 onClick={() => void handleQuickBackup()}
                 disabled={isQuickBackingUp}
-                className="min-h-[38px] inline-flex items-center gap-1.5 bg-accent text-accent-fg px-3 py-1.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] inline-flex items-center gap-1.5 bg-accent text-accent-fg px-3 py-1.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{isQuickBackingUp ? 'Menyiapkan...' : 'Backup Sekarang'}</span>
@@ -596,7 +633,7 @@ export default function App() {
                 type="button"
                 onClick={handleSnoozeBackupReminder}
                 aria-label="Ingatkan nanti"
-                className="min-h-[38px] min-w-[38px] flex items-center justify-center border border-warn-line bg-surface text-ink hover:border-ink/40 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center border border-warn-line bg-surface text-ink hover:border-ink/40 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -645,7 +682,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenLicensePage}
-                className="min-h-[38px] px-3 py-1.5 bg-surface text-danger-fg border border-danger-line text-xs font-bold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-center"
+                className="min-h-[44px] px-3 py-1.5 bg-surface text-danger-fg border border-danger-line text-xs font-bold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-center"
               >
                 Buka Halaman Lisensi →
               </button>
@@ -671,6 +708,7 @@ export default function App() {
               <CashierPage
                 key={`kasir-${cloudSyncRevision}`}
                 settings={settings}
+                displayStyle={displayStyle}
                 onGoToProducts={() => setActiveTab('produk')}
                 onTransactionStateChange={handleTransactionStateChange}
                 isTrialExpired={trialStatus.isWriteLocked}
@@ -684,6 +722,7 @@ export default function App() {
             {activeTab === 'produk' && (
               <ProductsPage
                 key={`produk-${cloudSyncRevision}`}
+                displayStyle={displayStyle}
                 initialOpenAddNonce={openAddProductNonce}
                 onInitialAddHandled={() => setOpenAddProductNonce(0)}
                 isTrialExpired={trialStatus.isWriteLocked}
@@ -694,10 +733,16 @@ export default function App() {
             )}
 
             {activeTab === 'riwayat' && (
-              <HistoryPage key={`riwayat-${cloudSyncRevision}`} settings={settings} />
+              <HistoryPage
+                key={`riwayat-${cloudSyncRevision}`}
+                settings={settings}
+                displayStyle={displayStyle}
+              />
             )}
 
-            {activeTab === 'laporan' && <ReportsPage key={`laporan-${cloudSyncRevision}`} />}
+            {activeTab === 'laporan' && (
+              <ReportsPage key={`laporan-${cloudSyncRevision}`} displayStyle={displayStyle} />
+            )}
 
             {activeTab === 'pengaturan' && (
               <SettingsPage
@@ -708,7 +753,12 @@ export default function App() {
                 colorMode={colorMode}
                 onSelectColorMode={handleSelectColorMode}
                 fontSize={fontSize}
+                isFontSizeManual={isFontSizeManual}
                 onSelectFontSize={handleSelectFontSize}
+                onResetFontSizeOverride={handleResetFontSizeOverride}
+                displayStyle={displayStyle}
+                onSelectDisplayStyle={handleSelectDisplayStyle}
+                onResetDisplayStyle={handleResetDisplayStyle}
                 onRestoreComplete={handleRestoreComplete}
                 onBackupCompleted={handleBackupCompleted}
                 onOpenHelp={() => setIsHelpOpen(true)}

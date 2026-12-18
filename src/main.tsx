@@ -17,6 +17,7 @@ import './index.css';
 import {
   applyDisplayPreferencesToDocument,
   loadColorModePreference,
+  loadDisplayStylePreference,
   loadFontSizePreference,
 } from './utils/displayPreferences';
 
@@ -24,6 +25,7 @@ applyDisplayPreferencesToDocument(
   'zamrud',
   loadColorModePreference(),
   loadFontSizePreference(),
+  loadDisplayStylePreference(),
 );
 
 createRoot(document.getElementById('root')!).render(

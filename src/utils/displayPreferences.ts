@@ -2,13 +2,52 @@ import {getThemeById, type ThemeId} from '../themes';
 
 export type ColorModePreference = 'terang' | 'gelap' | 'ikut';
 export type FontSizePreference = 'normal' | 'besar' | 'sangat_besar';
+export type DisplayStylePreference = 'ringkas' | 'nyaman' | 'besar';
 export type EffectiveColorMode = 'light' | 'dark';
+
+export const DEFAULT_DISPLAY_STYLE: DisplayStylePreference = 'nyaman';
 
 const COLOR_MODE_STORAGE_KEY = 'kasir_esefha_color_mode_v1';
 const FONT_SIZE_STORAGE_KEY = 'kasir_esefha_font_size_v1';
+const FONT_SIZE_OVERRIDE_KEY = 'kasir_esefha_font_size_manual_v1';
+const DISPLAY_STYLE_STORAGE_KEY = 'kasir_esefha_display_style_v1';
 
 const VALID_COLOR_MODES: readonly ColorModePreference[] = ['terang', 'gelap', 'ikut'];
 const VALID_FONT_SIZES: readonly FontSizePreference[] = ['normal', 'besar', 'sangat_besar'];
+const VALID_DISPLAY_STYLES: readonly DisplayStylePreference[] = ['ringkas', 'nyaman', 'besar'];
+
+export function normalizeDisplayStylePreference(raw: unknown): DisplayStylePreference {
+  if (typeof raw === 'string' && (VALID_DISPLAY_STYLES as readonly string[]).includes(raw)) {
+    return raw as DisplayStylePreference;
+  }
+  return DEFAULT_DISPLAY_STYLE;
+}
+
+export function loadDisplayStylePreference(): DisplayStylePreference {
+  if (typeof window === 'undefined') return DEFAULT_DISPLAY_STYLE;
+  try {
+    const raw = window.localStorage.getItem(DISPLAY_STYLE_STORAGE_KEY);
+    return normalizeDisplayStylePreference(raw);
+  } catch {
+    return DEFAULT_DISPLAY_STYLE;
+  }
+}
+
+export function saveDisplayStylePreference(style: DisplayStylePreference): DisplayStylePreference {
+  const normalized = normalizeDisplayStylePreference(style);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(DISPLAY_STYLE_STORAGE_KEY, normalized);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return normalized;
+}
+
+export function resetDisplayStylePreference(): DisplayStylePreference {
+  return saveDisplayStylePreference(DEFAULT_DISPLAY_STYLE);
+}
 
 export function loadColorModePreference(): ColorModePreference {
   if (typeof window === 'undefined') return 'ikut';
@@ -45,13 +84,45 @@ export function loadFontSizePreference(): FontSizePreference {
   return 'normal';
 }
 
-export function saveFontSizePreference(size: FontSizePreference): void {
+export function hasManualFontSizeOverride(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.localStorage.getItem(FONT_SIZE_OVERRIDE_KEY) === '1') {
+      return true;
+    }
+    const raw = window.localStorage.getItem(FONT_SIZE_STORAGE_KEY);
+    return raw === 'besar' || raw === 'sangat_besar';
+  } catch {
+    return false;
+  }
+}
+
+export function saveFontSizePreference(size: FontSizePreference, isManual = true): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(FONT_SIZE_STORAGE_KEY, size);
+    if (isManual) {
+      window.localStorage.setItem(FONT_SIZE_OVERRIDE_KEY, '1');
+    }
   } catch {
     // ignore storage errors
   }
+}
+
+export function clearManualFontSizeOverride(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(FONT_SIZE_OVERRIDE_KEY);
+    window.localStorage.removeItem(FONT_SIZE_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getPresetBaseFontSizeLabel(style: DisplayStylePreference): string {
+  if (style === 'ringkas') return '15 px (Ringkas)';
+  if (style === 'besar') return '18 px (Besar)';
+  return '16 px (Nyaman)';
 }
 
 export function resolveEffectiveColorMode(
@@ -82,15 +153,23 @@ export function applyDisplayPreferencesToDocument(
   themeId: ThemeId,
   colorMode: ColorModePreference,
   fontSize: FontSizePreference,
+  displayStyle: DisplayStylePreference = loadDisplayStylePreference(),
 ): EffectiveColorMode {
   const theme = getThemeById(themeId);
   const effectiveMode = resolveEffectiveColorMode(colorMode, theme.id);
+  const manualFontOverride = hasManualFontSizeOverride();
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
     root.setAttribute('data-theme', theme.id);
     root.setAttribute('data-color-mode', effectiveMode);
+    root.setAttribute('data-display-style', displayStyle);
     root.setAttribute('data-font-size', fontSize);
+    if (manualFontOverride) {
+      root.setAttribute('data-font-size-override', fontSize);
+    } else {
+      root.removeAttribute('data-font-size-override');
+    }
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {

@@ -21,6 +21,7 @@ import {
   Phone,
   ReceiptText,
   RefreshCw,
+  RotateCcw,
   Shield,
   ShieldCheck,
   Store,
@@ -57,7 +58,12 @@ import {checkIsAdmin, getTrialDaysRemaining, getTrialStatus} from '../db/firebas
 import {saveLegalConsent, type LegalDocType} from '../config/hukum';
 import {buildWhatsAppDeleteRequestUrl, getKodeAkun} from '../config/lisensi';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
-import type {ColorModePreference, FontSizePreference} from '../utils/displayPreferences';
+import {
+  getPresetBaseFontSizeLabel,
+  type ColorModePreference,
+  type DisplayStylePreference,
+  type FontSizePreference,
+} from '../utils/displayPreferences';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
@@ -78,7 +84,12 @@ interface SettingsPageProps {
   colorMode?: ColorModePreference;
   onSelectColorMode?: (mode: ColorModePreference) => void;
   fontSize?: FontSizePreference;
+  isFontSizeManual?: boolean;
   onSelectFontSize?: (size: FontSizePreference) => void;
+  onResetFontSizeOverride?: () => void;
+  displayStyle?: DisplayStylePreference;
+  onSelectDisplayStyle?: (style: DisplayStylePreference) => void;
+  onResetDisplayStyle?: () => void;
   onRestoreComplete: (restoredSettings: StoreSettings) => void;
   onBackupCompleted?: () => void;
   onOpenHelp?: () => void;
@@ -106,7 +117,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   colorMode = 'ikut',
   onSelectColorMode,
   fontSize = 'normal',
+  isFontSizeManual = false,
   onSelectFontSize,
+  onResetFontSizeOverride,
+  displayStyle = 'nyaman',
+  onSelectDisplayStyle,
+  onResetDisplayStyle,
   onRestoreComplete,
   onBackupCompleted,
   onOpenHelp,
@@ -173,6 +189,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [isDeleteUnderstood, setIsDeleteUnderstood] = useState(false);
   const [deleteModalBackupDone, setDeleteModalBackupDone] = useState(false);
   const [deleteRequestSent, setDeleteRequestSent] = useState(false);
+  const [displayStyleResetDone, setDisplayStyleResetDone] = useState(false);
 
   const isOnline = useOnlineStatus();
 
@@ -401,6 +418,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       if (pendingRestore.receiptSettings) {
         saveReceiptSettings(pendingRestore.receiptSettings);
       }
+      onSelectDisplayStyle?.(pendingRestore.displayStyle ?? 'nyaman');
       onRestoreComplete(restoredSettings);
       setPendingRestore(null);
       setBackupStatus({
@@ -567,7 +585,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         : 'Mode Demo';
 
   return (
-    <div className="font-kasir space-y-5">
+    <div className="font-kasir ui-stack">
       <section className="bg-surface border border-line rounded-3xl overflow-hidden">
         <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
           <div>
@@ -661,7 +679,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <button
                   type="button"
                   onClick={handleRemoveLogo}
-                  className="min-h-[36px] rounded-xl inline-flex items-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line px-3 py-1 text-xs font-bold hover:opacity-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="ui-btn rounded-xl inline-flex items-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line px-3 py-1 text-xs font-bold hover:opacity-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>Hapus Logo</span>
@@ -820,11 +838,166 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="submit"
             disabled={isSaving}
-            className="w-full min-h-[52px] rounded-2xl bg-accent text-accent-fg px-5 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="w-full min-h-[52px] ui-btn-lg rounded-2xl bg-accent text-accent-fg px-5 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {isSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
           </button>
         </form>
+      </section>
+
+      <section className="bg-surface border border-line rounded-3xl overflow-hidden">
+        <div className="ui-card-pad border-b border-line flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Gaya Tampilan</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Atur kepadatan daftar, ukuran tombol, dan jarak antar bagian di seluruh menu. Khusus
+              perangkat ini.
+            </p>
+          </div>
+        </div>
+
+        <div className="ui-card-pad space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 ui-gap">
+            {(
+              [
+                {
+                  key: 'ringkas',
+                  title: 'Ringkas',
+                  isDefault: false,
+                  desc: 'Daftar padat, lebih banyak barang terlihat, jarak rapat, cocok untuk barang ratusan atau ribuan.',
+                },
+                {
+                  key: 'nyaman',
+                  title: 'Nyaman',
+                  isDefault: true,
+                  desc: 'Jarak lega, huruf standar, keseimbangan kecepatan dan keterbacaan.',
+                },
+                {
+                  key: 'besar',
+                  title: 'Besar',
+                  isDefault: false,
+                  desc: 'Tombol dan huruf lebih besar, jarak lebih lebar, cocok untuk layar kecil, tangan basah, atau pengguna yang lebih tua.',
+                },
+              ] as const
+            ).map((preset) => {
+              const isSelected = displayStyle === preset.key;
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  onClick={() => {
+                    setDisplayStyleResetDone(false);
+                    onSelectDisplayStyle?.(preset.key);
+                  }}
+                  aria-pressed={isSelected}
+                  className={`min-h-[44px] rounded-2xl border p-3 text-left flex flex-col justify-between gap-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    isSelected
+                      ? 'border-accent bg-accent-soft/45 ring-1 ring-accent'
+                      : 'border-line bg-surface-subtle/60 hover:border-ink/40'
+                  }`}
+                >
+                  {/* Pratinjau kecil */}
+                  <div
+                    aria-hidden="true"
+                    className="w-full h-22 rounded-xl bg-canvas border border-line p-2 flex flex-col justify-between overflow-hidden"
+                  >
+                    {preset.key === 'ringkas' ? (
+                      <>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-1.5 border-b border-line pb-0.5">
+                            <span className="h-1.5 w-14 rounded-xs bg-ink/80" />
+                            <span className="h-1.5 w-7 rounded-xs bg-ink/60" />
+                          </div>
+                          <div className="flex items-center justify-between gap-1.5 border-b border-line pb-0.5">
+                            <span className="h-1.5 w-12 rounded-xs bg-ink/80" />
+                            <span className="h-1.5 w-6 rounded-xs bg-ink/60" />
+                          </div>
+                          <div className="flex items-center justify-between gap-1.5 border-b border-line pb-0.5">
+                            <span className="h-1.5 w-16 rounded-xs bg-ink/80" />
+                            <span className="h-1.5 w-7 rounded-xs bg-ink/60" />
+                          </div>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="h-1.5 w-11 rounded-xs bg-ink/80" />
+                            <span className="h-1.5 w-6 rounded-xs bg-ink/60" />
+                          </div>
+                        </div>
+                        <div className="h-2.5 w-full rounded-sm bg-accent" />
+                      </>
+                    ) : preset.key === 'nyaman' ? (
+                      <>
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 border-b border-line pb-1">
+                            <span className="h-2 w-14 rounded-xs bg-ink/80" />
+                            <span className="h-2 w-8 rounded-xs bg-ink/60" />
+                          </div>
+                          <div className="flex items-center justify-between gap-2 border-b border-line pb-1">
+                            <span className="h-2 w-16 rounded-xs bg-ink/80" />
+                            <span className="h-2 w-7 rounded-xs bg-ink/60" />
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="h-2 w-12 rounded-xs bg-ink/80" />
+                            <span className="h-2 w-8 rounded-xs bg-ink/60" />
+                          </div>
+                        </div>
+                        <div className="h-3 w-full rounded-md bg-accent" />
+                      </>
+                    ) : (
+                      <>
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2 border-b border-line pb-1.5">
+                            <span className="h-2.5 w-16 rounded-sm bg-ink/85" />
+                            <span className="h-2.5 w-9 rounded-sm bg-ink/70" />
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="h-2.5 w-14 rounded-sm bg-ink/85" />
+                            <span className="h-2.5 w-8 rounded-sm bg-ink/70" />
+                          </div>
+                        </div>
+                        <div className="h-4 w-full rounded-lg bg-accent" />
+                      </>
+                    )}
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-ink">
+                        {preset.title}
+                        {preset.isDefault && (
+                          <span className="font-normal text-muted"> (bawaan)</span>
+                        )}
+                      </span>
+                      {isSelected && (
+                        <Check className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                      )}
+                    </div>
+                    <p className="text-xs text-muted leading-snug">{preset.desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                onResetDisplayStyle?.();
+                setDisplayStyleResetDone(true);
+              }}
+              disabled={displayStyle === 'nyaman'}
+              className="ui-btn rounded-2xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2 text-xs font-bold hover:border-ink/50 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Kembalikan ke bawaan</span>
+            </button>
+
+            {displayStyleResetDone && (
+              <p role="status" aria-live="polite" className="text-xs font-semibold text-ok-fg">
+                Gaya tampilan dikembalikan ke Nyaman (bawaan).
+              </p>
+            )}
+          </div>
+        </div>
       </section>
 
       <section className="bg-surface border border-line rounded-3xl overflow-hidden">
@@ -911,14 +1084,29 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
 
           <div className="border-t border-line pt-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold uppercase tracking-wide text-muted flex items-center gap-1.5">
                 <Type className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Ukuran huruf</span>
               </p>
-              <span className="text-[11px] text-muted">Khusus perangkat ini</span>
+              <div className="flex items-center gap-2 text-[11px] text-muted">
+                <span>
+                  {isFontSizeManual
+                    ? 'Dipilih manual (menggantikan gaya)'
+                    : `Mengikuti gaya · ${getPresetBaseFontSizeLabel(displayStyle)}`}
+                </span>
+                {isFontSizeManual && onResetFontSizeOverride && (
+                  <button
+                    type="button"
+                    onClick={onResetFontSizeOverride}
+                    className="font-bold text-accent hover:underline cursor-pointer"
+                  >
+                    Ikuti gaya
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 ui-gap">
               {(
                 [
                   {key: 'normal', label: 'Normal'},
@@ -926,14 +1114,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   {key: 'sangat_besar', label: 'Sangat besar'},
                 ] as const
               ).map((option) => {
-                const isSelected = fontSize === option.key;
+                const isSelected = isFontSizeManual
+                  ? fontSize === option.key
+                  : displayStyle === 'besar'
+                    ? option.key === 'besar'
+                    : option.key === 'normal';
                 return (
                   <button
                     key={option.key}
                     type="button"
                     onClick={() => onSelectFontSize?.(option.key)}
                     aria-pressed={isSelected}
-                    className={`min-h-[48px] rounded-2xl px-2 py-2 flex items-center justify-center border text-xs font-bold text-center leading-tight min-w-0 break-words transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    className={`ui-btn rounded-2xl px-2 py-2 flex items-center justify-center border text-xs font-bold text-center leading-tight min-w-0 break-words transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       isSelected
                         ? 'bg-accent text-accent-fg border-accent'
                         : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
@@ -1206,7 +1398,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={onOpenAdmin}
-                    className="w-full min-h-[42px] rounded-2xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-ink/50 transition-colors cursor-pointer"
+                    className="w-full ui-btn rounded-2xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-ink/50 transition-colors cursor-pointer"
                   >
                     <ShieldCheck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
                     <span>Buka Pengelola Lisensi</span>
@@ -1505,7 +1697,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={handleDownloadBackupBeforeReset}
                 disabled={isBackingUp || isResetting}
-                className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer"
+                className="w-full ui-btn inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer"
               >
                 <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{isBackingUp ? 'Menyiapkan Backup...' : 'Unduh Backup Sekarang'}</span>
@@ -1590,7 +1782,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     type="button"
                     onClick={closeDeleteAccountModal}
                     aria-label="Tutup dialog"
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1631,7 +1823,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     type="button"
                     onClick={handleDownloadBackupBeforeReset}
                     disabled={isBackingUp}
-                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer disabled:opacity-60"
+                    className="w-full ui-btn inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer disabled:opacity-60"
                   >
                     <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{isBackingUp ? 'Menyiapkan Backup...' : 'Unduh Backup'}</span>
