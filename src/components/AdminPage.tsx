@@ -1,13 +1,17 @@
 import {
   ArrowLeft,
+  CalendarPlus,
   CheckCircle,
   Clock,
+  Download,
   FileQuestion,
   RefreshCw,
   Search,
   ShieldCheck,
-  UserCheck,
+  StickyNote,
+  Users,
   UserX,
+  X,
 } from 'lucide-react';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {onAuthStateChanged, type User} from 'firebase/auth';
@@ -16,11 +20,17 @@ import {
   doc,
   getDocs,
   serverTimestamp,
+  Timestamp,
   updateDoc,
 } from 'firebase/firestore';
-import {auth, db} from '../firebase';
+import {auth, db, getUserFriendlyErrorMessage} from '../firebase';
 import {checkIsAdmin} from '../db/firebaseSync';
-import {getKodeAkun} from '../config/lisensi';
+import {
+  type AccountTier,
+  getKodeAkun,
+  MAX_BUSINESS_STAFF,
+  TIER_LABELS,
+} from '../config/lisensi';
 import {formatDateTimeId} from '../utils/format';
 
 interface AdminPageProps {
@@ -35,6 +45,53 @@ export interface AdminUserData {
   trialStartedAtMs: number;
   trialEndsAtMs: number;
   isLifetimeLicensed: boolean;
+  accountTier: AccountTier;
+  businessExpiresAtMs: number | null;
+  activationNote: string;
+  staffCount: number;
+}
+
+type AdminFilterKey =
+  | 'semua'
+  | 'trial_aktif'
+  | 'trial_habis'
+  | 'reguler'
+  | 'bisnis_aktif'
+  | 'bisnis_expired';
+
+const FILTER_OPTIONS: Array<{key: AdminFilterKey; label: string}> = [
+  {key: 'semua', label: 'Semua'},
+  {key: 'trial_aktif', label: 'Trial Aktif'},
+  {key: 'trial_habis', label: 'Trial Habis'},
+  {key: 'reguler', label: 'Akun Reguler'},
+  {key: 'bisnis_aktif', label: 'Akun Bisnis'},
+  {key: 'bisnis_expired', label: 'Bisnis Expired'},
+];
+
+const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+function isBusinessAccountActive(u: AdminUserData, now: number): boolean {
+  return (
+    u.accountTier === 'bisnis' &&
+    u.businessExpiresAtMs !== null &&
+    u.businessExpiresAtMs > now
+  );
+}
+
+function isBusinessAccountExpired(u: AdminUserData, now: number): boolean {
+  return (
+    u.accountTier === 'bisnis' &&
+    (u.businessExpiresAtMs === null || u.businessExpiresAtMs <= now)
+  );
+}
+
+function csvEscape(value: string | number): string {
+  const s = String(value);
+  if (/[",\n\r]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
 }
 
 export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
@@ -45,10 +102,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
   const [users, setUsers] = useState<AdminUserData[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeFilter, setActiveFilter] = useState<AdminFilterKey>('semua');
   const [updatingUid, setUpdatingUid] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<{type: 'ok' | 'error'; text: string} | null>(
     null,
   );
+
+  // Note modal state
+  const [noteTarget, setNoteTarget] = useState<AdminUserData | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [isSavingNote, setIsSavingNote] = useState(false);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -101,25 +164,49 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           ? d.trial_started_at.toMillis()
           : d.trial_started_at?.seconds
             ? d.trial_started_at.seconds * 1000
-            : (d.trial_ends_at?.toMillis ? d.trial_ends_at.toMillis() - 14 * 86400000 : createdMs);
+            : d.trial_ends_at?.toMillis
+              ? d.trial_ends_at.toMillis() - 14 * 86400000
+              : createdMs;
         const trialEndsMs = trialStartedMs + 14 * 24 * 60 * 60 * 1000;
+        const isLifetimeLicensed = Boolean(d.is_lifetime_licensed);
+        const businessExpiresAtMs = d.business_expires_at?.toMillis
+          ? d.business_expires_at.toMillis()
+          : d.business_expires_at?.seconds
+            ? d.business_expires_at.seconds * 1000
+            : null;
+        const accountTier: AccountTier =
+          d.account_tier === 'bisnis'
+            ? 'bisnis'
+            : d.account_tier === 'reguler' || isLifetimeLicensed
+              ? 'reguler'
+              : 'trial';
 
         return {
           uid: docSnap.id,
           email: typeof d.email === 'string' ? d.email : '-',
-          displayName: typeof d.displayName === 'string' && d.displayName.trim() ? d.displayName : 'Tanpa Nama',
+          displayName:
+            typeof d.displayName === 'string' && d.displayName.trim()
+              ? d.displayName
+              : 'Tanpa Nama',
           createdAtMs: createdMs,
           trialStartedAtMs: trialStartedMs,
           trialEndsAtMs: trialEndsMs,
-          isLifetimeLicensed: Boolean(d.is_lifetime_licensed),
+          isLifetimeLicensed,
+          accountTier,
+          businessExpiresAtMs,
+          activationNote: typeof d.activation_note === 'string' ? d.activation_note : '',
+          staffCount:
+            typeof d.staff_count === 'number' && Number.isFinite(d.staff_count)
+              ? Math.max(0, Math.min(MAX_BUSINESS_STAFF, Math.trunc(d.staff_count)))
+              : 0,
         };
       });
 
-      // Sort by newest registered first
       list.sort((a, b) => b.createdAtMs - a.createdAtMs);
       setUsers(list);
-    } catch {
-      setStatusNotice({type: 'error', text: 'Gagal memuat daftar pengguna.'});
+    } catch (err) {
+      const msg = getUserFriendlyErrorMessage(err);
+      setStatusNotice({type: 'error', text: msg || 'Gagal memuat daftar pelanggan.'});
     } finally {
       setIsLoading(false);
     }
@@ -131,50 +218,275 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     }
   }, [isAuthorizedAdmin, loadAllUsers]);
 
-  const handleToggleLifetime = async (targetUid: string, nextStatus: boolean, userEmail: string) => {
+  const handleSetRegular = async (target: AdminUserData) => {
     if (updatingUid) return;
-    setUpdatingUid(targetUid);
+    setUpdatingUid(target.uid);
     setStatusNotice(null);
-
     try {
-      await updateDoc(doc(db, 'users', targetUid), {
-        is_lifetime_licensed: nextStatus,
+      await updateDoc(doc(db, 'users', target.uid), {
+        account_tier: 'reguler',
+        is_lifetime_licensed: true,
+        business_expires_at: null,
         updatedAt: serverTimestamp(),
       });
-
       setUsers((prev) =>
-        prev.map((u) => (u.uid === targetUid ? {...u, isLifetimeLicensed: nextStatus} : u)),
+        prev.map((u) =>
+          u.uid === target.uid
+            ? {
+                ...u,
+                accountTier: 'reguler',
+                isLifetimeLicensed: true,
+                businessExpiresAtMs: null,
+              }
+            : u,
+        ),
       );
-
       setStatusNotice({
         type: 'ok',
-        text: nextStatus
-          ? `Lisensi Lifetime berhasil diaktifkan untuk ${userEmail}.`
-          : `Lisensi Lifetime berhasil dicabut untuk ${userEmail}.`,
+        text: `${target.email} diatur ke Akun Reguler aktif.`,
       });
-    } catch {
+    } catch (err) {
+      const msg = getUserFriendlyErrorMessage(err);
+      setStatusNotice({type: 'error', text: msg || 'Gagal mengubah status ke Akun Reguler.'});
+    } finally {
+      setUpdatingUid(null);
+    }
+  };
+
+  const handleActivateOrExtendBusiness = async (target: AdminUserData) => {
+    if (updatingUid) return;
+    setUpdatingUid(target.uid);
+    setStatusNotice(null);
+    try {
+      const now = Date.now();
+      const baseMs =
+        target.accountTier === 'bisnis' &&
+        target.businessExpiresAtMs !== null &&
+        target.businessExpiresAtMs > now
+          ? target.businessExpiresAtMs
+          : now;
+      const nextExpiryMs = baseMs + ONE_YEAR_MS;
+      await updateDoc(doc(db, 'users', target.uid), {
+        account_tier: 'bisnis',
+        is_lifetime_licensed: true,
+        business_expires_at: Timestamp.fromMillis(nextExpiryMs),
+        updatedAt: serverTimestamp(),
+      });
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.uid === target.uid
+            ? {
+                ...u,
+                accountTier: 'bisnis',
+                isLifetimeLicensed: true,
+                businessExpiresAtMs: nextExpiryMs,
+              }
+            : u,
+        ),
+      );
+      setStatusNotice({
+        type: 'ok',
+        text: `Akun Bisnis aktif untuk ${target.email} sampai ${formatDateTimeId(nextExpiryMs)}.`,
+      });
+    } catch (err) {
+      const msg = getUserFriendlyErrorMessage(err);
       setStatusNotice({
         type: 'error',
-        text: 'Gagal memperbarui status lisensi.',
+        text: msg || 'Gagal mengaktifkan atau memperpanjang Akun Bisnis.',
       });
     } finally {
       setUpdatingUid(null);
     }
   };
 
+  const handleRevokeToTrial = async (target: AdminUserData) => {
+    if (updatingUid) return;
+    setUpdatingUid(target.uid);
+    setStatusNotice(null);
+    try {
+      await updateDoc(doc(db, 'users', target.uid), {
+        account_tier: 'trial',
+        is_lifetime_licensed: false,
+        business_expires_at: null,
+        updatedAt: serverTimestamp(),
+      });
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.uid === target.uid
+            ? {
+                ...u,
+                accountTier: 'trial',
+                isLifetimeLicensed: false,
+                businessExpiresAtMs: null,
+              }
+            : u,
+        ),
+      );
+      setStatusNotice({
+        type: 'ok',
+        text: `Lisensi dicabut. ${target.email} dikembalikan ke status Trial.`,
+      });
+    } catch (err) {
+      const msg = getUserFriendlyErrorMessage(err);
+      setStatusNotice({type: 'error', text: msg || 'Gagal mencabut lisensi.'});
+    } finally {
+      setUpdatingUid(null);
+    }
+  };
+
+  const handleSaveNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteTarget || isSavingNote) return;
+    setIsSavingNote(true);
+    setStatusNotice(null);
+    const cleaned = noteDraft.trim().slice(0, 300);
+    try {
+      await updateDoc(doc(db, 'users', noteTarget.uid), {
+        activation_note: cleaned,
+        updatedAt: serverTimestamp(),
+      });
+      setUsers((prev) =>
+        prev.map((u) => (u.uid === noteTarget.uid ? {...u, activationNote: cleaned} : u)),
+      );
+      setStatusNotice({
+        type: 'ok',
+        text: `Catatan untuk ${noteTarget.email} berhasil disimpan.`,
+      });
+      setNoteTarget(null);
+      setNoteDraft('');
+    } catch (err) {
+      const msg = getUserFriendlyErrorMessage(err);
+      setStatusNotice({type: 'error', text: msg || 'Gagal menyimpan catatan.'});
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
+
+  const stats = useMemo(() => {
+    const now = Date.now();
+    let trialAktif = 0;
+    let trialHabis = 0;
+    let reguler = 0;
+    let bisnisAktif = 0;
+    let bisnisExpiringSoon = 0;
+
+    for (const u of users) {
+      if (u.accountTier === 'bisnis') {
+        if (isBusinessAccountActive(u, now)) {
+          bisnisAktif += 1;
+          if (u.businessExpiresAtMs !== null && u.businessExpiresAtMs - now <= SEVEN_DAYS_MS) {
+            bisnisExpiringSoon += 1;
+          }
+        }
+      } else if (u.accountTier === 'reguler' || u.isLifetimeLicensed) {
+        reguler += 1;
+      } else if (u.trialEndsAtMs > now) {
+        trialAktif += 1;
+      } else {
+        trialHabis += 1;
+      }
+    }
+
+    return {
+      total: users.length,
+      trialAktif,
+      trialHabis,
+      reguler,
+      bisnisAktif,
+      bisnisExpiringSoon,
+    };
+  }, [users]);
+
   const filteredUsers = useMemo(() => {
+    const now = Date.now();
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return users;
+
     return users.filter((u) => {
+      if (activeFilter === 'trial_aktif') {
+        if (u.accountTier !== 'trial' || u.isLifetimeLicensed || u.trialEndsAtMs <= now) {
+          return false;
+        }
+      } else if (activeFilter === 'trial_habis') {
+        if (u.accountTier !== 'trial' || u.isLifetimeLicensed || u.trialEndsAtMs > now) {
+          return false;
+        }
+      } else if (activeFilter === 'reguler') {
+        if (u.accountTier !== 'reguler' && !(u.accountTier === 'trial' && u.isLifetimeLicensed)) {
+          return false;
+        }
+      } else if (activeFilter === 'bisnis_aktif') {
+        if (!isBusinessAccountActive(u, now)) return false;
+      } else if (activeFilter === 'bisnis_expired') {
+        if (!isBusinessAccountExpired(u, now)) return false;
+      }
+
+      if (!q) return true;
       const last6 = getKodeAkun(u.uid).toLowerCase();
       return (
         last6.includes(q) ||
         u.uid.toLowerCase().includes(q) ||
         u.displayName.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q)
+        u.email.toLowerCase().includes(q) ||
+        u.activationNote.toLowerCase().includes(q)
       );
     });
-  }, [users, searchQuery]);
+  }, [users, searchQuery, activeFilter]);
+
+  const handleExportCsv = () => {
+    const now = Date.now();
+    const headers = [
+      'Kode Akun',
+      'Nama',
+      'Email',
+      'Paket',
+      'Status',
+      'Staff Terdaftar',
+      'Tanggal Daftar',
+      'Batas Trial / Bisnis',
+      'Catatan',
+    ];
+    const rows = filteredUsers.map((u) => {
+      const bisnisActive = isBusinessAccountActive(u, now);
+      const bisnisExpired = isBusinessAccountExpired(u, now);
+      const status =
+        u.accountTier === 'bisnis'
+          ? bisnisActive
+            ? 'Aktif'
+            : 'Expired'
+          : u.accountTier === 'reguler' || u.isLifetimeLicensed
+            ? 'Aktif'
+            : u.trialEndsAtMs > now
+              ? 'Trial Aktif'
+              : 'Trial Habis';
+      const limitDate =
+        u.accountTier === 'bisnis' && u.businessExpiresAtMs
+          ? formatDateTimeId(u.businessExpiresAtMs)
+          : u.accountTier === 'reguler' || u.isLifetimeLicensed
+            ? 'Selamanya'
+            : formatDateTimeId(u.trialEndsAtMs);
+      return [
+        getKodeAkun(u.uid),
+        u.displayName,
+        u.email,
+        TIER_LABELS[u.accountTier],
+        status,
+        u.accountTier === 'bisnis' ? `${u.staffCount}/${MAX_BUSINESS_STAFF}` : '-',
+        formatDateTimeId(u.createdAtMs),
+        bisnisExpired ? `Expired (${limitDate})` : limitDate,
+        u.activationNote,
+      ]
+        .map(csvEscape)
+        .join(',');
+    });
+    const csv = [headers.map(csvEscape).join(','), ...rows].join('\r\n');
+    const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pelanggan-kasir-esefha-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   if (!authReady || isCheckingAdmin) {
     return (
@@ -190,22 +502,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
   if (!currentUser || !isAuthorizedAdmin) {
     return (
       <div className="font-kasir min-h-[70dvh] flex flex-col items-center justify-center p-4">
-        <div className="w-full max-w-md bg-surface border border-line p-6 text-center space-y-4">
-          <div className="w-12 h-12 mx-auto bg-surface-subtle text-muted flex items-center justify-center">
+        <div className="w-full max-w-md rounded-2xl bg-surface border border-line p-6 text-center space-y-4 shadow-[0_1px_3px_rgba(23,43,77,0.05)]">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-surface-subtle text-muted flex items-center justify-center">
             <FileQuestion className="w-6 h-6" aria-hidden="true" />
           </div>
           <div className="space-y-1.5">
             <p className="text-xs font-bold uppercase tracking-widest text-muted">404</p>
             <h1 className="text-base font-bold text-ink">Halaman Tidak Ditemukan</h1>
             <p className="text-xs sm:text-sm text-muted leading-relaxed">
-              Halaman yang Anda cari tidak tersedia atau telah dipindahkan.
+              Halaman yang kamu cari tidak tersedia atau telah dipindahkan.
             </p>
           </div>
           <div className="pt-1">
             <button
               type="button"
               onClick={onBack}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-xs sm:text-sm font-bold hover:bg-accent-hover cursor-pointer"
+              className="w-full min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-xs sm:text-sm font-bold hover:bg-accent-hover cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Kembali ke Beranda</span>
@@ -217,43 +529,89 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
   }
 
   return (
-    <div className="font-kasir space-y-4 max-w-5xl mx-auto px-3 sm:px-4 py-4 pb-20">
-      <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+    <div className="font-kasir space-y-4 max-w-6xl mx-auto px-3.5 sm:px-5 py-4 pb-20">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-3.5">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            aria-label="Kembali ke kasir"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-muted hover:text-ink cursor-pointer border border-line bg-surface"
+            aria-label="Kembali ke aplikasi"
+            className="min-h-[42px] min-w-[42px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer border border-line bg-surface shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="min-w-0">
             <h1 className="text-base sm:text-lg font-bold text-ink truncate flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
-              <span>Dashboard Pengelola Lisensi</span>
+              <span>Dashboard Admin Kasir Esefha</span>
             </h1>
-            <p className="text-xs text-muted">Kelola status lisensi pengguna</p>
+            <p className="text-xs text-muted">
+              Monitoring akun pelanggan, aktivasi paket, masa aktif Bisnis, dan catatan pembayaran.
+            </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadAllUsers()}
-          disabled={isLoading}
-          aria-label="Muat ulang data pengguna"
-          className="min-h-[40px] px-3 inline-flex items-center gap-1.5 bg-surface text-ink border border-line text-xs font-semibold hover:border-ink/50 transition-colors cursor-pointer disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-          <span className="hidden sm:inline">Segarkan</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredUsers.length === 0}
+            className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-surface text-ink border border-line text-xs font-bold hover:border-ink/40 transition-colors cursor-pointer disabled:opacity-45"
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Ekspor CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void loadAllUsers()}
+            disabled={isLoading}
+            className="min-h-[40px] px-3.5 rounded-xl inline-flex items-center gap-1.5 bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Segarkan</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Summary Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div className="rounded-2xl bg-surface border border-line p-3.5">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Total Akun</p>
+          <p className="mt-1 text-xl font-bold text-ink font-kasir-num">{stats.total}</p>
+        </div>
+        <div className="rounded-2xl bg-surface border border-line p-3.5">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Trial Aktif</p>
+          <p className="mt-1 text-xl font-bold text-ink font-kasir-num">{stats.trialAktif}</p>
+        </div>
+        <div className="rounded-2xl bg-surface border border-line p-3.5">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Trial Habis</p>
+          <p className="mt-1 text-xl font-bold text-danger-fg font-kasir-num">{stats.trialHabis}</p>
+        </div>
+        <div className="rounded-2xl bg-surface border border-line p-3.5">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Akun Reguler</p>
+          <p className="mt-1 text-xl font-bold text-ok-fg font-kasir-num">{stats.reguler}</p>
+        </div>
+        <div className="rounded-2xl bg-surface border border-line p-3.5">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Bisnis Aktif</p>
+          <p className="mt-1 text-xl font-bold text-accent font-kasir-num">{stats.bisnisAktif}</p>
+        </div>
+        <div className="rounded-2xl bg-surface border border-line p-3.5">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Jatuh Tempo H-7</p>
+          <p
+            className={`mt-1 text-xl font-bold font-kasir-num ${
+              stats.bisnisExpiringSoon > 0 ? 'text-warn-fg' : 'text-ink'
+            }`}
+          >
+            {stats.bisnisExpiringSoon}
+          </p>
+        </div>
       </div>
 
       {statusNotice && (
         <div
           role="status"
           aria-live="polite"
-          className={`px-3.5 py-2.5 text-xs sm:text-sm font-medium border flex items-center justify-between gap-2 ${
+          className={`rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium border flex items-center justify-between gap-2 ${
             statusNotice.type === 'ok'
               ? 'bg-ok-bg text-ok-fg border-ok-line'
               : 'bg-danger-bg text-danger-fg border-danger-line'
@@ -263,114 +621,259 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           <button
             type="button"
             onClick={() => setStatusNotice(null)}
-            className="text-xs underline cursor-pointer shrink-0"
+            className="text-xs font-bold underline cursor-pointer shrink-0"
           >
             Tutup
           </button>
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-        <div className="relative flex-1 min-w-0">
-          <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari 6 karakter terakhir UID, nama, atau email..."
-            aria-label="Cari pengguna berdasarkan 6 karakter terakhir UID, nama, atau email"
-            className="w-full min-h-[44px] bg-surface border border-line pl-9 pr-3 py-2 text-xs sm:text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-ink"
-          />
+      {/* Search & Filter */}
+      <div className="space-y-2.5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari kode akun (6 huruf), nama, email, atau catatan..."
+              aria-label="Cari pelanggan"
+              className="w-full min-h-[44px] rounded-xl bg-surface border border-line pl-9 pr-3 py-2 text-xs sm:text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+            />
+          </div>
+          <p className="text-xs text-muted shrink-0 text-right font-kasir-num">
+            Menampilkan {filteredUsers.length} dari {users.length} akun
+          </p>
         </div>
-        <p className="text-xs text-muted shrink-0 text-right font-kasir-num">
-          Total: {filteredUsers.length} dari {users.length} user
-        </p>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {FILTER_OPTIONS.map((opt) => {
+            const isSelected = activeFilter === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setActiveFilter(opt.key)}
+                className={`min-h-[36px] px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-accent text-accent-fg border-accent'
+                    : 'bg-surface text-ink border-line hover:border-ink/40'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {isLoading ? (
-        <div className="py-16 text-center text-sm text-muted">Memuat data pengguna dari Firestore...</div>
+        <div className="py-16 text-center text-sm text-muted">Memuat data pelanggan...</div>
       ) : filteredUsers.length === 0 ? (
-        <div className="py-14 text-center bg-surface border border-line text-muted text-sm space-y-1">
-          <p className="font-bold text-ink">Tidak ada pengguna ditemukan</p>
-          <p className="text-xs">Belum ada akun yang terdaftar atau hasil pencarian tidak cocok.</p>
+        <div className="py-14 text-center rounded-2xl bg-surface border border-line text-muted text-sm space-y-1">
+          <p className="font-bold text-ink">Tidak ada akun ditemukan</p>
+          <p className="text-xs">Ubah kata kunci pencarian atau filter status.</p>
         </div>
       ) : (
-        <div className="bg-surface border border-line divide-y divide-line overflow-hidden">
+        <div className="rounded-2xl bg-surface border border-line divide-y divide-line overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
           {filteredUsers.map((userItem) => {
             const now = Date.now();
-            const isLifetime = userItem.isLifetimeLicensed;
-            const isTrialActive = !isLifetime && userItem.trialEndsAtMs > now;
-            const daysLeft = isTrialActive
-              ? Math.ceil((userItem.trialEndsAtMs - now) / (1000 * 60 * 60 * 24))
-              : 0;
+            const isBusiness = userItem.accountTier === 'bisnis';
+            const isBusinessActive = isBusinessAccountActive(userItem, now);
+            const isBusinessExpired = isBusinessAccountExpired(userItem, now);
+            const isRegular =
+              userItem.accountTier === 'reguler' ||
+              (!isBusiness && userItem.isLifetimeLicensed);
+            const isTrialActive = !isBusiness && !isRegular && userItem.trialEndsAtMs > now;
+            const daysLeft = isBusinessActive && userItem.businessExpiresAtMs
+              ? Math.ceil((userItem.businessExpiresAtMs - now) / (1000 * 60 * 60 * 24))
+              : isTrialActive
+                ? Math.ceil((userItem.trialEndsAtMs - now) / (1000 * 60 * 60 * 24))
+                : 0;
 
             const isBusy = updatingUid === userItem.uid;
 
             return (
               <div
                 key={userItem.uid}
-                className="p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-surface-subtle/50 transition-colors"
+                className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 hover:bg-surface-subtle/40 transition-colors"
               >
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-bold text-ink truncate">{userItem.displayName}</p>
-                    <span className="text-xs text-muted truncate">({userItem.email})</span>
+                    <span className="text-xs text-muted truncate">{userItem.email}</span>
 
-                    {isLifetime ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 bg-ok-bg text-ok-fg border border-ok-line">
-                        <CheckCircle className="w-3 h-3" />
-                        <span>Lifetime</span>
+                    {isBusinessActive ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-accent">
+                        <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Akun Bisnis ({daysLeft} hari)</span>
+                      </span>
+                    ) : isBusinessExpired ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-danger-fg">
+                        <span>Akun Bisnis Expired</span>
+                      </span>
+                    ) : isRegular ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-ok-fg">
+                        <CheckCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Akun Reguler</span>
                       </span>
                     ) : isTrialActive ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 bg-accent-soft text-accent-soft-fg border border-accent">
-                        <Clock className="w-3 h-3" />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-warn-fg">
+                        <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Trial ({daysLeft} hari)</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 bg-danger-bg text-danger-fg border border-danger-line">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-danger-fg">
                         <span>Trial Habis</span>
                       </span>
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted font-kasir-num">
-                    <span>Terdaftar: {formatDateTimeId(userItem.createdAtMs)}</span>
-                    {!isLifetime && userItem.trialEndsAtMs > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-muted font-kasir-num">
+                    <span>
+                      Kode: <strong className="font-mono text-ink">{getKodeAkun(userItem.uid)}</strong>
+                    </span>
+                    <span>Daftar: {formatDateTimeId(userItem.createdAtMs)}</span>
+                    {isBusiness && userItem.businessExpiresAtMs && (
+                      <span>
+                        Aktif s.d.:{' '}
+                        <strong className="text-ink">
+                          {formatDateTimeId(userItem.businessExpiresAtMs)}
+                        </strong>
+                      </span>
+                    )}
+                    {!isBusiness && !isRegular && (
                       <span>Batas Trial: {formatDateTimeId(userItem.trialEndsAtMs)}</span>
                     )}
-                    <span className="text-[11px] font-mono text-ink/80">
-                      Kode akun: {getKodeAkun(userItem.uid)}
-                    </span>
-                    <span className="text-[10px] opacity-70 font-mono">UID: {userItem.uid.slice(0, 10)}...</span>
+                    {isBusiness && (
+                      <span className="inline-flex items-center gap-1 text-ink font-semibold">
+                        <Users className="w-3 h-3 text-accent" aria-hidden="true" />
+                        <span>
+                          Staff {userItem.staffCount}/{MAX_BUSINESS_STAFF}
+                        </span>
+                      </span>
+                    )}
                   </div>
+
+                  {userItem.activationNote && (
+                    <p className="text-xs text-ink/85 bg-surface-subtle rounded-lg px-2.5 py-1 inline-block border border-line">
+                      Catatan: {userItem.activationNote}
+                    </p>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 pt-1 md:pt-0">
-                  {isLifetime ? (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setNoteTarget(userItem);
+                      setNoteDraft(userItem.activationNote);
+                    }}
+                    className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-ink/40 cursor-pointer disabled:opacity-50"
+                  >
+                    <StickyNote className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Catatan</span>
+                  </button>
+
+                  {!isRegular && (
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleToggleLifetime(userItem.uid, false, userItem.email)}
-                      className="min-h-[40px] px-3.5 inline-flex items-center justify-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+                      onClick={() => void handleSetRegular(userItem)}
+                      className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-ok-bg text-ok-fg border border-ok-line text-xs font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
                     >
-                      <UserX className="w-3.5 h-3.5" />
-                      <span>{isBusy ? 'Memproses...' : 'Cabut Lifetime'}</span>
+                      <CheckCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Set Reguler</span>
                     </button>
-                  ) : (
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleActivateOrExtendBusiness(userItem)}
+                    className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover cursor-pointer disabled:opacity-50"
+                  >
+                    <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isBusinessActive ? '+12 Bln Bisnis' : 'Aktifkan Bisnis'}</span>
+                  </button>
+
+                  {(isRegular || isBusiness) && (
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleToggleLifetime(userItem.uid, true, userItem.email)}
-                      className="min-h-[40px] px-3.5 inline-flex items-center justify-center gap-1.5 bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer disabled:opacity-50"
+                      onClick={() => void handleRevokeToTrial(userItem)}
+                      className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line text-xs font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
                     >
-                      <UserCheck className="w-3.5 h-3.5" />
-                      <span>{isBusy ? 'Memproses...' : 'Aktifkan Lifetime'}</span>
+                      <UserX className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Cabut</span>
                     </button>
                   )}
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Activation Note Modal */}
+      {noteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleSaveNote}
+            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-surface border border-line p-5 space-y-4 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-ink">Catatan Aktivasi Pelanggan</h3>
+                <p className="text-xs text-muted">{noteTarget.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNoteTarget(null)}
+                aria-label="Tutup"
+                className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label htmlFor="admin-note-input" className="block text-xs font-bold text-ink mb-1">
+                Catatan (internal admin, maks. 300 karakter)
+              </label>
+              <textarea
+                id="admin-note-input"
+                rows={3}
+                maxLength={300}
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                placeholder="Mis. Lunas transfer BCA 18 Des 2026 - WA dikonfirmasi"
+                className="w-full rounded-xl bg-field border border-line px-3 py-2 text-sm text-ink focus:outline-2 focus:outline-accent resize-y"
+              />
+            </div>
+            <div className="flex gap-2 pt-1 pb-safe">
+              <button
+                type="button"
+                onClick={() => setNoteTarget(null)}
+                disabled={isSavingNote}
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingNote}
+                className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+              >
+                {isSavingNote ? 'Menyimpan...' : 'Simpan Catatan'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

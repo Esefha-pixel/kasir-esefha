@@ -33,6 +33,7 @@ import {
 } from '../db/indexedDb';
 import {formatRupiah, parseDigitsInput} from '../utils/format';
 import type {DisplayStylePreference} from '../utils/displayPreferences';
+import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {BarcodeScannerModal, isBarcodeScannerSupported} from './BarcodeScannerModal';
 import {ReceiptModal} from './ReceiptModal';
 
@@ -46,6 +47,7 @@ interface CashierPageProps {
   transactionCount?: number;
   onOpenDemoLimit?: (reason: 'transaction' | 'product') => void;
   onOpenLicense?: () => void;
+  activeCashier?: ActiveCashierSession;
 }
 
 interface CartEntry {
@@ -126,6 +128,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   transactionCount = 0,
   onOpenDemoLimit,
   onOpenLicense,
+  activeCashier,
 }) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [soldCounts, setSoldCounts] = useState<Map<string, number>>(() => new Map());
@@ -585,6 +588,8 @@ export const CashierPage: React.FC<CashierPageProps> = ({
         diskon: discountRupiah,
         metodePembayaran: paymentMethod,
         jumlahBayar: paymentMethod === 'tunai' ? cashReceived : grandTotal,
+        staffId: activeCashier?.role === 'staff' ? activeCashier.staffId : null,
+        staffName: activeCashier?.staffName ?? 'Owner',
       });
 
       setCompletedTx(saved);

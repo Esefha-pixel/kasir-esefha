@@ -46,6 +46,89 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export function isTransientAuthOrNetworkError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as {code?: unknown}).code ?? '')
+      : '';
+  const combined = `${code} ${msg}`.toLowerCase();
+  return (
+    combined.includes('dbtimeout') ||
+    combined.includes('timeout') ||
+    combined.includes('deadline-exceeded') ||
+    combined.includes('unavailable') ||
+    combined.includes('network-request-failed') ||
+    combined.includes('client is offline') ||
+    combined.includes('internal-error') ||
+    combined.includes('an internal error') ||
+    combined.includes('failed to get document') ||
+    combined.includes('aborted') ||
+    combined.includes('cancelled') ||
+    combined.includes('canceled')
+  );
+}
+
+export function isPermissionDeniedError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as {code?: unknown}).code ?? '')
+      : '';
+  const combined = `${code} ${msg}`.toLowerCase();
+  return (
+    combined.includes('permission-denied') ||
+    combined.includes('missing or insufficient permissions')
+  );
+}
+
+export function isUserCancelledPopup(error: unknown): boolean {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as {code?: unknown}).code ?? '')
+      : '';
+  return (
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request' ||
+    code === 'auth/user-cancelled'
+  );
+}
+
+/**
+ * Mengubah error teknis Firebase/Firestore/Auth/IndexedDB menjadi pesan ramah bahasa Indonesia.
+ * Tidak pernah menampilkan JSON authInfo, DBTimeout, atau kode internal ke layar pengguna.
+ */
+export function getUserFriendlyErrorMessage(
+  error: unknown,
+  fallback = 'Terjadi kendala sementara. Data lokal di perangkat tetap aman.',
+): string {
+  if (isUserCancelledPopup(error)) {
+    return '';
+  }
+  if (isTransientAuthOrNetworkError(error)) {
+    return '';
+  }
+  if (isPermissionDeniedError(error)) {
+    return '';
+  }
+  if (error instanceof Error) {
+    const raw = error.message.trim();
+    if (
+      !raw ||
+      raw.startsWith('{') ||
+      raw.includes('authInfo') ||
+      raw.includes('Firebase:') ||
+      raw.includes('firebase') ||
+      raw.includes('DBTimeout') ||
+      raw.includes('Firestore Error')
+    ) {
+      return fallback;
+    }
+    return raw;
+  }
+  return fallback;
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -66,16 +149,24 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  if (import.meta.env.DEV) {
+    console.warn('Cloud diagnostic:', JSON.stringify(errInfo));
+  }
+  const friendly = new Error('Sinkronisasi cloud sedang menunggu izin atau koneksi stabil.');
+  friendly.name = isPermissionDeniedError(error) ? 'CloudPermissionError' : 'CloudSyncError';
+  throw friendly;
 }
 
 export async function testConnection(): Promise<void> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    if (
+      import.meta.env.DEV &&
+      error instanceof Error &&
+      error.message.includes('the client is offline')
+    ) {
+      console.warn('Koneksi cloud sedang offline.');
     }
   }
 }

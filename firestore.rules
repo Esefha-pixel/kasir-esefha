@@ -39,37 +39,81 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/users/$(userId));
     }
 
+    function isBusinessActiveData(data) {
+      return ('account_tier' in data)
+        && data.account_tier == 'bisnis'
+        && ('business_expires_at' in data)
+        && data.business_expires_at is timestamp
+        && data.business_expires_at > request.time;
+    }
+
+    function isBusinessActive(userId) {
+      let userDoc = get(/databases/$(database)/documents/users/$(userId));
+      return isBusinessActiveData(userDoc.data);
+    }
+
     function isTrialActive(userId) {
       let userDoc = get(/databases/$(database)/documents/users/$(userId));
       let trialEndsAt = userDoc.data.trial_started_at + duration.value(14, 'd');
-      return (trialEndsAt > request.time) || (userDoc.data.is_lifetime_licensed == true);
+      return (trialEndsAt > request.time)
+        || (userDoc.data.is_lifetime_licensed == true)
+        || isBusinessActiveData(userDoc.data);
     }
 
     function isValidNewUserDoc(data, userId) {
-      return data.keys().hasOnly(['uid', 'email', 'displayName', 'trial_started_at', 'is_lifetime_licensed', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'trial_started_at',
+          'is_lifetime_licensed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'trial_started_at',
+          'is_lifetime_licensed', 'account_tier', 'staff_count', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
         && data.uid == userId
-        && data.email is string
+        && data.email is string && data.email.size() <= 320
         && data.email == request.auth.token.email
         && request.auth.token.email_verified == true
         && data.displayName is string && data.displayName.size() <= 120
         && data.is_lifetime_licensed == false
+        && (!('account_tier' in data) || data.account_tier == 'trial')
+        && (!('staff_count' in data) || (data.staff_count is int && data.staff_count == 0))
         && data.trial_started_at == request.time
         && data.createdAt == request.time
         && data.updatedAt == request.time;
     }
 
-    function isValidStoreProfile(data, userId) {
+    function isValidUserUpdateByAdmin(data) {
       return data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'trial_started_at',
+          'is_lifetime_licensed', 'account_tier', 'business_expires_at',
+          'activation_note', 'staff_count', 'createdAt', 'updatedAt'
+        ])
+        && data.is_lifetime_licensed is bool
+        && (!('account_tier' in data) || data.account_tier in ['trial', 'reguler', 'bisnis'])
+        && (!('business_expires_at' in data) || data.business_expires_at == null || data.business_expires_at is timestamp)
+        && (!('activation_note' in data) || (data.activation_note is string && data.activation_note.size() <= 250))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStoreProfile(data, userId) {
+      return data.keys().hasAll([
           'ownerId', 'namaUsaha', 'logoDataUrl', 'alamat', 'whatsapp',
           'themeId', 'cashierLayout', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'namaUsaha', 'logoDataUrl', 'loginBgDataUrl', 'headerBannerDataUrl',
+          'alamat', 'whatsapp', 'themeId', 'cashierLayout',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && data.ownerId == userId
         && data.namaUsaha is string && data.namaUsaha.size() >= 1 && data.namaUsaha.size() <= 80
         && (data.logoDataUrl == null || (data.logoDataUrl is string && data.logoDataUrl.size() <= 350000))
+        && (!('loginBgDataUrl' in data) || data.loginBgDataUrl == null || (data.loginBgDataUrl is string && data.loginBgDataUrl.size() <= 250000))
+        && (!('headerBannerDataUrl' in data) || data.headerBannerDataUrl == null || (data.headerBannerDataUrl is string && data.headerBannerDataUrl.size() <= 250000))
         && data.alamat is string && data.alamat.size() <= 240
         && data.whatsapp is string && data.whatsapp.size() <= 30
         && data.themeId in ['zamrud', 'biru', 'merah', 'kopi', 'nila', 'oranye', 'grafit', 'malam']
@@ -79,8 +123,39 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidStaffMember(data, userId, staffId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'username', 'displayName', 'pinHash', 'pinSalt',
+          'isActive', 'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'username', 'displayName', 'pinHash', 'pinSalt',
+          'isActive', 'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == staffId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 32
+        && data.username.matches('^[a-z0-9._\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.pinHash is string && data.pinHash.size() >= 32 && data.pinHash.size() <= 128
+        && data.pinSalt is string && data.pinSalt.size() >= 16 && data.pinSalt.size() <= 64
+        && data.isActive is bool
+        && data.clientCreatedAt is number && data.clientCreatedAt >= 0
+        && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidProduct(data, userId, productId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'id', 'ownerId', 'jenis', 'nama', 'kode', 'barcode', 'favorit',
+          'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
           'id', 'ownerId', 'jenis', 'nama', 'kode', 'barcode', 'favorit',
           'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok',
           'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
@@ -123,10 +198,16 @@ service cloud.firestore {
     }
 
     function isValidTransaction(data, userId, transactionId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
           'id', 'ownerId', 'clientCreatedAt', 'items', 'subtotal', 'diskon', 'total',
           'metodePembayaran', 'jumlahBayar', 'kembalian', 'status',
           'canceledAt', 'cancelReason', 'stockRestored', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'clientCreatedAt', 'items', 'subtotal', 'diskon', 'total',
+          'metodePembayaran', 'jumlahBayar', 'kembalian', 'status',
+          'canceledAt', 'cancelReason', 'stockRestored', 'staffId', 'staffName',
+          'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.id == transactionId
@@ -151,6 +232,8 @@ service cloud.firestore {
         && (data.canceledAt == null || (data.canceledAt is number && data.canceledAt >= 0))
         && (data.cancelReason == null || (data.cancelReason is string && data.cancelReason.size() >= 1 && data.cancelReason.size() <= 250))
         && data.stockRestored is bool
+        && (!('staffId' in data) || data.staffId == null || (data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 128))
+        && (!('staffName' in data) || data.staffName == null || (data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -168,30 +251,30 @@ service cloud.firestore {
           && incoming().is_lifetime_licensed == existing().is_lifetime_licensed
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
-          && incoming().displayName is string && incoming().displayName.size() <= 120)
+          && (
+            (incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+              && incoming().displayName is string && incoming().displayName.size() <= 120)
+            ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['staff_count', 'updatedAt'])
+              && incoming().staff_count is int && incoming().staff_count >= 0 && incoming().staff_count <= 9)
+          ))
         ||
         (isAdmin()
+          && isValidUserUpdateByAdmin(incoming())
           && incoming().uid == existing().uid
           && incoming().email == existing().email
           && incoming().displayName == existing().displayName
           && incoming().trial_started_at == existing().trial_started_at
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && incoming().is_lifetime_licensed is bool
-          && (
-            incoming().diff(existing()).affectedKeys().hasOnly(['is_lifetime_licensed', 'updatedAt'])
-            || (
-              incoming().diff(existing()).affectedKeys().hasOnly(['is_lifetime_licensed', 'updatedAt', 'activation_note'])
-              && incoming().activation_note is string
-              && incoming().activation_note.size() <= 250
-            )
-          ))
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'is_lifetime_licensed', 'account_tier', 'business_expires_at',
+            'activation_note', 'updatedAt'
+          ]))
       );
       allow delete: if false;
 
       match /store/{docId} {
-        allow get: if isOwner(userId) && isValidId(userId) && docId == 'profile';
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && docId == 'profile';
         allow create: if isOwner(userId) && isValidId(userId) && docId == 'profile'
           && isValidStoreProfile(incoming(), userId)
           && incoming().createdAt is timestamp
@@ -203,11 +286,39 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt is timestamp
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'namaUsaha', 'logoDataUrl', 'alamat', 'whatsapp',
-            'themeId', 'cashierLayout', 'clientUpdatedAt', 'updatedAt'
+            'namaUsaha', 'logoDataUrl', 'loginBgDataUrl', 'headerBannerDataUrl',
+            'alamat', 'whatsapp', 'themeId', 'cashierLayout',
+            'clientUpdatedAt', 'updatedAt'
           ])
           && userExists(userId);
         allow delete: if false;
+      }
+
+      match /staff/{staffId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(staffId);
+        allow list: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(staffId)
+          && isValidStaffMember(incoming(), userId, staffId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId)
+          && isBusinessActive(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(staffId)
+          && isValidStaffMember(incoming(), userId, staffId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().clientCreatedAt == existing().clientCreatedAt
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'displayName', 'pinHash', 'pinSalt', 'isActive',
+            'clientUpdatedAt', 'updatedAt'
+          ])
+          && userExists(userId)
+          && isBusinessActive(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(staffId)
+          && userExists(userId)
+          && isBusinessActive(userId);
       }
 
       match /products/{productId} {

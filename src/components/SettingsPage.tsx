@@ -2,6 +2,7 @@ import type {User} from 'firebase/auth';
 import {
   AlertTriangle,
   Award,
+  BarChart3,
   Camera,
   Check,
   CheckCircle2,
@@ -10,8 +11,10 @@ import {
   ExternalLink,
   FileText,
   HelpCircle,
+  Image as ImageIcon,
   LayoutGrid,
   List,
+  Lock,
   LogIn,
   LogOut,
   MapPin,
@@ -29,6 +32,7 @@ import {
   Trash2,
   Type,
   Upload,
+  Users,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -52,7 +56,12 @@ import {
   type ValidatedBackupPreview,
 } from '../utils/backup';
 import {formatDateTimeId} from '../utils/format';
-import {resizeLogoFile} from '../utils/image';
+import {
+  resizeHeaderBannerFile,
+  resizeLoginBgFile,
+  resizeLogoFile,
+} from '../utils/image';
+import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {recordBackupCompleted} from '../utils/storagePersistence';
 import {checkIsAdmin, getTrialDaysRemaining, getTrialStatus} from '../db/firebaseSync';
 import {saveLegalConsent, type LegalDocType} from '../config/hukum';
@@ -78,6 +87,8 @@ interface SettingsPageProps {
   onSaveProfile: (profile: {
     namaUsaha: string;
     logoDataUrl: string | null;
+    loginBgDataUrl?: string | null;
+    headerBannerDataUrl?: string | null;
     alamat: string;
     whatsapp: string;
   }) => Promise<void>;
@@ -109,6 +120,9 @@ interface SettingsPageProps {
   onConsumeLicenseNonce?: () => void;
   focusLoginNonce?: number;
   onConsumeFocusLoginNonce?: () => void;
+  activeCashier?: ActiveCashierSession;
+  onSwitchCashier?: () => void;
+  onOpenMonitoring?: (initialSection?: 'monitoring' | 'staff') => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -142,9 +156,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onConsumeLicenseNonce,
   focusLoginNonce = 0,
   onConsumeFocusLoginNonce,
+  activeCashier,
+  onSwitchCashier,
+  onOpenMonitoring,
 }) => {
   const [namaUsaha, setNamaUsaha] = useState(settings.namaUsaha);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
+  const [loginBgDataUrl, setLoginBgDataUrl] = useState<string | null>(settings.loginBgDataUrl ?? null);
+  const [headerBannerDataUrl, setHeaderBannerDataUrl] = useState<string | null>(
+    settings.headerBannerDataUrl ?? null,
+  );
   const [alamat, setAlamat] = useState(settings.alamat);
   const [whatsapp, setWhatsapp] = useState(settings.whatsapp);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -197,6 +218,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const isOnline = useOnlineStatus();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const loginBgInputRef = useRef<HTMLInputElement | null>(null);
+  const headerBannerInputRef = useRef<HTMLInputElement | null>(null);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const loginSectionRef = useRef<HTMLElement | null>(null);
 
@@ -246,9 +269,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   useEffect(() => {
     setNamaUsaha(settings.namaUsaha);
     setLogoDataUrl(settings.logoDataUrl);
+    setLoginBgDataUrl(settings.loginBgDataUrl ?? null);
+    setHeaderBannerDataUrl(settings.headerBannerDataUrl ?? null);
     setAlamat(settings.alamat);
     setWhatsapp(settings.whatsapp);
-  }, [settings.namaUsaha, settings.logoDataUrl, settings.alamat, settings.whatsapp]);
+  }, [
+    settings.namaUsaha,
+    settings.logoDataUrl,
+    settings.loginBgDataUrl,
+    settings.headerBannerDataUrl,
+    settings.alamat,
+    settings.whatsapp,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -303,6 +335,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       await onSaveProfile({
         namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
         logoDataUrl: resized,
+        loginBgDataUrl,
+        headerBannerDataUrl,
         alamat: alamat.trim(),
         whatsapp: whatsapp.trim(),
       });
@@ -322,12 +356,100 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       await onSaveProfile({
         namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
         logoDataUrl: null,
+        loginBgDataUrl,
+        headerBannerDataUrl,
         alamat: alamat.trim(),
         whatsapp: whatsapp.trim(),
       });
       triggerSavedToast();
     } catch {
       setStatusMessage({type: 'error', text: 'Gagal menghapus logo.'});
+    }
+  };
+
+  const handleLoginBgChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      setStatusMessage(null);
+      const resized = await resizeLoginBgFile(file);
+      setLoginBgDataUrl(resized);
+      await onSaveProfile({
+        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
+        logoDataUrl,
+        loginBgDataUrl: resized,
+        headerBannerDataUrl,
+        alamat: alamat.trim(),
+        whatsapp: whatsapp.trim(),
+      });
+      triggerSavedToast();
+    } catch (err) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal memproses background logo.',
+      });
+    }
+  };
+
+  const handleRemoveLoginBg = async () => {
+    setLoginBgDataUrl(null);
+    setStatusMessage(null);
+    try {
+      await onSaveProfile({
+        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
+        logoDataUrl,
+        loginBgDataUrl: null,
+        headerBannerDataUrl,
+        alamat: alamat.trim(),
+        whatsapp: whatsapp.trim(),
+      });
+      triggerSavedToast();
+    } catch {
+      setStatusMessage({type: 'error', text: 'Gagal menghapus background logo.'});
+    }
+  };
+
+  const handleHeaderBannerChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      setStatusMessage(null);
+      const resized = await resizeHeaderBannerFile(file);
+      setHeaderBannerDataUrl(resized);
+      await onSaveProfile({
+        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
+        logoDataUrl,
+        loginBgDataUrl,
+        headerBannerDataUrl: resized,
+        alamat: alamat.trim(),
+        whatsapp: whatsapp.trim(),
+      });
+      triggerSavedToast();
+    } catch (err) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal memproses header banner.',
+      });
+    }
+  };
+
+  const handleRemoveHeaderBanner = async () => {
+    setHeaderBannerDataUrl(null);
+    setStatusMessage(null);
+    try {
+      await onSaveProfile({
+        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
+        logoDataUrl,
+        loginBgDataUrl,
+        headerBannerDataUrl: null,
+        alamat: alamat.trim(),
+        whatsapp: whatsapp.trim(),
+      });
+      triggerSavedToast();
+    } catch {
+      setStatusMessage({type: 'error', text: 'Gagal menghapus header banner.'});
     }
   };
 
@@ -346,6 +468,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       await onSaveProfile({
         namaUsaha: namaUsaha.trim(),
         logoDataUrl,
+        loginBgDataUrl,
+        headerBannerDataUrl,
         alamat: alamat.trim(),
         whatsapp: whatsapp.trim(),
       });
@@ -589,51 +713,101 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const currentTrialStatus = getTrialStatus();
   const currentTrialDays = getTrialDaysRemaining();
-  const licenseSummaryLabel = currentTrialStatus.isLifetimeLicensed
-    ? 'Lisensi Permanen aktif'
-    : currentTrialStatus.isExpired
-      ? 'Trial berakhir'
-      : firebaseUser
-        ? `Trial, sisa ${Math.max(0, currentTrialDays)} hari`
-        : 'Mode Demo';
+  const isBusinessActive = currentTrialStatus.isBusinessActive;
+  const isRegularActive = currentTrialStatus.isRegularActive && !isBusinessActive;
+  const canCustomLogo = isRegularActive || isBusinessActive;
+  const canCustomBusinessBranding = isBusinessActive;
+  const isStaffSession = activeCashier?.role === 'staff';
+  const isBusinessExpired =
+    currentTrialStatus.accountTier === 'bisnis' &&
+    !isBusinessActive &&
+    !currentTrialStatus.isRegularActive;
+
+  const licenseSummaryLabel = isBusinessActive
+    ? `Akun Bisnis aktif (sisa ${Math.max(0, currentTrialDays)} hari)`
+    : isRegularActive
+      ? 'Akun Reguler aktif'
+      : isBusinessExpired
+        ? 'Masa aktif Akun Bisnis berakhir'
+        : currentTrialStatus.isExpired
+          ? 'Trial berakhir'
+          : firebaseUser
+            ? `Trial, sisa ${Math.max(0, currentTrialDays)} hari`
+            : 'Mode Demo';
 
   return (
     <div className="font-kasir ui-stack">
-      <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Lisensi</h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Status akses aplikasi dan pilihan paket Kasir Esefha.
-            </p>
+      {!isStaffSession && (
+        <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Lisensi</h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Status akses aplikasi dan pilihan paket Kasir Esefha.
+              </p>
+            </div>
+            <Award className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
           </div>
-          <Award className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-        </div>
-        <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p className="text-xs text-muted">Status saat ini</p>
-            <p
-              className={`text-sm font-bold ${
-                currentTrialStatus.isLifetimeLicensed
-                  ? 'text-ok-fg'
-                  : currentTrialStatus.isExpired
-                    ? 'text-danger-fg'
-                    : 'text-ink'
-              }`}
+          <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-muted">Status saat ini</p>
+              <p
+                className={`text-sm font-bold ${
+                  isBusinessActive || isRegularActive
+                    ? 'text-ok-fg'
+                    : currentTrialStatus.isExpired
+                      ? 'text-danger-fg'
+                      : 'text-ink'
+                }`}
+              >
+                {licenseSummaryLabel}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowLicensePage(true)}
+              className="min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              {licenseSummaryLabel}
-            </p>
+              <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Buka Halaman Lisensi</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowLicensePage(true)}
-            className="min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Buka Halaman Lisensi</span>
-          </button>
-        </div>
-      </section>
+        </section>
+      )}
+
+      {isBusinessActive && !isStaffSession && onOpenMonitoring && (
+        <section className="bg-surface border border-accent/40 rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2 bg-accent-soft/25">
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                Monitoring &amp; Kelola Staff
+              </h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Pantau omzet per kasir, pembatalan, dan atur hingga 9 akun staff dengan PIN.
+              </p>
+            </div>
+            <BarChart3 className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+          </div>
+          <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => onOpenMonitoring('monitoring')}
+              className="min-h-[46px] rounded-xl bg-accent text-accent-fg px-4 py-2 text-sm font-bold inline-flex items-center justify-center gap-2 hover:bg-accent-hover cursor-pointer"
+            >
+              <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Dashboard Monitoring</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenMonitoring('staff')}
+              className="min-h-[46px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-bold inline-flex items-center justify-center gap-2 hover:border-ink/40 cursor-pointer"
+            >
+              <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Kelola Staff (maks. 9)</span>
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="bg-profile border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-2">
@@ -648,9 +822,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="relative shrink-0">
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                aria-label={logoDataUrl ? 'Pratinjau logo usaha, ketuk untuk mengganti' : 'Pilih logo usaha'}
-                className="w-20 h-20 rounded-full bg-surface border-2 border-accent/35 flex items-center justify-center overflow-hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                onClick={() => canCustomLogo && !isStaffSession && fileInputRef.current?.click()}
+                disabled={!canCustomLogo || isStaffSession}
+                aria-label={logoDataUrl ? 'Pratinjau logo usaha' : 'Logo usaha'}
+                className="w-20 h-20 rounded-full bg-surface border-2 border-accent/35 flex items-center justify-center overflow-hidden cursor-pointer disabled:cursor-not-allowed disabled:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 {logoDataUrl ? (
                   <img
@@ -664,14 +839,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                aria-label={logoDataUrl ? 'Ganti logo usaha' : 'Unggah logo usaha'}
-                className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-accent text-accent-fg border-2 border-surface flex items-center justify-center shadow-sm hover:bg-accent-hover active:scale-95 transition-transform duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <Camera className="w-4 h-4" aria-hidden="true" />
-              </button>
+              {canCustomLogo && !isStaffSession && (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label={logoDataUrl ? 'Ganti logo usaha' : 'Unggah logo usaha'}
+                  className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-accent text-accent-fg border-2 border-surface flex items-center justify-center shadow-sm hover:bg-accent-hover active:scale-95 transition-transform duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <Camera className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
 
             <input
@@ -684,11 +861,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             />
 
             <div className="min-w-0 flex-1 space-y-1.5">
-              <p className="text-sm font-bold text-ink">Logo Usaha</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-bold text-ink">Logo Usaha</p>
+                {!canCustomLogo && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-muted">
+                    <Lock className="w-3 h-3" aria-hidden="true" />
+                    <span>Akun Reguler / Bisnis</span>
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-muted leading-relaxed">
-                Ketuk ikon kamera untuk memilih logo dari galeri.
+                {canCustomLogo
+                  ? 'Ketuk ikon kamera untuk memilih logo toko. Logo juga tampil di Login Page PWA.'
+                  : 'Penggantian logo toko (termasuk di Login Page PWA) tersedia mulai Akun Reguler.'}
               </p>
-              {logoDataUrl && (
+              {canCustomLogo && !isStaffSession && logoDataUrl && (
                 <button
                   type="button"
                   onClick={handleRemoveLogo}
@@ -850,13 +1037,169 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
           <button
             type="submit"
-            disabled={isSaving}
+            disabled={isSaving || isStaffSession}
             className="w-full min-h-[52px] ui-btn-lg rounded-xl bg-accent text-accent-fg px-5 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {isSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
           </button>
         </form>
       </section>
+
+      {!isStaffSession && (
+        <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                Branding Header &amp; Login Page
+              </h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Khusus Akun Bisnis. Sinkron otomatis ke perangkat PWA dan web browser.
+              </p>
+            </div>
+            <ImageIcon className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+          </div>
+
+          <div className="p-5 space-y-5">
+            {/* Custom Header Full Branding */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-ink">Header Full Branding (Rasio 4:1)</p>
+                  <p className="text-xs text-muted">
+                    Resolusi disarankan 1200 x 300 px. Otomatis dipotong rapi di tengah dan dikompres.
+                  </p>
+                </div>
+                {!canCustomBusinessBranding && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-muted">
+                    <Lock className="w-3 h-3" aria-hidden="true" />
+                    <span>Khusus Akun Bisnis</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="w-full h-24 rounded-xl border border-line bg-surface-subtle overflow-hidden flex items-center justify-center relative">
+                {headerBannerDataUrl ? (
+                  <>
+                    <img
+                      src={headerBannerDataUrl}
+                      alt="Pratinjau custom header"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-black/35 flex items-center justify-between px-4 text-white">
+                      <span className="text-xs font-bold truncate">{namaUsaha || 'Nama Toko'}</span>
+                      <span className="text-[11px] opacity-90">Pratinjau Header</span>
+                    </div>
+                  </>
+                ) : (
+                  <span className="text-xs text-muted">Belum ada gambar header full branding</span>
+                )}
+              </div>
+
+              <input
+                ref={headerBannerInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleHeaderBannerChange}
+                className="sr-only"
+                aria-label="Unggah banner header full branding"
+              />
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!canCustomBusinessBranding}
+                  onClick={() => headerBannerInputRef.current?.click()}
+                  className="min-h-[42px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {headerBannerDataUrl ? 'Ganti Header Banner' : 'Unggah Header Banner'}
+                </button>
+                {canCustomBusinessBranding && headerBannerDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveHeaderBanner()}
+                    className="min-h-[42px] px-3.5 rounded-xl bg-danger-bg border border-danger-line text-danger-fg text-xs font-bold hover:opacity-90 cursor-pointer"
+                  >
+                    Hapus Header
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="border-t border-line pt-5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-ink">Background Logo Login Page PWA</p>
+                  <p className="text-xs text-muted">
+                    Tampil di belakang logo usaha saat membuka Login Page di aplikasi PWA.
+                  </p>
+                </div>
+                {!canCustomBusinessBranding && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-muted">
+                    <Lock className="w-3 h-3" aria-hidden="true" />
+                    <span>Khusus Akun Bisnis</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="w-full h-28 rounded-xl border border-line bg-surface-subtle overflow-hidden flex items-center justify-center relative">
+                {loginBgDataUrl ? (
+                  <>
+                    <img
+                      src={loginBgDataUrl}
+                      alt="Pratinjau background logo login page"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-black/25 flex items-center justify-center">
+                      <div className="w-12 h-12 rounded-xl bg-surface/95 p-1.5 flex items-center justify-center shadow-sm">
+                        {logoDataUrl ? (
+                          <img
+                            src={logoDataUrl}
+                            alt="Logo"
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <Store className="w-6 h-6 text-accent" aria-hidden="true" />
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <span className="text-xs text-muted">Belum ada background logo login page</span>
+                )}
+              </div>
+
+              <input
+                ref={loginBgInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleLoginBgChange}
+                className="sr-only"
+                aria-label="Unggah background logo login page"
+              />
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!canCustomBusinessBranding}
+                  onClick={() => loginBgInputRef.current?.click()}
+                  className="min-h-[42px] px-4 rounded-xl bg-surface-subtle border border-line text-ink text-xs font-bold hover:border-ink/40 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {loginBgDataUrl ? 'Ganti Background Logo' : 'Unggah Background Logo'}
+                </button>
+                {canCustomBusinessBranding && loginBgDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveLoginBg()}
+                    className="min-h-[42px] px-3.5 rounded-xl bg-danger-bg border border-danger-line text-danger-fg text-xs font-bold hover:opacity-90 cursor-pointer"
+                  >
+                    Hapus Background
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="ui-card-pad border-b border-line flex items-center justify-between gap-2">
@@ -1311,150 +1654,183 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      <section id="cloud-login-section" ref={loginSectionRef} className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
-              Sinkronisasi Cloud
-            </h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Hubungkan akun Google untuk menyimpan profil, produk, dan riwayat transaksi ke cloud
-              secara otomatis.
-            </p>
-          </div>
-          <Cloud className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
-        </div>
-
-        <div className="p-5 space-y-3">
-          {!authReady ? (
-            <p className="text-xs text-muted">Memeriksa status akun Google...</p>
-          ) : !firebaseUser ? (
-            <div className="space-y-3">
-              <LegalConsentCheckbox
-                checked={isLegalAgreed}
-                onChange={(checked) => {
-                  setIsLegalAgreed(checked);
-                  if (checked) saveLegalConsent();
-                }}
-                idPrefix="settings-login"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isLegalAgreed) return;
-                  saveLegalConsent();
-                  onGoogleSignIn?.();
-                }}
-                disabled={isSyncingCloud || !isLegalAgreed}
-                className="w-full min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
-              </button>
+      {onSwitchCashier && (
+        <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-muted">Sesi Kasir Aktif</p>
+              <p className="text-sm font-bold text-ink mt-0.5">
+                {activeCashier?.staffName || 'Owner'} ({activeCashier?.role === 'staff' ? 'Staff' : activeCashier?.role === 'demo' ? 'Mode Demo' : 'Owner'})
+              </p>
             </div>
-          ) : (
-            <>
-              {(() => {
-                const trialDays = getTrialDaysRemaining();
-                const trialStatus = getTrialStatus();
-                return (
-                  <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 space-y-1">
-                    <p className="text-sm font-bold text-ink truncate">
-                      {firebaseUser.displayName || firebaseUser.email || 'Akun Google'}
-                    </p>
-                    {firebaseUser.email && (
-                      <p className="text-xs text-muted truncate">{firebaseUser.email}</p>
-                    )}
-                    <p className="font-kasir-num text-xs text-muted pt-0.5">
-                      {hasPendingCloud
-                        ? 'Ada perubahan lokal menunggu koneksi untuk disinkronkan.'
-                        : lastCloudSyncAt
-                          ? `Terakhir sinkron: ${formatDateTimeId(lastCloudSyncAt)}`
-                          : 'Siap menyinkronkan data dengan cloud.'}
-                    </p>
-                    <div className="pt-2 mt-1 border-t border-line flex items-center justify-between text-xs">
-                      <span className="text-muted font-medium">Status Lisensi</span>
-                      <span
-                        className={`font-bold ${
-                          trialStatus.isLifetimeLicensed
-                            ? 'text-ok-fg'
-                            : trialStatus.isWriteLocked
-                              ? 'text-danger-fg'
-                              : trialDays >= 0 && trialDays <= 3
-                                ? 'text-warn-fg'
-                                : 'text-ok-fg'
-                        }`}
-                      >
-                        {trialStatus.isLifetimeLicensed
-                          ? 'Lisensi Permanen aktif'
-                          : trialStatus.isClockTampered
-                            ? 'Terkunci (Jam Mundur)'
-                            : trialStatus.isOfflineExpired
-                              ? 'Terkunci (>14 Hari Offline)'
-                              : trialStatus.isExpired
-                                ? 'Trial berakhir'
-                                : `Trial, sisa ${Math.max(0, trialDays)} hari`}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })()}
+            <button
+              type="button"
+              onClick={onSwitchCashier}
+              className="min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Ganti Shift / Ke Halaman Login</span>
+            </button>
+          </div>
+        </section>
+      )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {!isStaffSession && (
+        <section id="cloud-login-section" ref={loginSectionRef} className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                Sinkronisasi Cloud &amp; Akun
+              </h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Hubungkan akun Google untuk verifikasi lisensi. Sinkronisasi cloud otomatis aktif
+                untuk Akun Bisnis.
+              </p>
+            </div>
+            <Cloud className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+          </div>
+
+          <div className="p-5 space-y-3">
+            {!authReady ? (
+              <p className="text-xs text-muted">Memeriksa status akun Google...</p>
+            ) : !firebaseUser ? (
+              <div className="space-y-3">
+                <LegalConsentCheckbox
+                  checked={isLegalAgreed}
+                  onChange={(checked) => {
+                    setIsLegalAgreed(checked);
+                    if (checked) saveLegalConsent();
+                  }}
+                  idPrefix="settings-login"
+                />
                 <button
                   type="button"
-                  onClick={onSyncCloudNow}
-                  disabled={isSyncingCloud}
-                  className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  onClick={() => {
+                    if (!isLegalAgreed) return;
+                    saveLegalConsent();
+                    onGoogleSignIn?.();
+                  }}
+                  disabled={isSyncingCloud || !isLegalAgreed}
+                  className="w-full min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
-                  <RefreshCw
-                    className={`w-4 h-4 shrink-0 ${isSyncingCloud ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  <span>{isSyncingCloud ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onGoogleSignOut}
-                  disabled={isSyncingCloud}
-                  className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                >
-                  <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Keluar Akun</span>
+                  <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
                 </button>
               </div>
+            ) : (
+              <>
+                {(() => {
+                  const trialDays = getTrialDaysRemaining();
+                  const trialStatus = getTrialStatus();
+                  const tierActiveBusiness = trialStatus.isBusinessActive;
+                  const tierActiveRegular = trialStatus.isRegularActive && !tierActiveBusiness;
+                  return (
+                    <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 space-y-1">
+                      <p className="text-sm font-bold text-ink truncate">
+                        {firebaseUser.displayName || firebaseUser.email || 'Akun Google'}
+                      </p>
+                      {firebaseUser.email && (
+                        <p className="text-xs text-muted truncate">{firebaseUser.email}</p>
+                      )}
+                      <p className="font-kasir-num text-xs text-muted pt-0.5">
+                        {!tierActiveBusiness
+                          ? 'Data tersimpan lokal di perangkat. Sinkronisasi cloud aktif di Akun Bisnis.'
+                          : hasPendingCloud
+                            ? 'Ada perubahan lokal menunggu koneksi untuk disinkronkan.'
+                            : lastCloudSyncAt
+                              ? `Terakhir sinkron: ${formatDateTimeId(lastCloudSyncAt)}`
+                              : 'Siap menyinkronkan data dengan cloud.'}
+                      </p>
+                      <div className="pt-2 mt-1 border-t border-line flex items-center justify-between text-xs">
+                        <span className="text-muted font-medium">Status Lisensi</span>
+                        <span
+                          className={`font-bold ${
+                            tierActiveBusiness || tierActiveRegular
+                              ? 'text-ok-fg'
+                              : trialStatus.isWriteLocked
+                                ? 'text-danger-fg'
+                                : trialDays >= 0 && trialDays <= 3
+                                  ? 'text-warn-fg'
+                                  : 'text-ok-fg'
+                          }`}
+                        >
+                          {tierActiveBusiness
+                            ? `Akun Bisnis aktif (sisa ${Math.max(0, trialDays)} hari)`
+                            : tierActiveRegular
+                              ? 'Akun Reguler aktif'
+                              : trialStatus.isClockTampered
+                                ? 'Terkunci (Jam Mundur)'
+                                : trialStatus.isOfflineExpired
+                                  ? 'Terkunci (>14 Hari Offline)'
+                                  : trialStatus.isExpired
+                                    ? trialStatus.accountTier === 'bisnis'
+                                      ? 'Akun Bisnis berakhir'
+                                      : 'Trial berakhir'
+                                    : `Trial, sisa ${Math.max(0, trialDays)} hari`}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
 
-              {isAdminUser && onOpenAdmin && (
-                <div className="pt-2 border-t border-line">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {isBusinessActive && (
+                    <button
+                      type="button"
+                      onClick={onSyncCloudNow}
+                      disabled={isSyncingCloud}
+                      className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 shrink-0 ${isSyncingCloud ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>{isSyncingCloud ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'}</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={onOpenAdmin}
-                    className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-ink/50 transition-colors cursor-pointer"
+                    onClick={onGoogleSignOut}
+                    disabled={isSyncingCloud}
+                    className={`${isBusinessActive ? '' : 'sm:col-span-2'} min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
                   >
-                    <ShieldCheck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-                    <span>Buka Pengelola Lisensi</span>
+                    <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Keluar Akun</span>
                   </button>
                 </div>
-              )}
-            </>
-          )}
 
-          {cloudSyncStatus && (
-            <p
-              role="status"
-              aria-live="polite"
-              className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
-                cloudSyncStatus.type === 'ok'
-                  ? 'bg-ok-bg text-ok-fg border-ok-line'
-                  : 'bg-danger-bg text-danger-fg border-danger-line'
-              }`}
-            >
-              {cloudSyncStatus.text}
-            </p>
-          )}
-        </div>
-      </section>
+                {isAdminUser && onOpenAdmin && (
+                  <div className="pt-2 border-t border-line">
+                    <button
+                      type="button"
+                      onClick={onOpenAdmin}
+                      className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-ink/50 transition-colors cursor-pointer"
+                    >
+                      <ShieldCheck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                      <span>Buka Dashboard Admin</span>
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+
+            {cloudSyncStatus && (
+              <p
+                role="status"
+                aria-live="polite"
+                className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
+                  cloudSyncStatus.type === 'ok'
+                    ? 'bg-ok-bg text-ok-fg border-ok-line'
+                    : 'bg-danger-bg text-danger-fg border-danger-line'
+                }`}
+              >
+                {cloudSyncStatus.text}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
       <PWAInstallButton />
 
@@ -1498,86 +1874,90 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </button>
       )}
 
-      <section className="bg-surface border border-danger-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="px-5 py-4 border-b border-danger-line">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-danger-fg">Reset Data</h2>
-          <p className="mt-0.5 text-xs text-muted">
-            Kosongkan riwayat transaksi atau hapus bersama daftar produk. Pengaturan usaha, logo,
-            dan warna tema tidak akan dihapus.
-          </p>
-        </div>
+      {!isStaffSession && (
+        <>
+          <section className="bg-surface border border-danger-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+            <div className="px-5 py-4 border-b border-danger-line">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-danger-fg">Reset Data</h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Kosongkan riwayat transaksi atau hapus bersama daftar produk. Pengaturan usaha, logo,
+                dan warna tema tidak akan dihapus.
+              </p>
+            </div>
 
-        <div className="p-5 space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => openResetModal('transactions_only')}
-              disabled={isPreparingReset || isResetting}
-              className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
-            >
-              <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Hapus Transaksi Saja</span>
-            </button>
+            <div className="p-5 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => openResetModal('transactions_only')}
+                  disabled={isPreparingReset || isResetting}
+                  className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Hapus Transaksi Saja</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => openResetModal('transactions_and_products')}
-              disabled={isPreparingReset || isResetting}
-              className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-danger-bg text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
-            >
-              <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Hapus Transaksi &amp; Produk</span>
-            </button>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => openResetModal('transactions_and_products')}
+                  disabled={isPreparingReset || isResetting}
+                  className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-danger-bg text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Hapus Transaksi &amp; Produk</span>
+                </button>
+              </div>
 
-          {resetStatus && (
-            <p
-              role="status"
-              aria-live="polite"
-              className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
-                resetStatus.type === 'ok'
-                  ? 'bg-ok-bg text-ok-fg border-ok-line'
-                  : 'bg-danger-bg text-danger-fg border-danger-line'
-              }`}
-            >
-              {resetStatus.text}
-            </p>
-          )}
-        </div>
-      </section>
+              {resetStatus && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
+                    resetStatus.type === 'ok'
+                      ? 'bg-ok-bg text-ok-fg border-ok-line'
+                      : 'bg-danger-bg text-danger-fg border-danger-line'
+                  }`}
+                >
+                  {resetStatus.text}
+                </p>
+              )}
+            </div>
+          </section>
 
-      <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="px-5 py-4 border-b border-line">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
-            Minta Hapus Akun dan Data Cloud
-          </h2>
-          <p className="mt-0.5 text-xs text-muted">
-            Ajukan penghapusan akun Google beserta salinan data usaha, produk, dan transaksi yang
-            tersimpan di cloud.
-          </p>
-        </div>
+          <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+            <div className="px-5 py-4 border-b border-line">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                Minta Hapus Akun dan Data Cloud
+              </h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Ajukan penghapusan akun Google beserta salinan data usaha, produk, dan transaksi yang
+                tersimpan di cloud.
+              </p>
+            </div>
 
-        <div className="p-5 space-y-3">
-          <button
-            type="button"
-            onClick={openDeleteAccountModal}
-            className="w-full min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
-            <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Minta Hapus Akun dan Data Cloud</span>
-          </button>
+            <div className="p-5 space-y-3">
+              <button
+                type="button"
+                onClick={openDeleteAccountModal}
+                className="w-full min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              >
+                <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Minta Hapus Akun dan Data Cloud</span>
+              </button>
 
-          {deleteRequestSent && (
-            <p
-              role="status"
-              aria-live="polite"
-              className="rounded-xl px-3.5 py-2.5 text-sm font-medium border bg-ok-bg text-ok-fg border-ok-line"
-            >
-              Permintaan dibuat. Mohon tunggu konfirmasi dari kami.
-            </p>
-          )}
-        </div>
-      </section>
+              {deleteRequestSent && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-xl px-3.5 py-2.5 text-sm font-medium border bg-ok-bg text-ok-fg border-ok-line"
+                >
+                  Permintaan dibuat. Mohon tunggu konfirmasi dari kami.
+                </p>
+              )}
+            </div>
+          </section>
+        </>
+      )}
 
       {showSaveToast && (
         <div

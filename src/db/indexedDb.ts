@@ -29,6 +29,8 @@ export interface StoreSettings {
   id: 'store_profile';
   namaUsaha: string;
   logoDataUrl: string | null;
+  loginBgDataUrl?: string | null;
+  headerBannerDataUrl?: string | null;
   alamat: string;
   whatsapp: string;
   themeId: ThemeId;
@@ -97,6 +99,8 @@ export interface TransactionRecord {
   canceledAt?: number | null;
   cancelReason?: string | null;
   stockRestored?: boolean;
+  staffId?: string | null;
+  staffName?: string | null;
 }
 
 export interface CreateTransactionInput {
@@ -108,12 +112,16 @@ export interface CreateTransactionInput {
   diskon: number;
   metodePembayaran: PaymentMethod;
   jumlahBayar: number;
+  staffId?: string | null;
+  staffName?: string | null;
 }
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   id: 'store_profile',
   namaUsaha: 'Kasir Esefha',
   logoDataUrl: null,
+  loginBgDataUrl: null,
+  headerBannerDataUrl: null,
   alamat: '',
   whatsapp: '',
   themeId: 'biru',
@@ -221,6 +229,9 @@ export async function loadStoreSettings(): Promise<StoreSettings> {
               ? record.namaUsaha
               : DEFAULT_STORE_SETTINGS.namaUsaha,
           logoDataUrl: typeof record.logoDataUrl === 'string' ? record.logoDataUrl : null,
+          loginBgDataUrl: typeof record.loginBgDataUrl === 'string' ? record.loginBgDataUrl : null,
+          headerBannerDataUrl:
+            typeof record.headerBannerDataUrl === 'string' ? record.headerBannerDataUrl : null,
           alamat: typeof record.alamat === 'string' ? record.alamat : '',
           whatsapp: typeof record.whatsapp === 'string' ? record.whatsapp : '',
           themeId: record.themeId ?? DEFAULT_STORE_SETTINGS.themeId,
@@ -550,6 +561,8 @@ export async function createTransaction(
             canceledAt: null,
             cancelReason: null,
             stockRestored: false,
+            staffId: input.staffId ?? null,
+            staffName: input.staffName ?? null,
           };
 
           for (const updatedProduct of productsToUpdate) {
@@ -1077,7 +1090,7 @@ export async function clearAllLocalDataForAccountSwitch(): Promise<StoreSettings
       db.close();
       if (!settled) {
         settled = true;
-        emitLocalChange({type: 'reset', mode: 'transactions_and_products'});
+        // Jangan memancarkan event 'reset' ke cloud saat berpindah akun
         resolve({...DEFAULT_STORE_SETTINGS});
       }
     };

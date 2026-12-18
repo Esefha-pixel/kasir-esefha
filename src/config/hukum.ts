@@ -99,15 +99,15 @@ export const KETENTUAN_LAYANAN: LegalDocumentConfig = {
       judul: '2. Masa Uji Coba (Trial 14 Hari)',
       isi: [
         'Pengguna baru yang masuk dengan akun Google mendapatkan masa uji coba gratis selama 14 hari kalender sejak pertama kali mendaftar.',
-        'Setelah masa uji coba berakhir tanpa aktivasi Lisensi Permanen, fitur pembuatan transaksi baru serta penambahan, pengubahan, dan penghapusan produk akan dikunci.',
-        'Meskipun masa uji coba telah berakhir, Anda tetap dapat membuka riwayat transaksi, melihat laporan, dan mengunduh file backup data Anda.',
+        'Setelah masa uji coba berakhir tanpa aktivasi Akun Reguler atau Akun Bisnis, fitur pembuatan transaksi baru serta penambahan, pengubahan, dan penghapusan produk akan dikunci.',
+        'Meskipun masa uji coba telah berakhir, kamu tetap dapat membuka riwayat transaksi, melihat laporan, dan mengunduh file backup data kamu.',
       ],
     },
     {
-      judul: '3. Lisensi Permanen',
+      judul: '3. Akun Reguler dan Akun Bisnis',
       isi: [
-        'Lisensi Permanen (Paket Dasar) berlaku selama aplikasi Kasir Esefha tersedia dan dapat dioperasikan.',
-        'Pembelian Lisensi Permanen sudah mencakup pembaruan aplikasi dan perbaikan error selama 12 bulan sejak tanggal pembelian.',
+        'Akun Reguler (Paket Dasar, sekali bayar) berlaku selama aplikasi PWA Kasir Esefha tersedia dan dapat dioperasikan, termasuk pembaruan dan perbaikan error selama 12 bulan sejak tanggal pembelian.',
+        'Akun Bisnis (Paket Tahunan) memberikan akses penuh web browser, sinkronisasi cloud, hingga 9 akun staff dengan PIN, dashboard monitoring owner, serta custom header dan background logo selama masa aktif 12 bulan.',
       ],
     },
     {

@@ -1,7 +1,9 @@
 import {
   AlertTriangle,
+  BarChart3,
   Download,
   HelpCircle,
+  LogOut,
   RefreshCw,
   Store,
   WifiOff,
@@ -11,21 +13,28 @@ import {EsefhaIcon} from './components/icons/EsefhaIcon';
 import type {EsefhaIconName} from './components/icons/EsefhaIconRegistry';
 import {onAuthStateChanged, type User} from 'firebase/auth';
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {CashierPage} from './components/CashierPage';
 import {AdminPage} from './components/AdminPage';
+import {BusinessMonitoringPage} from './components/BusinessMonitoringPage';
+import {CashierPage} from './components/CashierPage';
 import {DemoLimitModal} from './components/DemoLimitModal';
 import {HelpModal} from './components/HelpModal';
-import {MigrateDemoDataModal} from './components/MigrateDemoDataModal';
-import {PwaLandingGate} from './components/PwaLandingGate';
 import {HistoryPage} from './components/HistoryPage';
+import {MigrateDemoDataModal} from './components/MigrateDemoDataModal';
 import {OnboardingModal} from './components/OnboardingModal';
 import {ProductsPage} from './components/ProductsPage';
+import {PwaLandingGate} from './components/PwaLandingGate';
+import {PwaLoginPage} from './components/PwaLoginPage';
 import {ReportsPage} from './components/ReportsPage';
 import {SettingsPage} from './components/SettingsPage';
+import {getKodeAkun} from './config/lisensi';
 import {
+  checkIsAdmin,
+  clearCloudLocalState,
+  ensureUserRootDocument,
   getLastCloudSyncAt,
   getTrialStatus,
   hasPendingCloudChanges,
+  listCloudStaff,
   processLocalChangeForCloud,
   syncAllWithCloud,
   type TrialStatusInfo,
@@ -44,10 +53,20 @@ import {
   type DataCounts,
   type StoreSettings,
 } from './db/indexedDb';
-import {auth, signInWithGoogle, signOutFromFirebase} from './firebase';
+import {
+  auth,
+  getUserFriendlyErrorMessage,
+  signInWithGoogle,
+  signOutFromFirebase,
+} from './firebase';
 import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {usePWAUpdate} from './hooks/usePWAUpdate';
 import {type ThemeId} from './themes';
+import {
+  buildBackupPayload,
+  createBackupFilename,
+  downloadBackupFile,
+} from './utils/backup';
 import {
   applyDisplayPreferencesToDocument,
   clearManualFontSizeOverride,
@@ -65,10 +84,17 @@ import {
   type FontSizePreference,
 } from './utils/displayPreferences';
 import {
-  buildBackupPayload,
-  createBackupFilename,
-  downloadBackupFile,
-} from './utils/backup';
+  clearActiveCashierSession,
+  DEFAULT_CASHIER_SESSION,
+  loadActiveCashierSession,
+  loadCachedLoginBranding,
+  loadCachedStaffList,
+  saveActiveCashierSession,
+  saveCachedLoginBranding,
+  type ActiveCashierSession,
+  type CachedLoginBranding,
+  type StaffMemberRecord,
+} from './utils/staffAndBranding';
 import {
   evaluateBackupReminder,
   isOnboardingDone,
@@ -79,10 +105,10 @@ import {
   type BackupReminderInfo,
 } from './utils/storagePersistence';
 
-type TabKey = 'kasir' | 'produk' | 'riwayat' | 'laporan' | 'pengaturan';
+type TabKey = 'kasir' | 'produk' | 'riwayat' | 'laporan' | 'pengaturan' | 'monitoring';
 
 const NAV_ITEMS: Array<{
-  key: TabKey;
+  key: Exclude<TabKey, 'monitoring'>;
   label: string;
   iconName: EsefhaIconName;
 }> = [
@@ -93,8 +119,20 @@ const NAV_ITEMS: Array<{
   {key: 'pengaturan', label: 'Pengaturan', iconName: 'pengaturan'},
 ];
 
+function detectStandaloneMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = navigator as Navigator & {standalone?: boolean};
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: fullscreen)').matches ||
+    window.matchMedia('(display-mode: minimal-ui)').matches ||
+    nav.standalone === true
+  );
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('kasir');
+  const [monitoringSection, setMonitoringSection] = useState<'monitoring' | 'staff'>('monitoring');
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasActiveTransaction, setHasActiveTransaction] = useState(false);
@@ -112,6 +150,7 @@ export default function App() {
 
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isAdminUser, setIsAdminUser] = useState(false);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(() => getLastCloudSyncAt());
   const [hasPendingCloud, setHasPendingCloud] = useState<boolean>(() => hasPendingCloudChanges());
@@ -121,6 +160,9 @@ export default function App() {
     type: 'ok' | 'error';
     text: string;
   } | null>(null);
+  const [browserAccessNotice, setBrowserAccessNotice] = useState<string | null>(null);
+  const [pwaLoginNotice, setPwaLoginNotice] = useState<string | null>(null);
+
   const [dataCounts, setDataCounts] = useState<DataCounts>({productCount: 0, transactionCount: 0});
   const [demoModal, setDemoModal] = useState<{
     isOpen: boolean;
@@ -130,6 +172,20 @@ export default function App() {
     isOpen: boolean;
     user: User | null;
   }>({isOpen: false, user: null});
+
+  const [isStandaloneMode, setIsStandaloneMode] = useState<boolean>(() => detectStandaloneMode());
+  const [isSessionEntered, setIsSessionEntered] = useState<boolean>(false);
+  const [activeCashier, setActiveCashier] = useState<ActiveCashierSession>(() =>
+    loadActiveCashierSession(),
+  );
+  const [cachedBranding, setCachedBranding] = useState<CachedLoginBranding>(() =>
+    loadCachedLoginBranding(),
+  );
+  const [staffList, setStaffList] = useState<StaffMemberRecord[]>(() => {
+    const branding = loadCachedLoginBranding();
+    return loadCachedStaffList(branding.ownerUid);
+  });
+
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const path = window.location.pathname;
@@ -144,31 +200,32 @@ export default function App() {
   const [displayStyle, setDisplayStyle] = useState<DisplayStylePreference>(() =>
     loadDisplayStylePreference(),
   );
+
   const hasActiveTransactionRef = useRef(false);
-
-  const [isDesktopWeb, setIsDesktopWeb] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const ua = navigator.userAgent || '';
-    const platform = navigator.platform || '';
-    const isDesktopOS = /Win32|Win64|Windows|Macintosh|Linux x86_64/i.test(platform) || /Windows NT|Macintosh|Linux x86_64/i.test(ua);
-    const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-    return isDesktopOS && !isMobileDevice;
-  });
-
-  useEffect(() => {
-    const handleResize = () => {
-      const ua = navigator.userAgent || '';
-      const platform = navigator.platform || '';
-      const isDesktopOS = /Win32|Win64|Windows|Macintosh|Linux x86_64/i.test(platform) || /Windows NT|Macintosh|Linux x86_64/i.test(ua);
-      const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-      setIsDesktopWeb(isDesktopOS && !isMobileDevice);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  const isSwitchingAccountRef = useRef(false);
+  const hasRunInitialSyncForUidRef = useRef<string | null>(null);
+  const colorModeRef = useRef(colorMode);
+  const fontSizeRef = useRef(fontSize);
+  const displayStyleRef = useRef(displayStyle);
+  colorModeRef.current = colorMode;
+  fontSizeRef.current = fontSize;
+  displayStyleRef.current = displayStyle;
 
   const isOnline = useOnlineStatus();
   const {needRefresh, isUpdating, applyUpdate} = usePWAUpdate();
+
+  useEffect(() => {
+    const handleDisplayMode = () => {
+      setIsStandaloneMode(detectStandaloneMode());
+    };
+    const mql = window.matchMedia('(display-mode: standalone)');
+    mql.addEventListener?.('change', handleDisplayMode);
+    window.addEventListener('resize', handleDisplayMode);
+    return () => {
+      mql.removeEventListener?.('change', handleDisplayMode);
+      window.removeEventListener('resize', handleDisplayMode);
+    };
+  }, []);
 
   useEffect(() => {
     applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize, displayStyle);
@@ -181,11 +238,33 @@ export default function App() {
     });
   }, [colorMode, settings.themeId, fontSize, displayStyle]);
 
+  // Sinkronkan cache branding untuk halaman Login PWA (berfungsi offline)
+  useEffect(() => {
+    const effectiveTier = firebaseUser ? trialStatus.accountTier : 'demo';
+    const nextBranding: CachedLoginBranding = {
+      namaUsaha: settings.namaUsaha || 'Kasir Esefha',
+      logoDataUrl:
+        effectiveTier === 'reguler' || effectiveTier === 'bisnis' ? settings.logoDataUrl : null,
+      loginBgDataUrl: effectiveTier === 'bisnis' ? settings.loginBgDataUrl ?? null : null,
+      headerBannerDataUrl:
+        effectiveTier === 'bisnis' ? settings.headerBannerDataUrl ?? null : null,
+      accountTier: effectiveTier,
+      ownerUid: firebaseUser ? firebaseUser.uid : null,
+      kodeAkun: firebaseUser ? getKodeAkun(firebaseUser.uid) : '',
+    };
+    if (isLoaded) {
+      saveCachedLoginBranding(nextBranding);
+      setCachedBranding(nextBranding);
+    }
+  }, [isLoaded, settings, firebaseUser, trialStatus.accountTier]);
+
   useEffect(() => {
     const handleLocationCheck = () => {
       const path = window.location.pathname;
       const hash = window.location.hash;
-      setIsAdminRoute(path === '/admin' || path.startsWith('/admin/') || hash === '#admin' || hash === '#/admin');
+      setIsAdminRoute(
+        path === '/admin' || path.startsWith('/admin/') || hash === '#admin' || hash === '#/admin',
+      );
     };
 
     window.addEventListener('popstate', handleLocationCheck);
@@ -224,6 +303,11 @@ export default function App() {
     setFocusLoginNonce((prev) => prev + 1);
   }, []);
 
+  const handleOpenMonitoring = useCallback((initialSec: 'monitoring' | 'staff' = 'monitoring') => {
+    setMonitoringSection(initialSec);
+    setActiveTab('monitoring');
+  }, []);
+
   useEffect(() => {
     let active = true;
     void requestPersistentStorage();
@@ -250,8 +334,8 @@ export default function App() {
         ) {
           setShowOnboarding(true);
         }
-      } catch (err) {
-        console.error('Failed to initialize local store settings:', err);
+      } catch {
+        // ignore startup read error
       } finally {
         if (active) {
           setIsLoaded(true);
@@ -273,55 +357,78 @@ export default function App() {
     }
   }, []);
 
-  const runCloudSync = useCallback(async (showFeedback: boolean) => {
-    if (!auth.currentUser) return;
-    setIsSyncingCloud(true);
-    if (showFeedback) setCloudSyncStatus(null);
-    try {
-      const summary = await syncAllWithCloud();
-      setLastCloudSyncAt(summary.syncedAt);
-      setHasPendingCloud(hasPendingCloudChanges());
-      setTrialStatus(getTrialStatus());
-      if (summary.updatedSettings) {
-        setSettings(summary.updatedSettings);
-        applyDisplayPreferencesToDocument(
-          summary.updatedSettings.themeId,
-          colorMode,
-          fontSize,
-          displayStyle,
-        );
+  const runCloudSync = useCallback(
+    async (showFeedback: boolean) => {
+      const user = auth.currentUser;
+      if (!user || isSwitchingAccountRef.current) return;
+      setIsSyncingCloud(true);
+      if (showFeedback) setCloudSyncStatus(null);
+
+      try {
+        const latestStatus = await ensureUserRootDocument(user);
+        setTrialStatus(latestStatus);
+
+        if (latestStatus.isBusinessActive) {
+          const summary = await syncAllWithCloud();
+          setLastCloudSyncAt(summary.syncedAt);
+          setHasPendingCloud(hasPendingCloudChanges());
+          setTrialStatus(getTrialStatus());
+          if (summary.updatedSettings) {
+            setSettings(summary.updatedSettings);
+            applyDisplayPreferencesToDocument(
+              summary.updatedSettings.themeId,
+              colorModeRef.current,
+              fontSizeRef.current,
+              displayStyleRef.current,
+            );
+          }
+          if (
+            (summary.downloadedProducts > 0 ||
+              summary.downloadedTransactions > 0 ||
+              summary.updatedSettings !== null) &&
+            !hasActiveTransactionRef.current
+          ) {
+            setCloudSyncRevision((prev) => prev + 1);
+          }
+          try {
+            const remoteStaff = await listCloudStaff(user.uid);
+            setStaffList(remoteStaff);
+          } catch {
+            setStaffList(loadCachedStaffList(user.uid));
+          }
+          if (showFeedback) {
+            setCloudSyncStatus({
+              type: 'ok',
+              text: `Sinkronisasi selesai (${summary.uploadedProducts + summary.downloadedProducts} produk, ${summary.uploadedTransactions + summary.downloadedTransactions} transaksi diperbarui).`,
+            });
+          }
+        } else {
+          setHasPendingCloud(false);
+          if (showFeedback) {
+            setCloudSyncStatus({
+              type: 'ok',
+              text: latestStatus.isRegularActive
+                ? 'Status Akun Reguler terverifikasi. Data usaha disimpan lokal di perangkat.'
+                : 'Status akun berhasil diperiksa. Data usaha disimpan lokal di perangkat.',
+            });
+          }
+        }
+      } catch (error) {
+        setHasPendingCloud(hasPendingCloudChanges());
+        setTrialStatus(getTrialStatus());
+        if (showFeedback) {
+          const msg = getUserFriendlyErrorMessage(error);
+          if (msg) {
+            setCloudSyncStatus({type: 'error', text: msg});
+          }
+        }
+      } finally {
+        setIsSyncingCloud(false);
+        void refreshCounts();
       }
-      if (
-        (summary.downloadedProducts > 0 ||
-          summary.downloadedTransactions > 0 ||
-          summary.updatedSettings !== null) &&
-        !hasActiveTransactionRef.current
-      ) {
-        setCloudSyncRevision((prev) => prev + 1);
-      }
-      if (showFeedback) {
-        setCloudSyncStatus({
-          type: 'ok',
-          text: `Sinkronisasi selesai (${summary.uploadedProducts + summary.downloadedProducts} produk, ${summary.uploadedTransactions + summary.downloadedTransactions} transaksi diperbarui).`,
-        });
-      }
-    } catch (error) {
-      setHasPendingCloud(hasPendingCloudChanges());
-      setTrialStatus(getTrialStatus());
-      if (showFeedback) {
-        setCloudSyncStatus({
-          type: 'error',
-          text:
-            error instanceof Error
-              ? error.message
-              : 'Gagal menyinkronkan data ke Cloud. Data lokal tetap aman.',
-        });
-      }
-    } finally {
-      setIsSyncingCloud(false);
-      void refreshCounts();
-    }
-  }, [refreshCounts]);
+    },
+    [refreshCounts],
+  );
 
   const handleOpenDemoLimit = useCallback((reason: 'transaction' | 'product') => {
     setDemoModal({isOpen: true, reason});
@@ -331,106 +438,173 @@ export default function App() {
     setDemoModal((prev) => ({...prev, isOpen: false}));
   }, []);
 
+  const finalizeOwnerSession = useCallback(
+    async (user: User, showFeedback: boolean, fromBrowserGate = false) => {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
+        window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
+      }
+      setFirebaseUser(user);
+      setDemoModal((prev) => ({...prev, isOpen: false}));
+
+      const nextCashier: ActiveCashierSession = {
+        role: 'owner',
+        staffId: null,
+        staffName: 'Owner',
+        username: null,
+        ownerUid: user.uid,
+      };
+      setActiveCashier(nextCashier);
+      saveActiveCashierSession(nextCashier);
+
+      const adminAllowed = user.emailVerified ? await checkIsAdmin(user.uid) : false;
+      setIsAdminUser(adminAllowed);
+
+      let latestStatus = getTrialStatus();
+      if (user.emailVerified && navigator.onLine) {
+        try {
+          latestStatus = await ensureUserRootDocument(user);
+          setTrialStatus(latestStatus);
+        } catch {
+          latestStatus = getTrialStatus();
+        }
+      }
+
+      if (fromBrowserGate && !detectStandaloneMode()) {
+        if (latestStatus.isBusinessActive || adminAllowed) {
+          setBrowserAccessNotice(null);
+          setIsSessionEntered(true);
+        } else {
+          setBrowserAccessNotice(
+            'Akses browser web khusus untuk Owner Akun Bisnis aktif. Untuk Demo, Trial, atau Akun Reguler, silakan instal dan buka aplikasi PWA Kasir Esefha di perangkatmu.',
+          );
+          setIsSessionEntered(false);
+        }
+      } else {
+        setIsSessionEntered(true);
+      }
+
+      if (
+        user.emailVerified &&
+        navigator.onLine &&
+        hasRunInitialSyncForUidRef.current !== user.uid
+      ) {
+        hasRunInitialSyncForUidRef.current = user.uid;
+        await runCloudSync(showFeedback);
+      }
+      void refreshCounts();
+    },
+    [refreshCounts, runCloudSync],
+  );
+
   const handleConfirmMigrateDemo = async () => {
     const user = migrateModal.user;
     setMigrateModal({isOpen: false, user: null});
     if (!user) return;
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
-      window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
+    isSwitchingAccountRef.current = true;
+    try {
+      await finalizeOwnerSession(user, true, !isStandaloneMode);
+    } finally {
+      isSwitchingAccountRef.current = false;
     }
-    setFirebaseUser(user);
-    if (user.emailVerified && navigator.onLine) {
-      await runCloudSync(true);
-    }
-    void refreshCounts();
   };
 
   const handleDiscardLocalDemo = async () => {
     const user = migrateModal.user;
     setMigrateModal({isOpen: false, user: null});
     if (!user) return;
+    isSwitchingAccountRef.current = true;
     try {
       const freshSettings = await clearAllLocalDataForAccountSwitch();
       setSettings(freshSettings);
-      window.localStorage.removeItem('kasir_esefha_cloud_outbox_v1');
-      window.localStorage.removeItem('kasir_esefha_cloud_last_sync_v1');
+      clearCloudLocalState();
+      await finalizeOwnerSession(user, false, !isStandaloneMode);
     } catch {
-      // ignore
+      // ignore switch error
+    } finally {
+      isSwitchingAccountRef.current = false;
     }
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
-      window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
-    }
-    setFirebaseUser(user);
-    if (user.emailVerified && navigator.onLine) {
-      await runCloudSync(false);
-    }
-    void refreshCounts();
   };
 
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       setAuthReady(true);
-      setTrialStatus(getTrialStatus());
+
+      if (isSwitchingAccountRef.current) return;
+
       if (user) {
-        if (typeof window !== 'undefined') {
-          const storedUid = window.localStorage.getItem('kasir_esefha_active_uid');
-          if (storedUid && storedUid !== user.uid) {
-            try {
-              const freshSettings = await clearAllLocalDataForAccountSwitch();
-              setSettings(freshSettings);
-              window.localStorage.removeItem('kasir_esefha_cloud_outbox_v1');
-              window.localStorage.removeItem('kasir_esefha_cloud_last_sync_v1');
-            } catch {
-              // ignore
-            }
+        setBrowserAccessNotice(null);
+        setPwaLoginNotice(null);
+        const storedUid =
+          typeof window !== 'undefined'
+            ? window.localStorage.getItem('kasir_esefha_active_uid')
+            : null;
+
+        if (storedUid && storedUid !== 'demo' && storedUid !== user.uid) {
+          isSwitchingAccountRef.current = true;
+          try {
+            const freshSettings = await clearAllLocalDataForAccountSwitch();
+            setSettings(freshSettings);
+            clearCloudLocalState();
+            hasRunInitialSyncForUidRef.current = null;
+          } catch {
+            // ignore
+          } finally {
+            isSwitchingAccountRef.current = false;
+          }
+          await finalizeOwnerSession(user, false, !detectStandaloneMode());
+        } else if (!storedUid || storedUid === 'demo') {
+          const counts = await getDataCounts();
+          if (counts.productCount > 0 || counts.transactionCount > 0) {
+            setMigrateModal({isOpen: true, user});
+            return;
+          }
+          await finalizeOwnerSession(user, false, !detectStandaloneMode());
+        } else {
+          if (typeof window !== 'undefined') {
             window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
             window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
-            setFirebaseUser(user);
-            setDemoModal((prev) => ({...prev, isOpen: false}));
-            if (user.emailVerified && navigator.onLine) {
-              void runCloudSync(false);
-            }
-          } else if (!storedUid || storedUid === 'demo') {
-            const counts = await getDataCounts();
-            if (counts.productCount > 0 || counts.transactionCount > 0) {
-              setMigrateModal({isOpen: true, user});
-              return;
-            } else {
-              window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
-              window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
-              setFirebaseUser(user);
-              setDemoModal((prev) => ({...prev, isOpen: false}));
-              if (user.emailVerified && navigator.onLine) {
-                void runCloudSync(false);
-              }
-            }
+          }
+          setFirebaseUser(user);
+          setDemoModal((prev) => ({...prev, isOpen: false}));
+
+          const adminAllowed = user.emailVerified ? await checkIsAdmin(user.uid) : false;
+          setIsAdminUser(adminAllowed);
+
+          const cachedStaff = loadCachedStaffList(user.uid);
+          setStaffList(cachedStaff);
+
+          if (
+            user.emailVerified &&
+            navigator.onLine &&
+            hasRunInitialSyncForUidRef.current !== user.uid
+          ) {
+            hasRunInitialSyncForUidRef.current = user.uid;
+            void runCloudSync(false);
           } else {
-            window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
-            window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
-            setFirebaseUser(user);
-            setDemoModal((prev) => ({...prev, isOpen: false}));
-            if (user.emailVerified && navigator.onLine) {
-              void runCloudSync(false);
-            }
+            setTrialStatus(getTrialStatus());
           }
         }
       } else {
+        hasRunInitialSyncForUidRef.current = null;
         if (typeof window !== 'undefined') {
           window.localStorage.removeItem('kasir_esefha_has_logged_in');
           window.localStorage.setItem('kasir_esefha_active_uid', 'demo');
-          window.localStorage.removeItem('kasir_esefha_cloud_outbox_v1');
-          window.localStorage.removeItem('kasir_esefha_cloud_last_sync_v1');
+          clearCloudLocalState();
         }
         setFirebaseUser(null);
+        setIsAdminUser(false);
+        setTrialStatus(getTrialStatus());
+        setStaffList([]);
       }
       void refreshCounts();
     });
 
     const unsubscribeLocal = registerLocalChangeListener((event) => {
       void refreshCounts();
-      if (!auth.currentUser) return;
+      if (!auth.currentUser || isSwitchingAccountRef.current) return;
+      if (!getTrialStatus().isBusinessActive) return;
+
       setHasPendingCloud(true);
       void processLocalChangeForCloud(event)
         .then((synced) => {
@@ -439,15 +613,8 @@ export default function App() {
             setLastCloudSyncAt(getLastCloudSyncAt());
           }
         })
-        .catch((error) => {
+        .catch(() => {
           setHasPendingCloud(hasPendingCloudChanges());
-          setCloudSyncStatus({
-            type: 'error',
-            text:
-              error instanceof Error
-                ? error.message
-                : 'Gagal mengirim perubahan ke Cloud.',
-          });
         });
     });
 
@@ -455,17 +622,27 @@ export default function App() {
       unsubscribeAuth();
       unsubscribeLocal();
     };
-  }, [runCloudSync, refreshCounts]);
+  }, [finalizeOwnerSession, refreshCounts, runCloudSync]);
 
   useEffect(() => {
-    if (authReady && firebaseUser && firebaseUser.emailVerified && isOnline && hasPendingCloud) {
+    if (
+      authReady &&
+      firebaseUser &&
+      firebaseUser.emailVerified &&
+      trialStatus.isBusinessActive &&
+      isOnline &&
+      hasPendingCloud &&
+      !isSwitchingAccountRef.current
+    ) {
       void runCloudSync(false);
     }
-  }, [authReady, firebaseUser, isOnline, hasPendingCloud, runCloudSync]);
+  }, [authReady, firebaseUser, trialStatus.isBusinessActive, isOnline, hasPendingCloud, runCloudSync]);
 
   const handleSaveProfile = async (profile: {
     namaUsaha: string;
     logoDataUrl: string | null;
+    loginBgDataUrl?: string | null;
+    headerBannerDataUrl?: string | null;
     alamat: string;
     whatsapp: string;
   }) => {
@@ -528,41 +705,107 @@ export default function App() {
     setHasActiveTransaction(active);
   }, []);
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (fromBrowserGate = false) => {
     setCloudSyncStatus(null);
+    setBrowserAccessNotice(null);
+    setPwaLoginNotice(null);
+    isSwitchingAccountRef.current = true;
     try {
-      await signInWithGoogle();
-      await runCloudSync(true);
+      const signedUser = await signInWithGoogle();
+      if (signedUser) {
+        hasRunInitialSyncForUidRef.current = null;
+        await finalizeOwnerSession(signedUser, !fromBrowserGate, fromBrowserGate);
+      }
     } catch (error) {
-      setCloudSyncStatus({
-        type: 'error',
-        text:
-          error instanceof Error
-            ? error.message
-            : 'Gagal masuk dengan akun Google.',
-      });
+      const msg = getUserFriendlyErrorMessage(error);
+      if (msg) {
+        if (fromBrowserGate) {
+          setBrowserAccessNotice(msg);
+        } else if (!isSessionEntered && isStandaloneMode) {
+          setPwaLoginNotice(msg);
+        } else {
+          setCloudSyncStatus({type: 'error', text: msg});
+        }
+      }
+    } finally {
+      isSwitchingAccountRef.current = false;
     }
   };
 
   const handleGoogleSignOut = async () => {
     setCloudSyncStatus(null);
+    setBrowserAccessNotice(null);
+    isSwitchingAccountRef.current = true;
     try {
       await signOutFromFirebase();
+      hasRunInitialSyncForUidRef.current = null;
       if (typeof window !== 'undefined') {
         window.localStorage.removeItem('kasir_esefha_active_uid');
-        window.localStorage.removeItem('kasir_esefha_cloud_outbox_v1');
-        window.localStorage.removeItem('kasir_esefha_cloud_last_sync_v1');
+        clearCloudLocalState();
+      }
+      clearActiveCashierSession();
+      setActiveCashier({...DEFAULT_CASHIER_SESSION, role: 'demo', staffName: 'Demo'});
+      setFirebaseUser(null);
+      setIsAdminUser(false);
+      setStaffList([]);
+      setTrialStatus(getTrialStatus());
+      setActiveTab('kasir');
+      if (isStandaloneMode) {
+        setIsSessionEntered(false);
       }
       setCloudSyncStatus({
         type: 'ok',
         text: 'Berhasil keluar dari akun Google. Data lokal tetap tersimpan di perangkat.',
       });
-    } catch {
-      setCloudSyncStatus({
-        type: 'error',
-        text: 'Gagal keluar dari akun Google.',
-      });
+    } catch (error) {
+      const msg = getUserFriendlyErrorMessage(error);
+      if (msg) {
+        setCloudSyncStatus({type: 'error', text: msg});
+      }
+    } finally {
+      isSwitchingAccountRef.current = false;
     }
+  };
+
+  const handleContinueAsOwner = () => {
+    const nextCashier: ActiveCashierSession = {
+      role: 'owner',
+      staffId: null,
+      staffName: 'Owner',
+      username: null,
+      ownerUid: firebaseUser?.uid ?? null,
+    };
+    setActiveCashier(nextCashier);
+    saveActiveCashierSession(nextCashier);
+    setIsSessionEntered(true);
+    setActiveTab('kasir');
+  };
+
+  const handleStaffAuthenticated = (session: ActiveCashierSession) => {
+    setActiveCashier(session);
+    saveActiveCashierSession(session);
+    setIsSessionEntered(true);
+    setActiveTab('kasir');
+  };
+
+  const handleEnterDemoMode = () => {
+    const nextCashier: ActiveCashierSession = {
+      role: 'demo',
+      staffId: null,
+      staffName: 'Demo',
+      username: null,
+      ownerUid: null,
+    };
+    setActiveCashier(nextCashier);
+    saveActiveCashierSession(nextCashier);
+    setIsSessionEntered(true);
+    setActiveTab('kasir');
+  };
+
+  const handleSwitchCashier = () => {
+    setPwaLoginNotice(null);
+    setActiveTab('kasir');
+    setIsSessionEntered(false);
   };
 
   const handleOnboardingSkip = () => {
@@ -605,10 +848,20 @@ export default function App() {
     setBackupReminder({shouldRemind: false, daysSinceBackup: 0, hasNeverBackedUp: false});
   }, []);
 
-  const activeNav = NAV_ITEMS.find((item) => item.key === activeTab) ?? NAV_ITEMS[0];
+  const activeNav =
+    activeTab === 'monitoring'
+      ? {key: 'monitoring' as const, label: 'Monitoring'}
+      : (NAV_ITEMS.find((item) => item.key === activeTab) ?? NAV_ITEMS[0]);
   const containerWidthClass =
-    activeTab === 'kasir' || activeTab === 'laporan' ? 'max-w-6xl' : 'max-w-4xl';
+    activeTab === 'kasir' || activeTab === 'laporan' || activeTab === 'monitoring'
+      ? 'max-w-6xl'
+      : 'max-w-4xl';
   const isDemoMode = !firebaseUser;
+  const isStaffSession = activeCashier.role === 'staff';
+  const canAccessBusinessMonitoring =
+    Boolean(firebaseUser) && trialStatus.isBusinessActive && !isStaffSession;
+  const hasCustomHeaderBanner =
+    trialStatus.isBusinessActive && Boolean(settings.headerBannerDataUrl);
 
   if (isAdminRoute) {
     return (
@@ -618,11 +871,37 @@ export default function App() {
     );
   }
 
-  if (isDesktopWeb && !trialStatus.isLifetimeLicensed && !isAdminRoute) {
+  // Gate 1: Semua browser (Windows, Android, iOS non-standalone) hanya bisa membuka Landing Page
+  // kecuali akun Google terverifikasi dengan Akun Bisnis aktif (atau Admin).
+  const canUseBrowserWeb = Boolean(firebaseUser) && (trialStatus.isBusinessActive || isAdminUser);
+  if (!isStandaloneMode && !canUseBrowserWeb) {
     return (
       <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
         <PwaLandingGate
-          onOpenLicense={handleOpenLicensePage}
+          onOwnerGoogleSignIn={() => void handleGoogleSignIn(true)}
+          isSigningIn={isSyncingCloud}
+          accessNotice={browserAccessNotice}
+          onDismissNotice={() => setBrowserAccessNotice(null)}
+        />
+      </div>
+    );
+  }
+
+  // Gate 2: PWA standalone (semua platform) menampilkan Login Page terstruktur terlebih dahulu
+  if (isStandaloneMode && !isSessionEntered) {
+    return (
+      <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
+        <PwaLoginPage
+          branding={cachedBranding}
+          staffList={staffList}
+          isSignedInOwner={Boolean(firebaseUser)}
+          ownerEmail={firebaseUser?.email ?? null}
+          isSigningIn={isSyncingCloud}
+          statusMessage={pwaLoginNotice}
+          onOwnerGoogleSignIn={() => void handleGoogleSignIn(false)}
+          onContinueAsOwner={handleContinueAsOwner}
+          onStaffAuthenticated={handleStaffAuthenticated}
+          onEnterDemoMode={handleEnterDemoMode}
         />
       </div>
     );
@@ -630,16 +909,39 @@ export default function App() {
 
   return (
     <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
-      <header className="bg-header text-header-fg border-b border-header-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] transition-colors duration-150">
-        <div
-          className={`${containerWidthClass} mx-auto px-3.5 sm:px-5 h-16 sm:h-[68px] flex items-center justify-between gap-3`}
-        >
-          <div className="flex items-center gap-3 min-w-0 flex-1">
+      <header
+        className={`relative border-b shadow-[0_1px_2px_rgba(23,43,77,0.03)] transition-colors duration-150 overflow-hidden ${
+          hasCustomHeaderBanner
+            ? 'border-black/20 text-white bg-neutral-900'
+            : 'bg-header text-header-fg border-header-line'
+        }`}
+      >
+        {hasCustomHeaderBanner && settings.headerBannerDataUrl && (
+          <>
+            <img
+              src={settings.headerBannerDataUrl}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+            />
             <div
-              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center overflow-hidden shrink-0 ${
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/45 to-black/65 pointer-events-none"
+            />
+          </>
+        )}
+
+        <div
+          className={`relative z-10 ${containerWidthClass} mx-auto px-3.5 sm:px-5 h-16 sm:h-[68px] flex items-center justify-between gap-2.5`}
+        >
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div
+              className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center overflow-hidden shrink-0 ${
                 settings.logoDataUrl
                   ? 'bg-surface border border-line p-1 shadow-[0_1px_2px_rgba(23,43,77,0.05)]'
-                  : 'bg-header-chip border border-header-chip-line text-accent'
+                  : hasCustomHeaderBanner
+                    ? 'bg-white/15 border border-white/25 text-white'
+                    : 'bg-header-chip border border-header-chip-line text-accent'
               }`}
             >
               {settings.logoDataUrl ? (
@@ -650,42 +952,111 @@ export default function App() {
                   className="w-full h-full object-contain"
                 />
               ) : (
-                <Store className="w-6 h-6" aria-hidden="true" />
+                <Store className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true" />
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="text-[15px] sm:text-[17px] font-bold tracking-tight text-header-fg truncate leading-tight">
+              <h1
+                className={`text-[15px] sm:text-[17px] font-bold tracking-tight truncate leading-tight ${
+                  hasCustomHeaderBanner ? 'text-white' : 'text-header-fg'
+                }`}
+              >
                 {settings.namaUsaha}
               </h1>
+              {firebaseUser && (
+                <p
+                  className={`text-[11px] font-semibold truncate ${
+                    hasCustomHeaderBanner ? 'text-white/85' : 'text-muted'
+                  }`}
+                >
+                  {isStaffSession
+                    ? `Kasir: ${activeCashier.staffName}`
+                    : trialStatus.isBusinessActive
+                      ? 'Owner · Akun Bisnis'
+                      : trialStatus.isRegularActive
+                        ? 'Owner · Akun Reguler'
+                        : 'Owner · Trial'}
+                </p>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 text-xs font-semibold whitespace-nowrap shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-semibold whitespace-nowrap shrink-0">
             <span
-              className="inline-flex items-center gap-1.5 text-header-fg"
+              className="hidden sm:inline-flex items-center gap-1.5"
               aria-label={isOnline ? 'Status koneksi online' : 'Status koneksi offline'}
             >
               {isOnline ? (
                 <span className="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true" />
               ) : (
-                <WifiOff className="w-3.5 h-3.5 text-warn-fg shrink-0" aria-hidden="true" />
+                <WifiOff
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    hasCustomHeaderBanner ? 'text-amber-200' : 'text-warn-fg'
+                  }`}
+                  aria-hidden="true"
+                />
               )}
-              <span className={isOnline ? 'text-header-fg' : 'text-warn-fg'}>
+              <span
+                className={
+                  hasCustomHeaderBanner
+                    ? isOnline
+                      ? 'text-white'
+                      : 'text-amber-200'
+                    : isOnline
+                      ? 'text-header-fg'
+                      : 'text-warn-fg'
+                }
+              >
                 {isOnline ? 'Online' : 'Offline'}
               </span>
             </span>
-            <span className="hidden md:inline text-muted/60" aria-hidden="true">
-              ·
-            </span>
-            <span className="hidden md:inline text-muted font-medium">{activeNav.label}</span>
+
+            {canAccessBusinessMonitoring && (
+              <button
+                type="button"
+                onClick={() => handleOpenMonitoring('monitoring')}
+                aria-label="Buka Dashboard Monitoring"
+                className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  activeTab === 'monitoring'
+                    ? 'bg-accent text-accent-fg border-accent'
+                    : hasCustomHeaderBanner
+                      ? 'bg-white/15 border-white/30 text-white hover:bg-white/25'
+                      : 'bg-surface-subtle border-line text-ink hover:border-accent/40'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="hidden md:inline">Monitoring</span>
+              </button>
+            )}
+
+            {isStandaloneMode && (
+              <button
+                type="button"
+                onClick={handleSwitchCashier}
+                aria-label="Ganti shift kasir"
+                className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  hasCustomHeaderBanner
+                    ? 'bg-white/15 border-white/30 text-white hover:bg-white/25'
+                    : 'bg-surface-subtle border-line text-ink hover:border-accent/40'
+                }`}
+              >
+                <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="hidden md:inline">Ganti Shift</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setIsHelpOpen(true)}
               aria-label="Buka panduan bantuan"
-              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-surface-subtle/75 border border-line px-3 py-1.5 text-xs font-bold text-ink hover:border-accent/40 hover:bg-accent-soft/45 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                hasCustomHeaderBanner
+                  ? 'bg-white/15 border-white/30 text-white hover:bg-white/25'
+                  : 'bg-surface-subtle/75 border-line text-ink hover:border-accent/40 hover:bg-accent-soft/45'
+              }`}
             >
-              <HelpCircle className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
-              <span>Bantuan</span>
+              <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Bantuan</span>
             </button>
           </div>
         </div>
@@ -727,11 +1098,11 @@ export default function App() {
 
         {!isOnline && (
           <p className="rounded-xl text-xs font-medium text-warn-fg bg-warn-bg border border-warn-line px-3.5 py-2.5">
-            Mode offline aktif. Semua transaksi tetap berjalan dan tersimpan di perangkat Anda.
+            Mode offline aktif. Semua transaksi tetap berjalan dan tersimpan di perangkatmu.
           </p>
         )}
 
-        {backupReminder.shouldRemind && !hasActiveTransaction && !showOnboarding && (
+        {backupReminder.shouldRemind && !hasActiveTransaction && !showOnboarding && !isStaffSession && (
           <div
             role="status"
             aria-live="polite"
@@ -792,7 +1163,7 @@ export default function App() {
               disabled={isSyncingCloud}
               className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
             >
-              {isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google & Mulai Trial 14 Hari →'}
+              {isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google & Mulai Trial 14 Hari'}
             </button>
           </div>
         )}
@@ -806,7 +1177,7 @@ export default function App() {
               <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
               <span>
                 {trialStatus.lockReason ??
-                  '⚠️ Fitur transaksi dan produk baru dikunci. Silakan hubungkan internet atau buka halaman Lisensi.'}
+                  'Fitur transaksi dan produk baru dikunci. Hubungkan internet atau buka halaman Lisensi.'}
               </span>
             </div>
             {trialStatus.isExpired && !trialStatus.isClockTampered && !trialStatus.isOfflineExpired && (
@@ -815,7 +1186,7 @@ export default function App() {
                 onClick={handleOpenLicensePage}
                 className="min-h-[44px] rounded-xl px-3.5 py-1.5 bg-surface text-danger-fg border border-danger-line text-xs font-bold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-center"
               >
-                Buka Halaman Lisensi →
+                Buka Halaman Lisensi
               </button>
             )}
           </div>
@@ -824,10 +1195,8 @@ export default function App() {
         {!isLoaded ? (
           <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
             <img
-              src="/logo-kasir-esefha.png"
+              src="/assets/aistudio/Kasir_Esefha__Fast_POS_Branding_Logo_9e371ca4.png"
               alt="Logo Kasir Esefha"
-              width={855}
-              height={335}
               referrerPolicy="no-referrer"
               className="h-12 w-auto object-contain"
             />
@@ -847,6 +1216,7 @@ export default function App() {
                 transactionCount={dataCounts.transactionCount}
                 onOpenDemoLimit={handleOpenDemoLimit}
                 onOpenLicense={handleOpenLicensePage}
+                activeCashier={activeCashier}
               />
             )}
 
@@ -875,6 +1245,19 @@ export default function App() {
               <ReportsPage key={`laporan-${cloudSyncRevision}`} displayStyle={displayStyle} />
             )}
 
+            {activeTab === 'monitoring' && canAccessBusinessMonitoring && firebaseUser && (
+              <BusinessMonitoringPage
+                key={`monitoring-${cloudSyncRevision}`}
+                ownerUid={firebaseUser.uid}
+                namaUsaha={settings.namaUsaha}
+                isOnline={isOnline}
+                initialSection={monitoringSection}
+                onStaffListUpdated={setStaffList}
+                onSyncTransactions={() => void runCloudSync(true)}
+                isSyncingCloud={isSyncingCloud}
+              />
+            )}
+
             {activeTab === 'pengaturan' && (
               <SettingsPage
                 settings={settings}
@@ -899,14 +1282,17 @@ export default function App() {
                 lastCloudSyncAt={lastCloudSyncAt}
                 hasPendingCloud={hasPendingCloud}
                 cloudSyncStatus={cloudSyncStatus}
-                onGoogleSignIn={handleGoogleSignIn}
-                onGoogleSignOut={handleGoogleSignOut}
+                onGoogleSignIn={() => void handleGoogleSignIn(false)}
+                onGoogleSignOut={() => void handleGoogleSignOut()}
                 onSyncCloudNow={() => void runCloudSync(true)}
                 onOpenAdmin={navigateToAdmin}
                 openLicenseNonce={openLicenseNonce}
                 onConsumeLicenseNonce={() => setOpenLicenseNonce(0)}
                 focusLoginNonce={focusLoginNonce}
                 onConsumeFocusLoginNonce={() => setFocusLoginNonce(0)}
+                activeCashier={activeCashier}
+                onSwitchCashier={isStandaloneMode ? handleSwitchCashier : undefined}
+                onOpenMonitoring={canAccessBusinessMonitoring ? handleOpenMonitoring : undefined}
               />
             )}
           </>
@@ -929,20 +1315,20 @@ export default function App() {
         isOpen={demoModal.isOpen}
         reason={demoModal.reason}
         onClose={handleCloseDemoLimit}
-        onGoogleSignIn={handleGoogleSignIn}
+        onGoogleSignIn={() => void handleGoogleSignIn(false)}
         isSigningIn={isSyncingCloud}
       />
 
       <MigrateDemoDataModal
         isOpen={migrateModal.isOpen}
         userEmail={migrateModal.user?.email || 'Akun Google'}
-        onConfirmMigrate={handleConfirmMigrateDemo}
-        onDiscardLocal={handleDiscardLocalDemo}
+        onConfirmMigrate={() => void handleConfirmMigrateDemo()}
+        onDiscardLocal={() => void handleDiscardLocalDemo()}
         onClose={() => setMigrateModal({isOpen: false, user: null})}
       />
 
       <nav
-        aria-label="Menu utama"
+        aria-label={`Menu utama (${activeNav.label})`}
         className="fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line shadow-[0_-2px_10px_rgba(23,43,77,0.04)] pb-safe transition-colors duration-150"
       >
         <div className="max-w-4xl mx-auto grid grid-cols-5 h-16">

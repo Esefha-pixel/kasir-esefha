@@ -21,7 +21,12 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import {auth, db, handleFirestoreError, OperationType} from '../firebase';
+import {type AccountTier, MAX_BUSINESS_STAFF} from '../config/lisensi';
 import {THEMES, type ThemeId} from '../themes';
+import {
+  saveCachedStaffList,
+  type StaffMemberRecord,
+} from '../utils/staffAndBranding';
 import {
   DEFAULT_STORE_SETTINGS,
   exportAllDataSnapshot,
@@ -167,11 +172,21 @@ function buildStorePayload(uid: string, settings: StoreSettings) {
     typeof settings.logoDataUrl === 'string' && settings.logoDataUrl.length <= 350000
       ? settings.logoDataUrl
       : null;
+  const loginBg =
+    typeof settings.loginBgDataUrl === 'string' && settings.loginBgDataUrl.length <= 250000
+      ? settings.loginBgDataUrl
+      : null;
+  const headerBanner =
+    typeof settings.headerBannerDataUrl === 'string' && settings.headerBannerDataUrl.length <= 250000
+      ? settings.headerBannerDataUrl
+      : null;
 
   return {
     ownerId: uid,
     namaUsaha: (settings.namaUsaha.trim() || DEFAULT_STORE_SETTINGS.namaUsaha).slice(0, 80),
     logoDataUrl: logo,
+    loginBgDataUrl: loginBg,
+    headerBannerDataUrl: headerBanner,
     alamat: (settings.alamat || '').slice(0, 240),
     whatsapp: (settings.whatsapp || '').slice(0, 30),
     themeId,
@@ -255,6 +270,14 @@ function buildTransactionPayload(uid: string, record: TransactionRecord) {
     canceledAt,
     cancelReason,
     stockRestored: Boolean(record.stockRestored),
+    staffId:
+      typeof record.staffId === 'string' && record.staffId.trim()
+        ? sanitizeSafeId(record.staffId.trim())
+        : null,
+    staffName:
+      typeof record.staffName === 'string' && record.staffName.trim()
+        ? record.staffName.trim().slice(0, 80)
+        : null,
   };
 }
 
@@ -301,6 +324,8 @@ function parseCloudTransaction(data: Record<string, unknown>): TransactionRecord
     canceledAt: typeof data.canceledAt === 'number' ? data.canceledAt : null,
     cancelReason: typeof data.cancelReason === 'string' ? data.cancelReason : null,
     stockRestored: Boolean(data.stockRestored),
+    staffId: typeof data.staffId === 'string' && data.staffId.trim() ? data.staffId : null,
+    staffName: typeof data.staffName === 'string' && data.staffName.trim() ? data.staffName : null,
   };
 }
 
@@ -313,6 +338,9 @@ function parseCloudStoreSettings(data: Record<string, unknown>): StoreSettings {
         ? data.namaUsaha
         : DEFAULT_STORE_SETTINGS.namaUsaha,
     logoDataUrl: typeof data.logoDataUrl === 'string' ? data.logoDataUrl : null,
+    loginBgDataUrl: typeof data.loginBgDataUrl === 'string' ? data.loginBgDataUrl : null,
+    headerBannerDataUrl:
+      typeof data.headerBannerDataUrl === 'string' ? data.headerBannerDataUrl : null,
     alamat: typeof data.alamat === 'string' ? data.alamat : '',
     whatsapp: typeof data.whatsapp === 'string' ? data.whatsapp : '',
     themeId: VALID_THEME_IDS.has(rawTheme) ? rawTheme : DEFAULT_STORE_SETTINGS.themeId,
@@ -322,6 +350,10 @@ function parseCloudStoreSettings(data: Record<string, unknown>): StoreSettings {
 }
 
 export interface TrialStatusInfo {
+  accountTier: AccountTier;
+  businessExpiresAt: number | null;
+  isBusinessActive: boolean;
+  isRegularActive: boolean;
   isExpired: boolean;
   trialStartedAt: number | null;
   trialEndsAt: number | null;
@@ -334,10 +366,26 @@ export interface TrialStatusInfo {
 
 const TRIAL_STARTED_AT_KEY = 'kasir_esefha_trial_started_at_v2';
 const LIFETIME_KEY = 'kasir_esefha_is_lifetime_v2';
+const ACCOUNT_TIER_KEY = 'kasir_esefha_account_tier_v1';
+const BUSINESS_EXPIRES_KEY = 'kasir_esefha_business_expires_at_v1';
 const LAST_APP_OPENED_KEY = 'kasir_esefha_last_app_opened_at_v1';
 const LAST_ONLINE_CHECK_KEY = 'kasir_esefha_last_online_check_at_v1';
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 const CLOUD_WRITE_BATCH_CHUNK_SIZE = 8;
+
+export function clearCloudLocalState(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(OUTBOX_STORAGE_KEY);
+    window.localStorage.removeItem(LAST_SYNC_STORAGE_KEY);
+    window.localStorage.removeItem(TRIAL_STARTED_AT_KEY);
+    window.localStorage.removeItem(LIFETIME_KEY);
+    window.localStorage.removeItem(ACCOUNT_TIER_KEY);
+    window.localStorage.removeItem(BUSINESS_EXPIRES_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 function readStorageTimestamp(key: string): number | null {
   if (typeof window === 'undefined') return null;
@@ -362,13 +410,23 @@ export function markOnlineVerified(): void {
   }
 }
 
-export function cacheTrialStatusLocally(trialStartedAtMs: number, isLifetime: boolean): void {
+export function cacheTrialStatusLocally(
+  trialStartedAtMs: number,
+  isLifetime: boolean,
+  accountTier: AccountTier = isLifetime ? 'reguler' : 'trial',
+  businessExpiresAtMs: number | null = null,
+): void {
   if (typeof window === 'undefined') return;
   try {
-    // Hapus penyimpanan trial_ends_at lama dari klien
     window.localStorage.removeItem('kasir_esefha_trial_info_v1');
     window.localStorage.setItem(TRIAL_STARTED_AT_KEY, String(trialStartedAtMs));
     window.localStorage.setItem(LIFETIME_KEY, isLifetime ? '1' : '0');
+    window.localStorage.setItem(ACCOUNT_TIER_KEY, accountTier);
+    if (businessExpiresAtMs && Number.isFinite(businessExpiresAtMs)) {
+      window.localStorage.setItem(BUSINESS_EXPIRES_KEY, String(businessExpiresAtMs));
+    } else {
+      window.localStorage.removeItem(BUSINESS_EXPIRES_KEY);
+    }
     markOnlineVerified();
   } catch {
     // ignore
@@ -377,6 +435,10 @@ export function cacheTrialStatusLocally(trialStartedAtMs: number, isLifetime: bo
 
 export function getTrialStatus(): TrialStatusInfo {
   const empty: TrialStatusInfo = {
+    accountTier: 'trial',
+    businessExpiresAt: null,
+    isBusinessActive: false,
+    isRegularActive: false,
     isExpired: false,
     trialStartedAt: null,
     trialEndsAt: null,
@@ -391,11 +453,9 @@ export function getTrialStatus(): TrialStatusInfo {
 
   const now = Date.now();
 
-  // 1. Cek Integritas Jam (Clock Tamper / Rollback)
   const lastOpened = readStorageTimestamp(LAST_APP_OPENED_KEY);
   let isClockTampered = false;
   if (lastOpened !== null && now < lastOpened - 60000) {
-    // Jam perangkat lebih mundur dari waktu terakhir app dibuka
     isClockTampered = true;
   } else {
     try {
@@ -405,7 +465,6 @@ export function getTrialStatus(): TrialStatusInfo {
     }
   }
 
-  // 2. Cek Mode Demo (belum login)
   const user = auth.currentUser;
   let hasLoggedIn = false;
   try {
@@ -427,7 +486,6 @@ export function getTrialStatus(): TrialStatusInfo {
     return empty;
   }
 
-  // 3. Cek Batas Maksimal 14 Hari Offline Tanpa Cek Online
   const lastOnline = readStorageTimestamp(LAST_ONLINE_CHECK_KEY);
   let isOfflineExpired = false;
   if (lastOnline !== null) {
@@ -437,38 +495,62 @@ export function getTrialStatus(): TrialStatusInfo {
     }
   }
 
-  // 4. Hitung Akhir Trial = trial_started_at + 14 hari
   const trialStartedAt = readStorageTimestamp(TRIAL_STARTED_AT_KEY);
-  let isLifetimeLicensed = false;
+  let isLifetimeFlag = false;
+  let rawTier: string | null = null;
   try {
-    isLifetimeLicensed = window.localStorage.getItem(LIFETIME_KEY) === '1';
+    isLifetimeFlag = window.localStorage.getItem(LIFETIME_KEY) === '1';
+    rawTier = window.localStorage.getItem(ACCOUNT_TIER_KEY);
   } catch {
-    isLifetimeLicensed = false;
+    isLifetimeFlag = false;
+    rawTier = null;
   }
 
+  const businessExpiresAt = readStorageTimestamp(BUSINESS_EXPIRES_KEY);
+  const accountTier: AccountTier =
+    rawTier === 'bisnis'
+      ? 'bisnis'
+      : rawTier === 'reguler' || isLifetimeFlag
+        ? 'reguler'
+        : 'trial';
+
+  const isBusinessActive =
+    accountTier === 'bisnis' && businessExpiresAt !== null && businessExpiresAt > now;
+  const isRegularActive = accountTier === 'reguler' || isLifetimeFlag;
+  const isLifetimeLicensed = isRegularActive || isBusinessActive;
+
   const trialEndsAt = trialStartedAt ? trialStartedAt + FOURTEEN_DAYS_MS : null;
-  const isExpired = !isLifetimeLicensed && trialEndsAt !== null ? now > trialEndsAt : false;
+  const isBusinessExpired =
+    accountTier === 'bisnis' && !isRegularActive && (businessExpiresAt === null || businessExpiresAt <= now);
+  const isExpired =
+    isBusinessExpired || (!isLifetimeLicensed && trialEndsAt !== null ? now > trialEndsAt : false);
 
   let lockReason: string | null = null;
   if (isClockTampered) {
     lockReason =
-      '⚠️ Jam perangkat terdeteksi mundur. Perbaiki jam perangkat Anda dan hubungkan internet untuk verifikasi.';
-  } else if (isOfflineExpired) {
+      'Jam perangkat terdeteksi mundur. Perbaiki jam perangkatmu dan hubungkan internet untuk verifikasi.';
+  } else if (isOfflineExpired && !isRegularActive) {
     lockReason =
-      '⚠️ Anda telah offline lebih dari 14 hari. Harap hubungkan internet untuk memverifikasi lisensi dan melanjutkan transaksi.';
+      'Perangkat offline lebih dari 14 hari. Hubungkan internet untuk memverifikasi status akunmu.';
+  } else if (isBusinessExpired) {
+    lockReason = 'Masa aktif Akun Bisnis telah berakhir. Buka halaman Lisensi untuk memperpanjang.';
   } else if (isExpired) {
-    lockReason = '⚠️ Masa trial berakhir. Buka halaman Lisensi untuk mengaktifkan Lisensi Permanen.';
+    lockReason = 'Masa trial berakhir. Buka halaman Lisensi untuk mengaktifkan Akun Reguler atau Akun Bisnis.';
   }
 
-  const isWriteLocked = isClockTampered || isOfflineExpired || isExpired;
+  const isWriteLocked = isClockTampered || (isOfflineExpired && !isRegularActive) || isExpired;
 
   return {
+    accountTier,
+    businessExpiresAt,
+    isBusinessActive,
+    isRegularActive,
     isExpired,
     trialStartedAt,
     trialEndsAt,
     isLifetimeLicensed,
     isClockTampered,
-    isOfflineExpired,
+    isOfflineExpired: isOfflineExpired && !isRegularActive,
     isWriteLocked,
     lockReason,
   };
@@ -476,14 +558,17 @@ export function getTrialStatus(): TrialStatusInfo {
 
 export function getTrialDaysRemaining(): number {
   const status = getTrialStatus();
-  if (status.isLifetimeLicensed) return -1;
+  if (status.isBusinessActive && status.businessExpiresAt) {
+    return Math.max(0, Math.ceil((status.businessExpiresAt - Date.now()) / (1000 * 60 * 60 * 24)));
+  }
+  if (status.isRegularActive) return -1;
   if (!status.trialEndsAt) return 14;
   const diffMs = status.trialEndsAt - Date.now();
   if (diffMs <= 0) return 0;
   return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 }
 
-export async function ensureUserRootDocument(user: User): Promise<void> {
+export async function ensureUserRootDocument(user: User): Promise<TrialStatusInfo> {
   const userPath = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
   let snap;
@@ -501,18 +586,18 @@ export async function ensureUserRootDocument(user: User): Promise<void> {
 
   if (!snap.exists()) {
     try {
-      // 1. Dokumen users saat dibuat HANYA boleh berisi field yang benar-benar dikirim aplikasi (hasOnly):
-      // ['uid', 'email', 'displayName', 'trial_started_at', 'is_lifetime_licensed', 'createdAt', 'updatedAt']
       await setDoc(userRef, {
         uid: user.uid,
         email,
         displayName,
         trial_started_at: serverTimestamp(),
         is_lifetime_licensed: false,
+        account_tier: 'trial',
+        staff_count: 0,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      cacheTrialStatusLocally(Date.now(), false);
+      cacheTrialStatusLocally(Date.now(), false, 'trial', null);
       markOnlineVerified();
     } catch (error) {
       if (isPermissionError(error)) {
@@ -528,11 +613,21 @@ export async function ensureUserRootDocument(user: User): Promise<void> {
         ? existing.trial_started_at.seconds * 1000
         : (existing.createdAt?.toMillis ? existing.createdAt.toMillis() : Date.now());
     const isLifetimeLicensed = Boolean(existing.is_lifetime_licensed);
-    cacheTrialStatusLocally(trialStartedMs, isLifetimeLicensed);
+    const businessExpiresMs = existing.business_expires_at?.toMillis
+      ? existing.business_expires_at.toMillis()
+      : existing.business_expires_at?.seconds
+        ? existing.business_expires_at.seconds * 1000
+        : null;
+    const accountTier: AccountTier =
+      existing.account_tier === 'bisnis'
+        ? 'bisnis'
+        : existing.account_tier === 'reguler' || isLifetimeLicensed
+          ? 'reguler'
+          : 'trial';
+
+    cacheTrialStatusLocally(trialStartedMs, isLifetimeLicensed, accountTier, businessExpiresMs);
     markOnlineVerified();
 
-    // 3. Pengguna biasa TIDAK boleh mengubah trial_started_at, is_lifetime_licensed, atau email.
-    // Hanya perbarui displayName jika berubah:
     if (existing.displayName !== displayName) {
       try {
         await updateDoc(userRef, {
@@ -547,6 +642,8 @@ export async function ensureUserRootDocument(user: User): Promise<void> {
       }
     }
   }
+
+  return getTrialStatus();
 }
 
 async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Promise<void> {
@@ -578,6 +675,8 @@ async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Prom
       await updateDoc(ref, {
         namaUsaha: payload.namaUsaha,
         logoDataUrl: payload.logoDataUrl,
+        loginBgDataUrl: payload.loginBgDataUrl,
+        headerBannerDataUrl: payload.headerBannerDataUrl,
         alamat: payload.alamat,
         whatsapp: payload.whatsapp,
         themeId: payload.themeId,
@@ -867,7 +966,12 @@ export async function flushPendingCloudChanges(): Promise<void> {
   if (!user || !user.emailVerified) return;
   if (!hasPendingCloudChanges()) return;
 
-  await ensureUserRootDocument(user);
+  const status = await ensureUserRootDocument(user);
+  // Sinkronisasi data cloud hanya untuk Akun Bisnis aktif
+  if (!status.isBusinessActive) {
+    writeOutbox({...EMPTY_OUTBOX});
+    return;
+  }
   const uid = user.uid;
   const ob = readOutbox();
 
@@ -945,7 +1049,20 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
       throw new Error('Email akun Google belum terverifikasi.');
     }
 
-    await ensureUserRootDocument(user);
+    const status = await ensureUserRootDocument(user);
+    if (!status.isBusinessActive) {
+      writeOutbox({...EMPTY_OUTBOX});
+      const localOnly = await exportAllDataSnapshot();
+      return {
+        syncedAt: Date.now(),
+        uploadedProducts: 0,
+        downloadedProducts: 0,
+        uploadedTransactions: 0,
+        downloadedTransactions: 0,
+        updatedSettings: localOnly.settings,
+      };
+    }
+
     await flushPendingCloudChanges();
 
     const uid = user.uid;
@@ -1132,6 +1249,12 @@ export async function processLocalChangeForCloud(event: LocalChangeEvent): Promi
   const uid = getAuthenticatedUid();
   if (!uid) return false;
 
+  // Data cloud hanya aktif untuk Akun Bisnis
+  const status = getTrialStatus();
+  if (!status.isBusinessActive) {
+    return false;
+  }
+
   enqueueLocalEvent(event);
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -1141,12 +1264,138 @@ export async function processLocalChangeForCloud(event: LocalChangeEvent): Promi
   try {
     await flushPendingCloudChanges();
     return true;
+  } catch {
+    // Tetap simpan dalam antrean outbox untuk dicoba ulang saat koneksi stabil
+    return false;
+  }
+}
+
+export async function listCloudStaff(ownerUid: string): Promise<StaffMemberRecord[]> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || user.uid !== ownerUid) return [];
+  const path = `users/${ownerUid}/staff`;
+  try {
+    const q = query(collection(db, 'users', ownerUid, 'staff'), limit(MAX_BUSINESS_STAFF));
+    const snap = await getDocs(q);
+    const list: StaffMemberRecord[] = [];
+    for (const docSnap of snap.docs) {
+      const d = docSnap.data();
+      if (
+        typeof d.id === 'string' &&
+        typeof d.username === 'string' &&
+        typeof d.displayName === 'string' &&
+        typeof d.pinHash === 'string' &&
+        typeof d.pinSalt === 'string'
+      ) {
+        list.push({
+          id: d.id,
+          ownerId: ownerUid,
+          username: d.username,
+          displayName: d.displayName,
+          pinHash: d.pinHash,
+          pinSalt: d.pinSalt,
+          isActive: Boolean(d.isActive),
+          clientCreatedAt: typeof d.clientCreatedAt === 'number' ? d.clientCreatedAt : Date.now(),
+          clientUpdatedAt: typeof d.clientUpdatedAt === 'number' ? d.clientUpdatedAt : Date.now(),
+        });
+      }
+    }
+    list.sort((a, b) => a.clientCreatedAt - b.clientCreatedAt);
+    saveCachedStaffList(ownerUid, list);
+    return list;
   } catch (error) {
     if (isPermissionError(error)) {
-      throw error;
+      handleFirestoreError(error, OperationType.LIST, path);
     }
-    // Keep queued in outbox for retry when network recovers
-    return false;
+    throw error;
+  }
+}
+
+async function syncStaffCountToUserDoc(ownerUid: string, nextCount: number): Promise<void> {
+  const clamped = Math.max(0, Math.min(MAX_BUSINESS_STAFF, Math.trunc(nextCount)));
+  try {
+    await updateDoc(doc(db, 'users', ownerUid), {
+      staff_count: clamped,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking counter update
+  }
+}
+
+export async function upsertCloudStaff(
+  ownerUid: string,
+  staff: StaffMemberRecord,
+  isNew: boolean,
+  totalStaffCount: number,
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || user.uid !== ownerUid) {
+    throw new Error('Silakan masuk sebagai Owner Akun Bisnis terlebih dahulu.');
+  }
+  const safeId = sanitizeSafeId(staff.id);
+  const path = `users/${ownerUid}/staff/${safeId}`;
+  const ref = doc(db, 'users', ownerUid, 'staff', safeId);
+  const cleanUsername = staff.username
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '')
+    .slice(0, 32);
+  const cleanDisplayName = staff.displayName.trim().slice(0, 60) || 'Kasir';
+
+  try {
+    if (isNew) {
+      await setDoc(ref, {
+        id: safeId,
+        ownerId: ownerUid,
+        username: cleanUsername,
+        displayName: cleanDisplayName,
+        pinHash: staff.pinHash,
+        pinSalt: staff.pinSalt,
+        isActive: Boolean(staff.isActive),
+        clientCreatedAt: Math.max(0, Math.round(staff.clientCreatedAt)),
+        clientUpdatedAt: Math.max(0, Math.round(staff.clientUpdatedAt)),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        username: cleanUsername,
+        displayName: cleanDisplayName,
+        pinHash: staff.pinHash,
+        pinSalt: staff.pinSalt,
+        isActive: Boolean(staff.isActive),
+        clientUpdatedAt: Math.max(0, Math.round(staff.clientUpdatedAt)),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await syncStaffCountToUserDoc(ownerUid, totalStaffCount);
+  } catch (error) {
+    if (isPermissionError(error)) {
+      handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+    }
+    throw error;
+  }
+}
+
+export async function deleteCloudStaff(
+  ownerUid: string,
+  staffId: string,
+  remainingCount: number,
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || user.uid !== ownerUid) {
+    throw new Error('Silakan masuk sebagai Owner Akun Bisnis terlebih dahulu.');
+  }
+  const safeId = sanitizeSafeId(staffId);
+  const path = `users/${ownerUid}/staff/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', ownerUid, 'staff', safeId));
+    await syncStaffCountToUserDoc(ownerUid, remainingCount);
+  } catch (error) {
+    if (isPermissionError(error)) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+    throw error;
   }
 }
 

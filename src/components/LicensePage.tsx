@@ -17,6 +17,7 @@ import {
 } from '../config/lisensi';
 import {getTrialDaysRemaining, getTrialStatus} from '../db/firebaseSync';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
+import {formatDateTimeId} from '../utils/format';
 
 interface LicensePageProps {
   namaUsaha: string;
@@ -35,20 +36,27 @@ export const LicensePage: React.FC<LicensePageProps> = ({
   const trialStatus = getTrialStatus();
   const trialDays = getTrialDaysRemaining();
 
-  const isPermanentActive = trialStatus.isLifetimeLicensed;
-  const isTrialEnded = !isPermanentActive && trialStatus.isExpired;
+  const isBusinessActive = trialStatus.isBusinessActive;
+  const isRegularActive = trialStatus.isRegularActive && !isBusinessActive;
+  const isBusinessExpired =
+    trialStatus.accountTier === 'bisnis' && !isBusinessActive && !trialStatus.isRegularActive;
+  const isTrialEnded = !isBusinessActive && !isRegularActive && trialStatus.isExpired;
   const kodeAkun = getKodeAkun(userUid);
 
   const waUrlDasar = buildWhatsAppOrderUrl('dasar', namaUsaha, userUid);
   const waUrlTahunan = buildWhatsAppOrderUrl('tahunan', namaUsaha, userUid);
 
-  const statusLabel = isPermanentActive
-    ? 'Lisensi Permanen aktif'
-    : isTrialEnded
-      ? 'Trial berakhir'
-      : isLoggedIn
-        ? `Trial, sisa ${Math.max(0, trialDays)} hari`
-        : 'Mode Demo (Trial 14 hari dimulai saat masuk Google)';
+  const statusLabel = isBusinessActive
+    ? `Akun Bisnis aktif (sisa ${Math.max(0, trialDays)} hari)`
+    : isRegularActive
+      ? 'Akun Reguler aktif'
+      : isBusinessExpired
+        ? 'Masa aktif Akun Bisnis berakhir'
+        : isTrialEnded
+          ? 'Trial berakhir'
+          : isLoggedIn
+            ? `Trial, sisa ${Math.max(0, trialDays)} hari`
+            : 'Mode Demo (Trial 14 hari dimulai saat masuk Google)';
 
   return (
     <div className="space-y-4">
@@ -71,15 +79,15 @@ export const LicensePage: React.FC<LicensePageProps> = ({
       <section
         aria-label="Status lisensi saat ini"
         className={`rounded-2xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-[0_1px_3px_rgba(23,43,77,0.04)] ${
-          isPermanentActive
+          isBusinessActive || isRegularActive
             ? 'bg-ok-bg border-ok-line text-ok-fg'
-            : isTrialEnded
+            : isTrialEnded || isBusinessExpired
               ? 'bg-danger-bg border-danger-line text-danger-fg'
               : 'bg-surface border-line text-ink'
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          {isPermanentActive ? (
+          {isBusinessActive || isRegularActive ? (
             <ShieldCheck className="w-5 h-5 shrink-0" aria-hidden="true" />
           ) : (
             <Clock className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -89,6 +97,11 @@ export const LicensePage: React.FC<LicensePageProps> = ({
               Status Saat Ini
             </p>
             <p className="text-base font-bold leading-snug">{statusLabel}</p>
+            {isBusinessActive && trialStatus.businessExpiresAt && (
+              <p className="text-xs opacity-85 font-kasir-num mt-0.5">
+                Berlaku sampai {formatDateTimeId(trialStatus.businessExpiresAt)}
+              </p>
+            )}
           </div>
         </div>
 
@@ -106,18 +119,18 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3.5 py-2.5 text-xs font-medium flex items-center gap-2"
         >
           <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Anda sedang offline. Tombol pesan WhatsApp butuh internet untuk dibuka.</span>
+          <span>Kamu sedang offline. Tombol pesan WhatsApp butuh internet untuk dibuka.</span>
         </div>
       )}
 
       {/* Dua Kartu Paket */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-        {/* Kartu 1: Paket Dasar */}
+        {/* Kartu 1: Akun Reguler (Paket Dasar) */}
         <section className="rounded-2xl bg-surface border border-line flex flex-col justify-between overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
           <div>
             <div className="px-4 py-3.5 border-b border-line bg-surface-subtle space-y-1">
               <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-base font-bold text-ink">{PAKET_DASAR.nama}</h3>
+                <h3 className="text-base font-bold text-ink">{PAKET_DASAR.labelAkun}</h3>
                 <span className="text-xs font-semibold text-muted">{PAKET_DASAR.skemaBayar}</span>
               </div>
 
@@ -145,21 +158,25 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           </div>
 
           <div className="p-4 pt-0">
-            {isPermanentActive ? (
+            {isRegularActive ? (
               <div className="w-full min-h-[48px] rounded-xl bg-ok-bg border border-ok-line text-ok-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold text-center">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{PAKET_DASAR.teksSudahAktif}</span>
+              </div>
+            ) : isBusinessActive ? (
+              <div className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-center">
+                <span>Termasuk dalam Akun Bisnis aktif</span>
               </div>
             ) : isOnline ? (
               <a
                 href={waUrlDasar}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:border-ink/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{PAKET_DASAR.teksTombol}</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
               </a>
             ) : (
               <div className="space-y-1">
@@ -177,21 +194,23 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           </div>
         </section>
 
-        {/* Kartu 2: Paket Tahunan */}
-        <section className="rounded-2xl bg-surface border border-line flex flex-col justify-between overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+        {/* Kartu 2: Akun Bisnis (Paket Tahunan) */}
+        <section className="rounded-2xl bg-surface border border-accent/60 flex flex-col justify-between overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.06)]">
           <div>
-            <div className="px-4 py-3.5 border-b border-line bg-surface-subtle space-y-1">
+            <div className="px-4 py-3.5 border-b border-line bg-accent-soft/35 space-y-1">
               <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-base font-bold text-ink">{PAKET_TAHUNAN.nama}</h3>
-                <span className="text-xs font-semibold text-warn-fg">{PAKET_TAHUNAN.label}</span>
+                <h3 className="text-base font-bold text-ink">{PAKET_TAHUNAN.labelAkun}</h3>
+                <span className="text-xs font-semibold text-accent">{PAKET_TAHUNAN.label}</span>
               </div>
 
               <div className="pt-1 font-kasir-num">
-                <span className="text-2xl font-bold text-ink tracking-tight">
+                <span className="text-2xl font-bold text-accent tracking-tight">
                   {PAKET_TAHUNAN.harga}
                 </span>
               </div>
-              <p className="text-xs text-muted">Untuk usaha yang butuh pantauan jarak jauh.</p>
+              <p className="text-xs text-muted">
+                Web browser, sinkronisasi cloud, 9 akun staff, dan monitoring owner.
+              </p>
             </div>
 
             <div className="p-4">
@@ -206,17 +225,36 @@ export const LicensePage: React.FC<LicensePageProps> = ({
             </div>
           </div>
 
-          <div className="p-4 pt-0">
-            {isOnline ? (
+          <div className="p-4 pt-0 space-y-2">
+            {isBusinessActive ? (
+              <>
+                <div className="w-full min-h-[44px] rounded-xl bg-ok-bg border border-ok-line text-ok-fg px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold text-center">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{PAKET_TAHUNAN.teksSudahAktif}</span>
+                </div>
+                {isOnline && (
+                  <a
+                    href={waUrlTahunan}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Perpanjang Akun Bisnis</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                  </a>
+                )}
+              </>
+            ) : isOnline ? (
               <a
                 href={waUrlTahunan}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:border-ink/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{PAKET_TAHUNAN.teksTombol}</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                <span>{isBusinessExpired ? 'Perpanjang Akun Bisnis' : PAKET_TAHUNAN.teksTombol}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
               </a>
             ) : (
               <div className="space-y-1">

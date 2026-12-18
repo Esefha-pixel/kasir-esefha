@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private root user account record anchoring ownership for Kasir Esefha cloud sync.",
+      "description": "Private root user account record anchoring ownership, tier (trial, reguler, bisnis), and license status.",
       "type": "object",
       "properties": {
         "uid": {
@@ -26,6 +26,22 @@
         "is_lifetime_licensed": {
           "type": "boolean"
         },
+        "account_tier": {
+          "type": "string",
+          "enum": ["trial", "reguler", "bisnis"],
+          "maxLength": 16
+        },
+        "business_expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "activation_note": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "staff_count": {
+          "type": "number"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -47,7 +63,7 @@
     },
     "StoreProfile": {
       "title": "StoreProfile",
-      "description": "Business profile, theme color, receipt footer details, and cashier layout preference.",
+      "description": "Business profile, theme color, custom header banner, login logo background, and cashier layout preference.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -63,6 +79,14 @@
         "logoDataUrl": {
           "type": "string",
           "maxLength": 350000
+        },
+        "loginBgDataUrl": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "headerBannerDataUrl": {
+          "type": "string",
+          "maxLength": 250000
         },
         "alamat": {
           "type": "string",
@@ -102,6 +126,74 @@
         "whatsapp",
         "themeId",
         "cashierLayout",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Cashier staff account (up to 9 per Akun Bisnis) storing salted SHA-256 PIN hash.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9._-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "pinHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128
+        },
+        "pinSalt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "username",
+        "displayName",
+        "pinHash",
+        "pinSalt",
+        "isActive",
+        "clientCreatedAt",
         "clientUpdatedAt",
         "createdAt",
         "updatedAt"
@@ -196,7 +288,7 @@
     },
     "Transaction": {
       "title": "Transaction",
-      "description": "Completed or canceled POS transaction record with bounded line items.",
+      "description": "Completed or canceled POS transaction record with bounded line items and optional staff attribution.",
       "type": "object",
       "properties": {
         "id": {
@@ -214,7 +306,7 @@
         },
         "items": {
           "type": "array",
-          "description": "Line items (1 to 200 entries)"
+          "description": "Line items (1 to 50 entries)"
         },
         "subtotal": {
           "type": "number"
@@ -250,6 +342,14 @@
         },
         "stockRestored": {
           "type": "boolean"
+        },
+        "staffId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "staffName": {
+          "type": "string",
+          "maxLength": 80
         },
         "createdAt": {
           "type": "string",
@@ -296,13 +396,19 @@
       "schema": {
         "$ref": "#/entities/UserProfile"
       },
-      "description": "Owner-only user root document containing verified Google account metadata."
+      "description": "Owner-only user root document containing verified Google account metadata and subscription tier."
     },
     "/users/{userId}/store/{docId}": {
       "schema": {
         "$ref": "#/entities/StoreProfile"
       },
-      "description": "Owner-only store profile document (docId fixed to 'profile')."
+      "description": "Owner-only store profile document including Akun Bisnis custom header banner and login background."
+    },
+    "/users/{userId}/staff/{staffId}": {
+      "schema": {
+        "$ref": "#/entities/StaffMember"
+      },
+      "description": "Akun Bisnis cashier staff accounts (max 9) with salted SHA-256 PIN hashes."
     },
     "/users/{userId}/products/{productId}": {
       "schema": {
@@ -314,7 +420,7 @@
       "schema": {
         "$ref": "#/entities/Transaction"
       },
-      "description": "Owner-only POS transaction history records."
+      "description": "Owner-only POS transaction history records with optional staff attribution."
     },
     "/admins/{adminId}": {
       "schema": {
