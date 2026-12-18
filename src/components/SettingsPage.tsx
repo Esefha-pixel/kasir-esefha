@@ -69,6 +69,8 @@ import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
 import {PWAInstallButton} from './PWAInstallButton';
 import {ReceiptSettingsPage} from './ReceiptSettingsPage';
+import {EsefhaIcon} from './icons/EsefhaIcon';
+import {EsefhaIconPreview} from './icons/EsefhaIconPreview';
 import {saveReceiptSettings} from '../utils/receiptSettings';
 
 interface SettingsPageProps {
@@ -181,6 +183,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [showLicensePage, setShowLicensePage] = useState(false);
   const [showReceiptSettingsPage, setShowReceiptSettingsPage] = useState(false);
+  const [showIconPreviewPage, setShowIconPreviewPage] = useState(false);
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocType | null>(null);
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
 
@@ -201,6 +204,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     if (openLicenseNonce > 0) {
       setActiveLegalDoc(null);
       setShowReceiptSettingsPage(false);
+      setShowIconPreviewPage(false);
       setShowLicensePage(true);
       onConsumeLicenseNonce?.();
     }
@@ -210,6 +214,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     if (focusLoginNonce > 0) {
       setShowLicensePage(false);
       setShowReceiptSettingsPage(false);
+      setShowIconPreviewPage(false);
       setActiveLegalDoc(null);
       onConsumeFocusLoginNonce?.();
       window.setTimeout(() => {
@@ -570,6 +575,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           settings={settings}
           onBack={() => setShowReceiptSettingsPage(false)}
         />
+      </div>
+    );
+  }
+
+  if (showIconPreviewPage) {
+    return (
+      <div className="font-kasir">
+        <EsefhaIconPreview onBack={() => setShowIconPreviewPage(false)} />
       </div>
     );
   }
@@ -1136,6 +1149,25 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 );
               })}
             </div>
+          </div>
+
+          <div className="border-t border-line pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-muted">
+                Esefha Icon System
+              </p>
+              <p className="mt-0.5 text-xs text-muted">
+                Lihat pratinjau ikon navigasi dalam mode aktif/nonaktif serta latar terang &amp; gelap.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowIconPreviewPage(true)}
+              className="min-h-[44px] rounded-2xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2 text-xs font-bold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <EsefhaIcon name="kasir" variant="active" size={16} className="w-4 h-4 shrink-0" />
+              <span>Pratinjau Ikon Navigasi</span>
+            </button>
           </div>
         </div>
       </section>

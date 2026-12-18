@@ -1,18 +1,15 @@
 import {
   AlertTriangle,
-  BarChart3,
-  Calculator,
   Download,
   HelpCircle,
-  Package,
-  ReceiptText,
   RefreshCw,
-  Settings,
   Store,
   Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
+import {EsefhaIcon} from './components/icons/EsefhaIcon';
+import type {EsefhaIconName} from './components/icons/EsefhaIconRegistry';
 import {onAuthStateChanged, type User} from 'firebase/auth';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {CashierPage} from './components/CashierPage';
@@ -85,13 +82,13 @@ type TabKey = 'kasir' | 'produk' | 'riwayat' | 'laporan' | 'pengaturan';
 const NAV_ITEMS: Array<{
   key: TabKey;
   label: string;
-  icon: typeof Calculator;
+  iconName: EsefhaIconName;
 }> = [
-  {key: 'kasir', label: 'Kasir', icon: Calculator},
-  {key: 'produk', label: 'Produk', icon: Package},
-  {key: 'riwayat', label: 'Riwayat', icon: ReceiptText},
-  {key: 'laporan', label: 'Laporan', icon: BarChart3},
-  {key: 'pengaturan', label: 'Pengaturan', icon: Settings},
+  {key: 'kasir', label: 'Kasir', iconName: 'kasir'},
+  {key: 'produk', label: 'Produk', iconName: 'produk'},
+  {key: 'riwayat', label: 'Riwayat', iconName: 'riwayat'},
+  {key: 'laporan', label: 'Laporan', iconName: 'laporan'},
+  {key: 'pengaturan', label: 'Pengaturan', iconName: 'pengaturan'},
 ];
 
 export default function App() {
@@ -808,7 +805,6 @@ export default function App() {
       >
         <div className="max-w-3xl mx-auto grid grid-cols-5 h-16">
           {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
             const isActive = activeTab === item.key;
             return (
               <button
@@ -825,7 +821,13 @@ export default function App() {
                     isActive ? 'bg-accent text-accent-fg' : ''
                   }`}
                 >
-                  <Icon className="w-5 h-5" strokeWidth={isActive ? 2.4 : 2} aria-hidden="true" />
+                  <EsefhaIcon
+                    name={item.iconName}
+                    variant={isActive ? 'active' : 'inactive'}
+                    size={20}
+                    className="w-5 h-5"
+                    aria-hidden={true}
+                  />
                 </span>
                 <span className="text-[11px] leading-none whitespace-nowrap">{item.label}</span>
               </button>
