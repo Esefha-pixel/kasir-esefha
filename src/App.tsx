@@ -148,26 +148,20 @@ export default function App() {
 
   const [isDesktopWeb, setIsDesktopWeb] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as Navigator & {standalone?: boolean}).standalone === true;
-    const isWideScreen = window.innerWidth >= 1024;
-    const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-      navigator.userAgent,
-    );
-    return isWideScreen && !isStandalone && !isMobileDevice;
+    const ua = navigator.userAgent || '';
+    const platform = navigator.platform || '';
+    const isDesktopOS = /Win32|Win64|Windows|Macintosh|Linux x86_64/i.test(platform) || /Windows NT|Macintosh|Linux x86_64/i.test(ua);
+    const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+    return isDesktopOS && !isMobileDevice;
   });
 
   useEffect(() => {
     const handleResize = () => {
-      const isStandalone =
-        window.matchMedia('(display-mode: standalone)').matches ||
-        (navigator as Navigator & {standalone?: boolean}).standalone === true;
-      const isWideScreen = window.innerWidth >= 1024;
-      const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-        navigator.userAgent,
-      );
-      setIsDesktopWeb(isWideScreen && !isStandalone && !isMobileDevice);
+      const ua = navigator.userAgent || '';
+      const platform = navigator.platform || '';
+      const isDesktopOS = /Win32|Win64|Windows|Macintosh|Linux x86_64/i.test(platform) || /Windows NT|Macintosh|Linux x86_64/i.test(ua);
+      const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+      setIsDesktopWeb(isDesktopOS && !isMobileDevice);
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
@@ -628,13 +622,7 @@ export default function App() {
     return (
       <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
         <PwaLandingGate
-          onGoogleSignIn={handleGoogleSignIn}
           onOpenLicense={handleOpenLicensePage}
-          onInstallPwa={() => {
-            if (typeof window !== 'undefined') {
-              window.alert('Silakan pilih opsi "Install App" atau "Add to Home Screen" dari menu browser Anda untuk menggunakan Kasir Esefha sebagai aplikasi PWA seluler.');
-            }
-          }}
         />
       </div>
     );
