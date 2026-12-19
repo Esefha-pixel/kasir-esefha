@@ -33,10 +33,10 @@ interface BerandaPageProps {
 
 function getGreetingByHour(): string {
   const hour = new Date().getHours();
-  if (hour < 11) return 'Selamat Pagi';
-  if (hour < 15) return 'Selamat Siang';
-  if (hour < 18) return 'Selamat Sore';
-  return 'Selamat Malam';
+  if (hour < 11) return 'Selamat pagi';
+  if (hour < 15) return 'Selamat siang';
+  if (hour < 18) return 'Selamat sore';
+  return 'Selamat malam';
 }
 
 function getTodayStartMs(): number {
@@ -64,7 +64,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
   const isStaffSession = activeCashier.role === 'staff';
   const sessionLabel = isStaffSession
-    ? `Kasir: ${activeCashier.staffName}`
+    ? `Kasir · ${activeCashier.staffName}`
     : activeCashier.role === 'demo'
       ? 'Mode Demo'
       : 'Owner';
@@ -105,7 +105,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     let tunai = 0;
     let nonTunai = 0;
     let estimasiLaba = 0;
-    let missingModalCount = 0;
 
     for (const tx of transactions) {
       if (tx.status === 'dibatalkan' || tx.createdAt < todayStart) continue;
@@ -122,14 +121,12 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
       for (const item of tx.items) {
         if (item.hargaModalSaatDijual !== null && Number.isFinite(item.hargaModalSaatDijual)) {
           modalTx += item.hargaModalSaatDijual * item.qty;
-        } else {
-          missingModalCount += 1;
         }
       }
       estimasiLaba += Math.max(0, total - modalTx);
     }
 
-    return {omzet, txCount, tunai, nonTunai, estimasiLaba, missingModalCount};
+    return {omzet, txCount, tunai, nonTunai, estimasiLaba};
   }, [transactions]);
 
   const lowStockProducts = useMemo(() => {
@@ -143,7 +140,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   }, [products]);
 
   const recentTransactions = useMemo(
-    () => transactions.slice(0, 5),
+    () => transactions.slice(0, 3),
     [transactions],
   );
 
@@ -176,8 +173,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     onClick: () => void;
   }> = isStaffSession
     ? [
-        {key: 'kasir', label: 'Buka Kasir', icon: 'kasir', onClick: onGoToKasir},
-        {key: 'produk', label: 'Cek Produk', icon: 'produk', onClick: onGoToProducts},
+        {key: 'kasir', label: 'Kasir', icon: 'kasir', onClick: onGoToKasir},
+        {key: 'produk', label: 'Produk', icon: 'produk', onClick: onGoToProducts},
         {
           key: 'pelanggan',
           label: 'Pelanggan',
@@ -187,22 +184,22 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         {key: 'riwayat', label: 'Cetak Struk', icon: 'riwayat', onClick: onOpenHistory},
       ]
     : [
-        {key: 'tambah', label: 'Tambah Produk', icon: 'tambah_produk', onClick: onOpenAddProduct},
+        {key: 'tambah', label: 'Produk +', icon: 'tambah_produk', onClick: onOpenAddProduct},
         {
           key: 'masuk',
-          label: 'Barang Masuk',
+          label: 'Brg Masuk',
           icon: 'barang_masuk',
           onClick: () => onOpenStockView('stock_in'),
         },
         {
           key: 'keluar',
-          label: 'Barang Keluar',
+          label: 'Brg Keluar',
           icon: 'barang_keluar',
           onClick: () => onOpenStockView('stock_out'),
         },
         {
           key: 'opname',
-          label: 'Stock Opname',
+          label: 'Opname',
           icon: 'opname',
           onClick: () => onOpenStockView('opname'),
         },
@@ -222,159 +219,110 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
   if (isLoading) {
     return (
-      <div className="font-kasir py-14 text-center text-sm text-muted">
-        Memuat ringkasan beranda...
+      <div className="font-kasir py-12 text-center text-sm text-muted">
+        Memuat beranda...
       </div>
     );
   }
 
+  const hasActivity = recentTransactions.length > 0 || topProducts.length > 0;
+
   return (
-    <div className="font-kasir ui-stack">
-      {/* Header sapaan & Status Shift */}
-      <section className="bg-surface border border-line rounded-2xl ui-card-pad shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="font-kasir space-y-3">
+      {/* 1. Kartu Ringkasan Utama (Sapaan, Omzet Hari Ini, Shift Kasir) */}
+      <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(23,43,77,0.03)]">
+        {/* Baris Sapaan + Aksi Utama */}
+        <div className="px-4 sm:px-5 pt-4 pb-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-muted">{sessionLabel}</p>
-            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-ink truncate">
-              {getGreetingByHour()}, {settings.namaUsaha}
+            <p className="text-xs text-muted truncate">
+              {getGreetingByHour()} · {sessionLabel}
+            </p>
+            <h2 className="mt-0.5 text-base sm:text-lg font-bold tracking-tight text-ink truncate">
+              {settings.namaUsaha}
             </h2>
           </div>
 
           <button
             type="button"
             onClick={onGoToKasir}
-            className="min-h-[44px] rounded-xl bg-accent text-accent-fg px-4 inline-flex items-center gap-2 text-xs sm:text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] rounded-xl bg-accent text-accent-fg px-4 inline-flex items-center gap-2 text-xs sm:text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            <EsefhaIcon name="kasir" variant="active" size={18} aria-hidden={true} />
-            <span>Mulai Transaksi</span>
+            <EsefhaIcon name="kasir" variant="active" size={17} aria-hidden={true} />
+            <span>Buka Kasir</span>
           </button>
         </div>
 
-        <div className="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <span
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                activeShift
-                  ? 'bg-ok-bg text-ok-fg'
-                  : 'bg-surface-subtle text-muted'
-              }`}
-              aria-hidden="true"
-            >
-              <EsefhaIcon
-                name="shift"
-                variant={activeShift ? 'active' : 'inactive'}
-                size={20}
-              />
-            </span>
-            <div className="min-w-0">
-              {activeShift && activeShiftStats ? (
-                <>
-                  <p className="text-xs sm:text-sm font-bold text-ink truncate">
-                    Shift Aktif · {activeShift.openedBy}
-                  </p>
-                  <p className="font-kasir-num text-[11px] sm:text-xs text-muted truncate">
-                    Modal {formatRupiah(activeShift.openingCash)} · Laci{' '}
-                    <span className="font-bold text-ink">
-                      {formatRupiah(activeShiftStats.expectedCash)}
-                    </span>{' '}
-                    · {activeShiftStats.transactionCount} tx
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-xs sm:text-sm font-bold text-ink">
-                    Shift kasir belum dibuka
-                  </p>
-                  <p className="text-[11px] sm:text-xs text-muted">
-                    Catat modal awal laci untuk memudahkan rekonsiliasi tutup kasir.
-                  </p>
-                </>
-              )}
+        {/* Ringkasan Penjualan Hari Ini */}
+        <div className="px-4 sm:px-5 py-3.5 border-t border-line grid grid-cols-1 sm:grid-cols-12 gap-3 sm:items-center">
+          <div className="sm:col-span-6 min-w-0">
+            <p className="text-xs text-muted">
+              Omzet hari ini ·{' '}
+              <span className="font-kasir-num font-semibold text-ink">
+                {todaySummary.txCount.toLocaleString('id-ID')} transaksi
+              </span>
+            </p>
+            <p className="mt-0.5 font-kasir-num text-2xl sm:text-[26px] font-bold tracking-tight text-ink leading-tight">
+              {formatRupiah(todaySummary.omzet)}
+            </p>
+          </div>
+
+          <div className="sm:col-span-6 sm:border-l sm:border-line sm:pl-5 space-y-1 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted">Tunai / Non-tunai</span>
+              <span className="font-kasir-num font-semibold text-ink truncate">
+                {formatRupiah(todaySummary.tunai)} · {formatRupiah(todaySummary.nonTunai)}
+              </span>
             </div>
+            {!isStaffSession && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Estimasi laba kotor</span>
+                <span className="font-kasir-num font-bold text-ok-fg">
+                  {formatRupiah(todaySummary.estimasiLaba)}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Bilah Status Shift Ringkas */}
+        <div className="px-4 sm:px-5 py-2 bg-surface-subtle/55 border-t border-line flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <EsefhaIcon
+              name="shift"
+              variant={activeShift ? 'active' : 'inactive'}
+              size={17}
+              secondaryColor={activeShift ? 'var(--color-accent-secondary)' : undefined}
+              className={`shrink-0 ${activeShift ? 'text-accent' : 'text-muted'}`}
+              aria-hidden={true}
+            />
+            {activeShift && activeShiftStats ? (
+              <p className="font-kasir-num text-xs text-ink truncate">
+                <span className="font-semibold">Shift {activeShift.openedBy}</span>
+                <span className="text-muted"> · Laci </span>
+                <span className="font-bold">{formatRupiah(activeShiftStats.expectedCash)}</span>
+              </p>
+            ) : (
+              <p className="text-xs text-muted truncate">Shift kasir belum dibuka</p>
+            )}
           </div>
 
           <button
             type="button"
             onClick={() => setShowShiftModal(true)}
-            className={`min-h-[44px] rounded-xl px-3.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-              activeShift
-                ? 'bg-surface-subtle border-line text-ink hover:border-accent/50'
-                : 'bg-accent-soft border-line text-accent-soft-fg hover:border-accent/50'
-            }`}
+            className="min-h-[44px] -my-1.5 px-2.5 inline-flex items-center text-xs font-bold text-accent hover:underline whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {activeShift ? 'Tutup Kasir / Shift' : 'Buka Shift'}
+            {activeShift ? 'Tutup Shift' : 'Buka Shift'}
           </button>
         </div>
       </section>
 
-      {/* KPI Ringkasan Hari Ini */}
-      <section className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted">
-            Ringkasan Hari Ini
-          </h3>
-          <span className="font-kasir-num text-[11px] font-semibold text-muted">
-            {todaySummary.txCount.toLocaleString('id-ID')} transaksi selesai
-          </span>
-        </div>
-
+      {/* 2. Bilah Pintasan Terpadu */}
+      <section aria-label="Pintasan cepat">
         <div
-          className={`grid gap-2.5 ${
-            isStaffSession ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-3'
-          }`}
-        >
-          <div className="bg-surface border border-line rounded-2xl p-4 shadow-[0_1px_2px_rgba(23,43,77,0.03)]">
-            <p className="text-xs font-semibold text-muted">Omzet Hari Ini</p>
-            <p className="mt-1 font-kasir-num text-xl sm:text-2xl font-bold text-ink">
-              {formatRupiah(todaySummary.omzet)}
-            </p>
-            <p className="mt-1 font-kasir-num text-[11px] text-muted">
-              {todaySummary.txCount} transaksi berhasil
-            </p>
-          </div>
-
-          <div className="bg-surface border border-line rounded-2xl p-4 shadow-[0_1px_2px_rgba(23,43,77,0.03)]">
-            <p className="text-xs font-semibold text-muted">Pembayaran Hari Ini</p>
-            <div className="mt-1.5 space-y-1 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">Tunai</span>
-                <span className="font-kasir-num font-bold text-ink">
-                  {formatRupiah(todaySummary.tunai)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">QRIS &amp; Transfer</span>
-                <span className="font-kasir-num font-bold text-ink">
-                  {formatRupiah(todaySummary.nonTunai)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {!isStaffSession && (
-            <div className="bg-surface border border-line rounded-2xl p-4 shadow-[0_1px_2px_rgba(23,43,77,0.03)]">
-              <p className="text-xs font-semibold text-muted">Estimasi Laba Kotor</p>
-              <p className="mt-1 font-kasir-num text-xl sm:text-2xl font-bold text-ok-fg">
-                {formatRupiah(todaySummary.estimasiLaba)}
-              </p>
-              <p className="mt-1 text-[11px] text-muted truncate">
-                {todaySummary.missingModalCount > 0
-                  ? 'Sebagian item belum punya harga modal'
-                  : 'Berdasarkan harga modal tercatat'}
-              </p>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Pintasan Menu Cepat */}
-      <section className="space-y-2">
-        <h3 className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
-          Pintasan Cepat
-        </h3>
-        <div
-          className={`grid gap-2.5 ${
-            isStaffSession ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3 sm:grid-cols-6'
+          className={`bg-surface border border-line rounded-2xl overflow-hidden grid divide-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] ${
+            isStaffSession
+              ? 'grid-cols-4 divide-x'
+              : 'grid-cols-3 sm:grid-cols-6 divide-x divide-y sm:divide-y-0'
           }`}
         >
           {shortcuts.map((item) => (
@@ -382,20 +330,17 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               key={item.key}
               type="button"
               onClick={item.onClick}
-              className="min-h-[82px] rounded-2xl bg-surface border border-line p-3 flex flex-col items-center justify-center gap-2 text-center hover:border-accent/45 hover:bg-surface-subtle/50 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+              className="min-h-[58px] px-2 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center hover:bg-surface-subtle/70 active:bg-accent-soft/35 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
             >
-              <span
-                className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
-                aria-hidden="true"
-              >
-                <EsefhaIcon
-                  name={item.icon}
-                  variant="active"
-                  size={20}
-                  secondaryColor="var(--color-accent-secondary)"
-                />
-              </span>
-              <span className="text-[11px] sm:text-xs font-bold text-ink leading-tight">
+              <EsefhaIcon
+                name={item.icon}
+                variant="active"
+                size={19}
+                secondaryColor="var(--color-accent-secondary)"
+                className="text-accent shrink-0"
+                aria-hidden={true}
+              />
+              <span className="text-[11px] font-semibold text-ink truncate max-w-full leading-none">
                 {item.label}
               </span>
             </button>
@@ -403,46 +348,30 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
       </section>
 
-      {/* Peringatan Stok Menipis & Habis */}
+      {/* 3. Peringatan Stok Ringkas (Hanya muncul bila ada stok habis/menipis) */}
       {lowStockProducts.length > 0 && (
-        <section className="bg-surface border border-warn-line rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(23,43,77,0.03)]">
-          <div className="px-4 py-3 bg-warn-bg/60 border-b border-warn-line flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="text-xs sm:text-sm font-bold text-warn-fg truncate">
-                Peringatan Stok ({lowStockProducts.length} produk perlu perhatian)
-              </h3>
-              <p className="text-[11px] text-warn-fg/90 truncate">
-                Stok sudah habis atau mendekati batas minimum.
-              </p>
-            </div>
+        <section className="bg-warn-bg/40 border border-warn-line rounded-2xl px-4 py-3 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-bold text-warn-fg truncate">
+              Stok menipis · {lowStockProducts.length} produk perlu perhatian
+            </p>
             {!isStaffSession && (
               <button
                 type="button"
                 onClick={() => onOpenStockView('stock_in')}
-                className="min-h-[38px] rounded-xl bg-surface border border-warn-line px-3 text-xs font-bold text-warn-fg hover:bg-surface-subtle whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[36px] px-2.5 rounded-lg bg-surface border border-warn-line text-xs font-bold text-warn-fg hover:bg-surface-subtle whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Restok Sekarang
+                Restok
               </button>
             )}
           </div>
 
-          <div className="divide-y divide-line">
-            {lowStockProducts.slice(0, 4).map((p) => {
+          <div className="divide-y divide-warn-line/40 text-xs">
+            {lowStockProducts.slice(0, 2).map((p) => {
               const isHabis = (p.stok ?? 0) <= 0;
               return (
-                <div
-                  key={p.id}
-                  className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
-                >
-                  <div className="min-w-0">
-                    <p className="font-semibold text-ink truncate">{p.nama}</p>
-                    <p className="text-[11px] text-muted truncate">
-                      {p.kategori || 'Tanpa kategori'}
-                      {typeof p.stokMinimum === 'number' && p.stokMinimum > 0
-                        ? ` · Min ${p.stokMinimum}`
-                        : ''}
-                    </p>
-                  </div>
+                <div key={p.id} className="py-1.5 flex items-center justify-between gap-3">
+                  <span className="font-medium text-ink truncate">{p.nama}</span>
                   <span
                     className={`font-kasir-num font-bold whitespace-nowrap shrink-0 ${
                       isHabis ? 'text-danger-fg' : 'text-warn-fg'
@@ -453,125 +382,133 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 </div>
               );
             })}
+            {lowStockProducts.length > 2 && (
+              <p className="pt-1.5 text-[11px] font-medium text-muted">
+                +{lowStockProducts.length - 2} produk lainnya di menu Produk
+              </p>
+            )}
           </div>
         </section>
       )}
 
-      {/* Transaksi Terakhir + Produk Terlaris */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <section className="lg:col-span-7 bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-          <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-ink">Transaksi Terakhir</h3>
-            <button
-              type="button"
-              onClick={onOpenHistory}
-              className="inline-flex items-center gap-1 text-xs font-bold text-accent hover:underline cursor-pointer"
-            >
-              <span>Lihat Semua</span>
-              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          </div>
-
-          {recentTransactions.length === 0 ? (
-            <div className="py-10 px-4 text-center space-y-2">
-              <p className="text-sm font-bold text-ink">Belum ada transaksi</p>
-              <p className="text-xs text-muted">
-                Transaksi yang selesai akan tampil di sini untuk cetak ulang struk cepat.
-              </p>
+      {/* 4. Aktivitas Terbaru (Transaksi Terakhir & Terlaris 7 Hari) */}
+      {!hasActivity ? (
+        <section className="bg-surface border border-line rounded-2xl px-4 py-6 text-center space-y-1 shadow-[0_1px_2px_rgba(23,43,77,0.03)]">
+          <p className="text-sm font-bold text-ink">Belum ada transaksi</p>
+          <p className="text-xs text-muted">
+            Catat penjualan pertama melalui tombol Buka Kasir di atas.
+          </p>
+        </section>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+          <section className="lg:col-span-7 bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(23,43,77,0.03)] flex flex-col">
+            <div className="px-4 py-2.5 border-b border-line flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-ink">Transaksi terakhir</h3>
+              <button
+                type="button"
+                onClick={onOpenHistory}
+                className="min-h-[36px] -my-1 px-1 inline-flex items-center gap-0.5 text-xs font-bold text-accent hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>Semua</span>
+                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             </div>
-          ) : (
-            <div className="divide-y divide-line">
-              {recentTransactions.map((tx) => {
-                const isCanceled = tx.status === 'dibatalkan';
-                const payText =
-                  tx.metodePembayaran === 'tunai'
-                    ? 'Tunai'
-                    : tx.metodePembayaran === 'transfer'
-                      ? 'Transfer'
-                      : 'QRIS';
-                return (
-                  <div
-                    key={tx.id}
-                    className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-surface-subtle/50 transition-colors"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setReprintTx(tx)}
-                      className="flex-1 min-w-0 text-left cursor-pointer"
+
+            {recentTransactions.length === 0 ? (
+              <p className="px-4 py-6 text-xs text-muted text-center">Belum ada transaksi.</p>
+            ) : (
+              <div className="divide-y divide-line">
+                {recentTransactions.map((tx) => {
+                  const isCanceled = tx.status === 'dibatalkan';
+                  const payText =
+                    tx.metodePembayaran === 'tunai'
+                      ? 'Tunai'
+                      : tx.metodePembayaran === 'transfer'
+                        ? 'Transfer'
+                        : 'QRIS';
+                  return (
+                    <div
+                      key={tx.id}
+                      className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-surface-subtle/50 transition-colors"
                     >
-                      <p className="font-kasir-num text-xs sm:text-sm font-bold text-ink truncate">
-                        {tx.id}
-                        {isCanceled ? ' · Dibatalkan' : ''}
-                      </p>
-                      <p className="font-kasir-num text-[11px] text-muted truncate">
-                        {formatDateTimeId(tx.createdAt)} · {payText}
-                        {tx.customerName ? ` · ${tx.customerName}` : ''}
-                      </p>
-                    </button>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={`font-kasir-num text-sm font-bold ${
-                          isCanceled ? 'text-danger-fg line-through' : 'text-ink'
-                        }`}
-                      >
-                        {formatRupiah(tx.total)}
-                      </span>
                       <button
                         type="button"
                         onClick={() => setReprintTx(tx)}
-                        aria-label={`Cetak ulang struk ${tx.id}`}
-                        className="min-h-[40px] min-w-[40px] rounded-xl border border-line bg-surface-subtle flex items-center justify-center text-ink hover:border-accent/50 cursor-pointer"
+                        className="flex-1 min-w-0 text-left cursor-pointer"
                       >
-                        <Printer className="w-4 h-4" aria-hidden="true" />
+                        <p className="font-kasir-num text-xs sm:text-sm font-semibold text-ink truncate">
+                          {tx.customerName ? `${tx.customerName} · ${tx.id}` : tx.id}
+                          {isCanceled ? ' · Batal' : ''}
+                        </p>
+                        <p className="font-kasir-num text-[11px] text-muted truncate">
+                          {formatDateTimeId(tx.createdAt)} · {payText}
+                        </p>
                       </button>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`font-kasir-num text-xs sm:text-sm font-bold ${
+                            isCanceled ? 'text-danger-fg line-through' : 'text-ink'
+                          }`}
+                        >
+                          {formatRupiah(tx.total)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setReprintTx(tx)}
+                          aria-label={`Cetak ulang struk ${tx.id}`}
+                          className="min-h-[44px] min-w-[44px] -mr-1.5 rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                        >
+                          <Printer className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="lg:col-span-5 bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(23,43,77,0.03)] flex flex-col">
+            <div className="px-4 py-2.5 border-b border-line flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-ink">Terlaris minggu ini</h3>
+              <span className="text-[11px] text-muted">Top 3</span>
             </div>
-          )}
-        </section>
 
-        <section className="lg:col-span-5 bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-          <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-ink">Produk Terlaris</h3>
-            <span className="text-[11px] font-semibold text-muted">7 hari terakhir</span>
-          </div>
-
-          {topProducts.length === 0 ? (
-            <div className="py-10 px-4 text-center space-y-1.5">
-              <p className="text-sm font-bold text-ink">Belum ada data terlaris</p>
-              <p className="text-xs text-muted">
-                Produk dengan penjualan terbanyak minggu ini akan diringkas di sini.
+            {topProducts.length === 0 ? (
+              <p className="px-4 py-6 text-xs text-muted text-center">
+                Belum ada penjualan minggu ini.
               </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-line">
-              {topProducts.map((item, idx) => (
-                <div
-                  key={item.id}
-                  className="px-4 py-3 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-7 h-7 rounded-lg bg-accent-soft text-accent-soft-fg font-kasir-num text-xs font-bold flex items-center justify-center shrink-0">
-                      {idx + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-ink truncate">{item.nama}</p>
-                      <p className="font-kasir-num text-[11px] text-muted">
-                        Terjual {item.qty.toLocaleString('id-ID')} item
-                      </p>
+            ) : (
+              <div className="divide-y divide-line">
+                {topProducts.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="px-4 py-2.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="font-kasir-num text-xs font-bold text-muted w-4 shrink-0">
+                        {idx + 1}.
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-semibold text-ink truncate">
+                          {item.nama}
+                        </p>
+                        <p className="font-kasir-num text-[11px] text-muted">
+                          {item.qty.toLocaleString('id-ID')} terjual
+                        </p>
+                      </div>
                     </div>
+                    <span className="font-kasir-num text-xs sm:text-sm font-bold text-ink shrink-0">
+                      {formatRupiah(item.omzet)}
+                    </span>
                   </div>
-                  <span className="font-kasir-num text-xs sm:text-sm font-bold text-ink shrink-0">
-                    {formatRupiah(item.omzet)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       {showShiftModal && (
         <ShiftModal
