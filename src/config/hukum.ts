@@ -1,8 +1,8 @@
 export const VERSI_DOKUMEN_HUKUM = '1.0';
-export const TANGGAL_BERLAKU = '[TANGGAL]';
+export const TANGGAL_BERLAKU = '17/12/2026';
 export const PENYEDIA_LAYANAN = 'Esefha Labs';
-export const WHATSAPP_BISNIS = '[WHATSAPP_BISNIS]';
-export const EMAIL_BISNIS = '[EMAIL_BISNIS]';
+export const WHATSAPP_BISNIS = '085814959394';
+export const EMAIL_BISNIS = 'esefhalabs@gmail.com';
 
 const LEGAL_CONSENT_STORAGE_KEY = 'kasir_esefha_legal_consent_v1';
 
