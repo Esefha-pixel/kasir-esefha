@@ -229,13 +229,12 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
   return (
     <div className="font-kasir space-y-3">
-      {/* 1. Kartu Ringkasan Utama (Sapaan, Omzet Hari Ini, Shift Kasir) */}
+      {/* 1. Kartu Ringkasan Utama */}
       <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(23,43,77,0.03)]">
-        {/* Baris Sapaan + Aksi Utama */}
         <div className="px-4 sm:px-5 pt-4 pb-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs text-muted truncate">
-              {getGreetingByHour()} · {sessionLabel}
+              {getGreetingByHour()} · <span className="font-medium text-accent">{sessionLabel}</span>
             </p>
             <h2 className="mt-0.5 text-base sm:text-lg font-bold tracking-tight text-ink truncate">
               {settings.namaUsaha}
@@ -257,7 +256,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           <div className="sm:col-span-6 min-w-0">
             <p className="text-xs text-muted">
               Omzet hari ini ·{' '}
-              <span className="font-kasir-num font-semibold text-ink">
+              <span className="font-kasir-num font-semibold text-accent">
                 {todaySummary.txCount.toLocaleString('id-ID')} transaksi
               </span>
             </p>
@@ -297,7 +296,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             />
             {activeShift && activeShiftStats ? (
               <p className="font-kasir-num text-xs text-ink truncate">
-                <span className="font-semibold">Shift {activeShift.openedBy}</span>
+                <span className="font-semibold text-accent">Shift {activeShift.openedBy}</span>
                 <span className="text-muted"> · Laci </span>
                 <span className="font-bold">{formatRupiah(activeShiftStats.expectedCash)}</span>
               </p>
@@ -348,7 +347,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </div>
       </section>
 
-      {/* 3. Peringatan Stok Ringkas (Hanya muncul bila ada stok habis/menipis) */}
+      {/* 3. Peringatan Stok Ringkas */}
       {lowStockProducts.length > 0 && (
         <section className="bg-warn-bg/40 border border-warn-line rounded-2xl px-4 py-3 space-y-2">
           <div className="flex items-center justify-between gap-3">
@@ -391,7 +390,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         </section>
       )}
 
-      {/* 4. Aktivitas Terbaru (Transaksi Terakhir & Terlaris 7 Hari) */}
+      {/* 4. Aktivitas Terbaru */}
       {!hasActivity ? (
         <section className="bg-surface border border-line rounded-2xl px-4 py-6 text-center space-y-1 shadow-[0_1px_2px_rgba(23,43,77,0.03)]">
           <p className="text-sm font-bold text-ink">Belum ada transaksi</p>
@@ -448,7 +447,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       <div className="flex items-center gap-2 shrink-0">
                         <span
                           className={`font-kasir-num text-xs sm:text-sm font-bold ${
-                            isCanceled ? 'text-danger-fg line-through' : 'text-ink'
+                            isCanceled ? 'text-danger-fg line-through' : 'text-accent'
                           }`}
                         >
                           {formatRupiah(tx.total)}
@@ -487,7 +486,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     className="px-4 py-2.5 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="font-kasir-num text-xs font-bold text-muted w-4 shrink-0">
+                      <span className="font-kasir-num text-xs font-bold text-accent w-4 shrink-0">
                         {idx + 1}.
                       </span>
                       <div className="min-w-0">
@@ -499,7 +498,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         </p>
                       </div>
                     </div>
-                    <span className="font-kasir-num text-xs sm:text-sm font-bold text-ink shrink-0">
+                    <span className="font-kasir-num text-xs sm:text-sm font-bold text-accent shrink-0">
                       {formatRupiah(item.omzet)}
                     </span>
                   </div>
