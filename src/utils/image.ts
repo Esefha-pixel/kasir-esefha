@@ -26,16 +26,35 @@ function encodeCanvasWithinLimit(
     const png = canvas.toDataURL('image/png');
     if (png.length <= maxChars) return png;
   }
-  const qualities = [0.85, 0.72, 0.58, 0.45];
-  for (const q of qualities) {
-    const webp = canvas.toDataURL('image/webp', q);
-    if (webp.length <= maxChars && webp.startsWith('data:image/webp')) return webp;
+
+  const scales = [1, 0.85, 0.7, 0.55, 0.4];
+  const qualities = [0.85, 0.72, 0.58, 0.45, 0.35];
+
+  for (const scale of scales) {
+    let targetCanvas = canvas;
+    if (scale < 1) {
+      const scaled = document.createElement('canvas');
+      scaled.width = Math.max(1, Math.round(canvas.width * scale));
+      scaled.height = Math.max(1, Math.round(canvas.height * scale));
+      const ctx = scaled.getContext('2d');
+      if (!ctx) continue;
+      ctx.drawImage(canvas, 0, 0, scaled.width, scaled.height);
+      targetCanvas = scaled;
+    }
+
+    for (const q of qualities) {
+      const webp = targetCanvas.toDataURL('image/webp', q);
+      if (webp.length <= maxChars && webp.startsWith('data:image/webp')) return webp;
+    }
+    for (const q of qualities) {
+      const jpg = targetCanvas.toDataURL('image/jpeg', q);
+      if (jpg.length <= maxChars) return jpg;
+    }
   }
-  for (const q of qualities) {
-    const jpg = canvas.toDataURL('image/jpeg', q);
-    if (jpg.length <= maxChars) return jpg;
-  }
-  return canvas.toDataURL('image/jpeg', 0.35);
+
+  throw new Error(
+    'Ukuran gambar terlalu besar setelah dikompres. Pilih gambar dengan detail lebih sederhana atau ukuran file lebih kecil.',
+  );
 }
 
 export async function resizeLogoFile(file: File): Promise<string> {

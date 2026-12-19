@@ -91,14 +91,19 @@ import {saveReceiptSettings} from '../utils/receiptSettings';
 
 interface SettingsPageProps {
   settings: StoreSettings;
-  onSaveProfile: (profile: {
-    namaUsaha: string;
-    logoDataUrl: string | null;
-    loginBgDataUrl?: string | null;
-    headerBannerDataUrl?: string | null;
-    alamat: string;
-    whatsapp: string;
-  }) => Promise<void>;
+  onSaveProfile: (
+    profile: Partial<
+      Pick<
+        StoreSettings,
+        | 'namaUsaha'
+        | 'logoDataUrl'
+        | 'loginBgDataUrl'
+        | 'headerBannerDataUrl'
+        | 'alamat'
+        | 'whatsapp'
+      >
+    >,
+  ) => Promise<void>;
   onSelectTheme: (themeId: ThemeId) => Promise<void>;
   onSelectCashierLayout: (layout: CashierLayout) => Promise<void>;
   colorMode?: ColorModePreference;
@@ -375,15 +380,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       setStatusMessage(null);
       const resized = await resizeLogoFile(file);
+      await onSaveProfile({logoDataUrl: resized});
       setLogoDataUrl(resized);
-      await onSaveProfile({
-        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
-        logoDataUrl: resized,
-        loginBgDataUrl,
-        headerBannerDataUrl,
-        alamat: alamat.trim(),
-        whatsapp: whatsapp.trim(),
-      });
       triggerSavedToast();
     } catch (err) {
       setStatusMessage({
@@ -394,17 +392,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   const handleRemoveLogo = async () => {
-    setLogoDataUrl(null);
     setStatusMessage(null);
     try {
-      await onSaveProfile({
-        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
-        logoDataUrl: null,
-        loginBgDataUrl,
-        headerBannerDataUrl,
-        alamat: alamat.trim(),
-        whatsapp: whatsapp.trim(),
-      });
+      await onSaveProfile({logoDataUrl: null});
+      setLogoDataUrl(null);
       triggerSavedToast();
     } catch {
       setStatusMessage({type: 'error', text: 'Gagal menghapus logo.'});
@@ -418,15 +409,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       setStatusMessage(null);
       const resized = await resizeLoginBgFile(file);
+      await onSaveProfile({loginBgDataUrl: resized});
       setLoginBgDataUrl(resized);
-      await onSaveProfile({
-        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
-        logoDataUrl,
-        loginBgDataUrl: resized,
-        headerBannerDataUrl,
-        alamat: alamat.trim(),
-        whatsapp: whatsapp.trim(),
-      });
       triggerSavedToast();
     } catch (err) {
       setStatusMessage({
@@ -437,17 +421,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   const handleRemoveLoginBg = async () => {
-    setLoginBgDataUrl(null);
     setStatusMessage(null);
     try {
-      await onSaveProfile({
-        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
-        logoDataUrl,
-        loginBgDataUrl: null,
-        headerBannerDataUrl,
-        alamat: alamat.trim(),
-        whatsapp: whatsapp.trim(),
-      });
+      await onSaveProfile({loginBgDataUrl: null});
+      setLoginBgDataUrl(null);
       triggerSavedToast();
     } catch {
       setStatusMessage({type: 'error', text: 'Gagal menghapus background logo.'});
@@ -461,15 +438,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       setStatusMessage(null);
       const resized = await resizeHeaderBannerFile(file);
+      await onSaveProfile({headerBannerDataUrl: resized});
       setHeaderBannerDataUrl(resized);
-      await onSaveProfile({
-        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
-        logoDataUrl,
-        loginBgDataUrl,
-        headerBannerDataUrl: resized,
-        alamat: alamat.trim(),
-        whatsapp: whatsapp.trim(),
-      });
       triggerSavedToast();
     } catch (err) {
       setStatusMessage({
@@ -480,17 +450,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   const handleRemoveHeaderBanner = async () => {
-    setHeaderBannerDataUrl(null);
     setStatusMessage(null);
     try {
-      await onSaveProfile({
-        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
-        logoDataUrl,
-        loginBgDataUrl,
-        headerBannerDataUrl: null,
-        alamat: alamat.trim(),
-        whatsapp: whatsapp.trim(),
-      });
+      await onSaveProfile({headerBannerDataUrl: null});
+      setHeaderBannerDataUrl(null);
       triggerSavedToast();
     } catch {
       setStatusMessage({type: 'error', text: 'Gagal menghapus header banner.'});
@@ -511,9 +474,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       await onSaveProfile({
         namaUsaha: namaUsaha.trim(),
-        logoDataUrl,
-        loginBgDataUrl,
-        headerBannerDataUrl,
         alamat: alamat.trim(),
         whatsapp: whatsapp.trim(),
       });
@@ -1510,6 +1470,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 )}
               </div>
             </div>
+            {statusMessage && statusMessage.type === 'error' && (
+              <p
+                role="alert"
+                className="rounded-xl px-4 py-2.5 text-sm font-medium border bg-danger-bg text-danger-fg border-danger-line"
+              >
+                {statusMessage.text}
+              </p>
+            )}
           </div>
         </section>
       )}

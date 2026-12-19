@@ -103,8 +103,9 @@ export function saveCachedLoginBranding(branding: CachedLoginBranding): void {
           : null,
       loginBgDataUrl:
         tier === 'bisnis' || tier === 'developer' ? branding.loginBgDataUrl : null,
-      headerBannerDataUrl:
-        tier === 'bisnis' || tier === 'developer' ? branding.headerBannerDataUrl : null,
+      // Header banner hanya tampil setelah masuk (sudah tersimpan di IndexedDB),
+      // tidak diduplikasi ke localStorage agar tidak memenuhi kuota cache login.
+      headerBannerDataUrl: null,
       accountTier: tier,
       ownerUid: branding.ownerUid,
       kodeAkun: branding.kodeAkun,
@@ -112,6 +113,15 @@ export function saveCachedLoginBranding(branding: CachedLoginBranding): void {
     window.localStorage.setItem(LOGIN_BRANDING_KEY, JSON.stringify(sanitized));
   } catch {
     // ignore storage quota errors
+  }
+}
+
+export function clearCachedLoginBranding(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(LOGIN_BRANDING_KEY);
+  } catch {
+    // ignore
   }
 }
 

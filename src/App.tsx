@@ -86,6 +86,7 @@ import {
 } from './utils/displayPreferences';
 import {
   clearActiveCashierSession,
+  clearCachedLoginBranding,
   DEFAULT_CASHIER_SESSION,
   loadActiveCashierSession,
   loadCachedLoginBranding,
@@ -239,6 +240,9 @@ export default function App() {
     loadDisplayStylePreference(),
   );
 
+  const [loadedProfileUid, setLoadedProfileUid] = useState<string | null>(null);
+  const loadedProfileUidRef = useRef<string | null>(null);
+  const explicitSignOutRef = useRef(false);
   const hasActiveTransactionRef = useRef(false);
   const isSwitchingAccountRef = useRef(false);
   const hasRunInitialSyncForUidRef = useRef<string | null>(null);
@@ -277,37 +281,97 @@ export default function App() {
   }, [colorMode, settings.themeId, fontSize, displayStyle]);
 
   // Sinkronkan cache branding untuk halaman Login PWA (berfungsi offline)
+  // Jangan pernah menimpa cache dengan kosong/demo sebelum authReady dan DB akun termuat.
   useEffect(() => {
-    const effectiveTier: CachedLoginBranding['accountTier'] = !firebaseUser
-      ? 'demo'
-      : trialStatus.isDeveloper || isAdminUser
-        ? 'developer'
-        : trialStatus.accountTier;
+    if (!isLoaded || !authReady) return;
+
+    if (!firebaseUser) {
+      if (hasPreviousGoogleLogin()) {
+        // Sesi sebelumnya masih tercatat (offline / token sedang dipulihkan):
+        // pertahankan cache branding lama agar logo & background login tidak hilang.
+        return;
+      }
+      const demoBranding: CachedLoginBranding = {
+        namaUsaha: settings.namaUsaha || 'Kasir Esefha',
+        logoDataUrl: null,
+        loginBgDataUrl: null,
+        headerBannerDataUrl: null,
+        accountTier: 'demo',
+        ownerUid: null,
+        kodeAkun: '',
+      };
+      saveCachedLoginBranding(demoBranding);
+      setCachedBranding(demoBranding);
+      return;
+    }
+
+    if (loadedProfileUid !== firebaseUser.uid) return;
+    if (isSyncingCloud) return;
+
+    const computedTier: CachedLoginBranding['accountTier'] =
+      trialStatus.isDeveloper || isAdminUser ? 'developer' : trialStatus.accountTier;
+    const hasSameCachedOwner = cachedBranding.ownerUid === firebaseUser.uid;
+    const isCachedPaidTier =
+      cachedBranding.accountTier === 'reguler' ||
+      cachedBranding.accountTier === 'bisnis' ||
+      cachedBranding.accountTier === 'developer';
+
+    // Jika status akun sementara masih terbaca 'trial' (mis. offline/sebelum cloud merespons)
+    // padahal cache milik UID yang sama sudah tercatat berbayar/developer, jangan turunkan paksa.
+    const effectiveTier: CachedLoginBranding['accountTier'] =
+      computedTier === 'trial' && hasSameCachedOwner && isCachedPaidTier && !isOnline
+        ? cachedBranding.accountTier
+        : computedTier;
+
+    const canCacheLogo =
+      effectiveTier === 'reguler' ||
+      effectiveTier === 'bisnis' ||
+      effectiveTier === 'developer';
+    const canCacheBg = effectiveTier === 'bisnis' || effectiveTier === 'developer';
+
+    const nextLogo = canCacheLogo
+      ? (settings.logoDataUrl ?? (hasSameCachedOwner && settings.updatedAt === 0 ? cachedBranding.logoDataUrl : null))
+      : null;
+    const nextBg = canCacheBg
+      ? (settings.loginBgDataUrl ?? (hasSameCachedOwner && settings.updatedAt === 0 ? cachedBranding.loginBgDataUrl : null))
+      : null;
+
     const nextBranding: CachedLoginBranding = {
       namaUsaha: settings.namaUsaha || 'Kasir Esefha',
-      logoDataUrl:
-        effectiveTier === 'reguler' ||
-        effectiveTier === 'bisnis' ||
-        effectiveTier === 'developer'
-          ? settings.logoDataUrl
-          : null,
-      loginBgDataUrl:
-        effectiveTier === 'bisnis' || effectiveTier === 'developer'
-          ? settings.loginBgDataUrl ?? null
-          : null,
-      headerBannerDataUrl:
-        effectiveTier === 'bisnis' || effectiveTier === 'developer'
-          ? settings.headerBannerDataUrl ?? null
-          : null,
+      logoDataUrl: nextLogo,
+      loginBgDataUrl: nextBg,
+      headerBannerDataUrl: null,
       accountTier: effectiveTier,
-      ownerUid: firebaseUser ? firebaseUser.uid : null,
-      kodeAkun: firebaseUser ? getKodeAkun(firebaseUser.uid) : '',
+      ownerUid: firebaseUser.uid,
+      kodeAkun: getKodeAkun(firebaseUser.uid),
     };
-    if (isLoaded) {
-      saveCachedLoginBranding(nextBranding);
-      setCachedBranding(nextBranding);
+
+    if (
+      cachedBranding.namaUsaha === nextBranding.namaUsaha &&
+      cachedBranding.logoDataUrl === nextBranding.logoDataUrl &&
+      cachedBranding.loginBgDataUrl === nextBranding.loginBgDataUrl &&
+      cachedBranding.accountTier === nextBranding.accountTier &&
+      cachedBranding.ownerUid === nextBranding.ownerUid &&
+      cachedBranding.kodeAkun === nextBranding.kodeAkun
+    ) {
+      return;
     }
-  }, [isLoaded, settings, firebaseUser, trialStatus.accountTier, trialStatus.isDeveloper, isAdminUser]);
+
+    saveCachedLoginBranding(nextBranding);
+    setCachedBranding(nextBranding);
+  }, [
+    isLoaded,
+    authReady,
+    loadedProfileUid,
+    settings,
+    firebaseUser,
+    trialStatus.accountTier,
+    trialStatus.isDeveloper,
+    isAdminUser,
+    isOnline,
+    isSyncingCloud,
+    cachedBranding,
+  ]);
 
   useEffect(() => {
     const handleLocationCheck = () => {
@@ -359,6 +423,31 @@ export default function App() {
     setActiveTab('monitoring');
   }, []);
 
+  const reloadLocalDataForActiveUid = useCallback(async (expectedUid: string | null) => {
+    try {
+      const [loaded, counts, reminder] = await Promise.all([
+        loadStoreSettings(),
+        getDataCounts(),
+        evaluateBackupReminder(),
+      ]);
+      setSettings(loaded);
+      applyDisplayPreferencesToDocument(
+        loaded.themeId,
+        colorModeRef.current,
+        fontSizeRef.current,
+        displayStyleRef.current,
+      );
+      setBackupReminder(reminder);
+      setDataCounts(counts);
+      const resolvedUid = expectedUid && expectedUid !== 'demo' ? expectedUid : 'demo';
+      loadedProfileUidRef.current = resolvedUid;
+      setLoadedProfileUid(resolvedUid);
+      return {loaded, counts};
+    } catch {
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     void requestPersistentStorage();
@@ -366,6 +455,11 @@ export default function App() {
     (async () => {
       try {
         await removeSeededTestProducts();
+        const storedUid =
+          typeof window !== 'undefined'
+            ? window.localStorage.getItem('kasir_esefha_active_uid')
+            : null;
+        const resolvedUid = storedUid && storedUid !== 'demo' ? storedUid : 'demo';
         const [loaded, counts, reminder] = await Promise.all([
           loadStoreSettings(),
           getDataCounts(),
@@ -373,12 +467,21 @@ export default function App() {
         ]);
         if (!active) return;
         setSettings(loaded);
-        applyDisplayPreferencesToDocument(loaded.themeId, colorMode, fontSize, displayStyle);
+        applyDisplayPreferencesToDocument(
+          loaded.themeId,
+          colorModeRef.current,
+          fontSizeRef.current,
+          displayStyleRef.current,
+        );
         setBackupReminder(reminder);
         setDataCounts(counts);
+        loadedProfileUidRef.current = resolvedUid;
+        setLoadedProfileUid(resolvedUid);
 
         if (
           !isOnboardingDone() &&
+          !hasPreviousGoogleLogin() &&
+          resolvedUid === 'demo' &&
           loaded.updatedAt === 0 &&
           counts.productCount === 0 &&
           counts.transactionCount === 0
@@ -498,6 +601,8 @@ export default function App() {
       setFirebaseUser(user);
       setDemoModal((prev) => ({...prev, isOpen: false}));
 
+      await reloadLocalDataForActiveUid(user.uid);
+
       const nextCashier: ActiveCashierSession = {
         role: 'owner',
         staffId: null,
@@ -545,7 +650,7 @@ export default function App() {
       }
       void refreshCounts();
     },
-    [refreshCounts, runCloudSync, setSessionEnteredPersisted],
+    [refreshCounts, reloadLocalDataForActiveUid, runCloudSync, setSessionEnteredPersisted],
   );
 
   const handleConfirmMigrateDemo = async () => {
@@ -619,6 +724,10 @@ export default function App() {
           setFirebaseUser(user);
           setDemoModal((prev) => ({...prev, isOpen: false}));
 
+          if (loadedProfileUidRef.current !== user.uid) {
+            await reloadLocalDataForActiveUid(user.uid);
+          }
+
           const adminAllowed = user.emailVerified ? await checkIsAdmin(user.uid) : false;
           setIsAdminUser(adminAllowed);
           setTrialStatus(getTrialStatus());
@@ -639,15 +748,30 @@ export default function App() {
         }
       } else {
         hasRunInitialSyncForUidRef.current = null;
-        if (typeof window !== 'undefined') {
-          window.localStorage.removeItem('kasir_esefha_has_logged_in');
-          window.localStorage.setItem('kasir_esefha_active_uid', 'demo');
-          clearCloudLocalState();
-        }
         setFirebaseUser(null);
-        setIsAdminUser(false);
-        setTrialStatus(getTrialStatus());
-        setStaffList([]);
+
+        if (explicitSignOutRef.current) {
+          if (typeof window !== 'undefined') {
+            window.localStorage.removeItem('kasir_esefha_has_logged_in');
+            window.localStorage.setItem('kasir_esefha_active_uid', 'demo');
+          }
+          clearCloudLocalState();
+          setIsAdminUser(false);
+          setTrialStatus(getTrialStatus());
+          setStaffList([]);
+        } else if (!hasPreviousGoogleLogin()) {
+          // Pengguna belum pernah masuk Google (murni mode demo)
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem('kasir_esefha_active_uid', 'demo');
+          }
+          setIsAdminUser(false);
+          setTrialStatus(getTrialStatus());
+          setStaffList([]);
+        } else {
+          // Auth memancarkan null sesaat (mis. setelah aplikasi ditutup lama / offline):
+          // pertahankan active_uid, status tier cache, dan branding login agar DB akun tidak terganti ke demo.
+          setTrialStatus(getTrialStatus());
+        }
       }
       void refreshCounts();
     });
@@ -674,7 +798,7 @@ export default function App() {
       unsubscribeAuth();
       unsubscribeLocal();
     };
-  }, [finalizeOwnerSession, refreshCounts, runCloudSync]);
+  }, [finalizeOwnerSession, refreshCounts, reloadLocalDataForActiveUid, runCloudSync]);
 
   useEffect(() => {
     if (
@@ -690,20 +814,27 @@ export default function App() {
     }
   }, [authReady, firebaseUser, trialStatus.hasFullAccess, isOnline, hasPendingCloud, runCloudSync]);
 
-  const handleSaveProfile = async (profile: {
-    namaUsaha: string;
-    logoDataUrl: string | null;
-    loginBgDataUrl?: string | null;
-    headerBannerDataUrl?: string | null;
-    alamat: string;
-    whatsapp: string;
-  }) => {
+  const handleSaveProfile = async (
+    profile: Partial<
+      Pick<
+        StoreSettings,
+        | 'namaUsaha'
+        | 'logoDataUrl'
+        | 'loginBgDataUrl'
+        | 'headerBannerDataUrl'
+        | 'alamat'
+        | 'whatsapp'
+      >
+    >,
+  ) => {
+    if (!isLoaded) return;
     const updated = await saveStoreSettings(profile);
     setSettings(updated);
   };
 
   const handleSelectTheme = async (themeId: ThemeId) => {
     applyDisplayPreferencesToDocument(themeId, colorMode, fontSize, displayStyle);
+    if (!isLoaded) return;
     setSettings((prev) => ({...prev, themeId}));
     const updated = await saveStoreSettings({themeId});
     setSettings(updated);
@@ -742,6 +873,7 @@ export default function App() {
   };
 
   const handleSelectCashierLayout = async (cashierLayout: CashierLayout) => {
+    if (!isLoaded) return;
     setSettings((prev) => ({...prev, cashierLayout}));
     const updated = await saveStoreSettings({cashierLayout});
     setSettings(updated);
@@ -788,19 +920,24 @@ export default function App() {
     setCloudSyncStatus(null);
     setBrowserAccessNotice(null);
     isSwitchingAccountRef.current = true;
+    explicitSignOutRef.current = true;
     try {
       await signOutFromFirebase();
       hasRunInitialSyncForUidRef.current = null;
       if (typeof window !== 'undefined') {
+        window.localStorage.removeItem('kasir_esefha_has_logged_in');
         window.localStorage.removeItem('kasir_esefha_active_uid');
-        clearCloudLocalState();
       }
+      clearCloudLocalState();
+      clearCachedLoginBranding();
+      setCachedBranding(loadCachedLoginBranding());
       clearActiveCashierSession();
       setActiveCashier({...DEFAULT_CASHIER_SESSION, role: 'demo', staffName: 'Demo'});
       setFirebaseUser(null);
       setIsAdminUser(false);
       setStaffList([]);
       setTrialStatus(getTrialStatus());
+      await reloadLocalDataForActiveUid(null);
       setActiveTab('kasir');
       if (isStandaloneMode) {
         setSessionEnteredPersisted(false);
@@ -815,6 +952,7 @@ export default function App() {
         setCloudSyncStatus({type: 'error', text: msg});
       }
     } finally {
+      explicitSignOutRef.current = false;
       isSwitchingAccountRef.current = false;
     }
   };

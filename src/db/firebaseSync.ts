@@ -193,22 +193,30 @@ function getAuthenticatedUid(): string | null {
   return user.uid;
 }
 
+const MAX_LOGO_DATA_URL_LEN = 350000;
+const MAX_LOGIN_BG_DATA_URL_LEN = 250000;
+const MAX_HEADER_BANNER_DATA_URL_LEN = 250000;
+
+function isValidImageDataUrl(value: unknown, maxLen: number): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= maxLen;
+}
+
 function buildStorePayload(uid: string, settings: StoreSettings) {
   const themeId: ThemeId = VALID_THEME_IDS.has(settings.themeId)
     ? settings.themeId
     : DEFAULT_STORE_SETTINGS.themeId;
-  const logo =
-    typeof settings.logoDataUrl === 'string' && settings.logoDataUrl.length <= 350000
-      ? settings.logoDataUrl
-      : null;
-  const loginBg =
-    typeof settings.loginBgDataUrl === 'string' && settings.loginBgDataUrl.length <= 250000
-      ? settings.loginBgDataUrl
-      : null;
-  const headerBanner =
-    typeof settings.headerBannerDataUrl === 'string' && settings.headerBannerDataUrl.length <= 250000
-      ? settings.headerBannerDataUrl
-      : null;
+  const logo = isValidImageDataUrl(settings.logoDataUrl, MAX_LOGO_DATA_URL_LEN)
+    ? settings.logoDataUrl
+    : null;
+  const loginBg = isValidImageDataUrl(settings.loginBgDataUrl, MAX_LOGIN_BG_DATA_URL_LEN)
+    ? settings.loginBgDataUrl
+    : null;
+  const headerBanner = isValidImageDataUrl(
+    settings.headerBannerDataUrl,
+    MAX_HEADER_BANNER_DATA_URL_LEN,
+  )
+    ? settings.headerBannerDataUrl
+    : null;
 
   return {
     ownerId: uid,
@@ -450,18 +458,36 @@ function parseCloudTransaction(data: Record<string, unknown>): TransactionRecord
   };
 }
 
-function parseCloudStoreSettings(data: Record<string, unknown>): StoreSettings {
+function parseCloudStoreSettings(
+  data: Record<string, unknown>,
+  localFallback?: StoreSettings,
+): StoreSettings {
   const rawTheme = typeof data.themeId === 'string' ? (data.themeId as ThemeId) : 'biru';
+  const hasLogoField = Object.prototype.hasOwnProperty.call(data, 'logoDataUrl');
+  const hasLoginBgField = Object.prototype.hasOwnProperty.call(data, 'loginBgDataUrl');
+  const hasBannerField = Object.prototype.hasOwnProperty.call(data, 'headerBannerDataUrl');
+
   return {
     id: 'store_profile',
     namaUsaha:
       typeof data.namaUsaha === 'string' && data.namaUsaha.trim()
         ? data.namaUsaha
         : DEFAULT_STORE_SETTINGS.namaUsaha,
-    logoDataUrl: typeof data.logoDataUrl === 'string' ? data.logoDataUrl : null,
-    loginBgDataUrl: typeof data.loginBgDataUrl === 'string' ? data.loginBgDataUrl : null,
-    headerBannerDataUrl:
-      typeof data.headerBannerDataUrl === 'string' ? data.headerBannerDataUrl : null,
+    logoDataUrl: hasLogoField
+      ? typeof data.logoDataUrl === 'string'
+        ? data.logoDataUrl
+        : null
+      : (localFallback?.logoDataUrl ?? null),
+    loginBgDataUrl: hasLoginBgField
+      ? typeof data.loginBgDataUrl === 'string'
+        ? data.loginBgDataUrl
+        : null
+      : (localFallback?.loginBgDataUrl ?? null),
+    headerBannerDataUrl: hasBannerField
+      ? typeof data.headerBannerDataUrl === 'string'
+        ? data.headerBannerDataUrl
+        : null
+      : (localFallback?.headerBannerDataUrl ?? null),
     alamat: typeof data.alamat === 'string' ? data.alamat : '',
     whatsapp: typeof data.whatsapp === 'string' ? data.whatsapp : '',
     themeId: VALID_THEME_IDS.has(rawTheme) ? rawTheme : DEFAULT_STORE_SETTINGS.themeId,
@@ -824,6 +850,15 @@ async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Prom
   const ref = doc(db, 'users', uid, 'store', 'profile');
   const payload = buildStorePayload(uid, settings);
 
+  const logoOversized =
+    typeof settings.logoDataUrl === 'string' && settings.logoDataUrl.length > MAX_LOGO_DATA_URL_LEN;
+  const loginBgOversized =
+    typeof settings.loginBgDataUrl === 'string' &&
+    settings.loginBgDataUrl.length > MAX_LOGIN_BG_DATA_URL_LEN;
+  const bannerOversized =
+    typeof settings.headerBannerDataUrl === 'string' &&
+    settings.headerBannerDataUrl.length > MAX_HEADER_BANNER_DATA_URL_LEN;
+
   let snap;
   try {
     snap = await getDoc(ref);
@@ -844,12 +879,23 @@ async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Prom
       throw error;
     }
   } else {
+    const existing = snap.data() as Record<string, unknown>;
+    const nextLogo = logoOversized
+      ? (typeof existing.logoDataUrl === 'string' ? existing.logoDataUrl : null)
+      : payload.logoDataUrl;
+    const nextLoginBg = loginBgOversized
+      ? (typeof existing.loginBgDataUrl === 'string' ? existing.loginBgDataUrl : null)
+      : payload.loginBgDataUrl;
+    const nextBanner = bannerOversized
+      ? (typeof existing.headerBannerDataUrl === 'string' ? existing.headerBannerDataUrl : null)
+      : payload.headerBannerDataUrl;
+
     try {
       await updateDoc(ref, {
         namaUsaha: payload.namaUsaha,
-        logoDataUrl: payload.logoDataUrl,
-        loginBgDataUrl: payload.loginBgDataUrl,
-        headerBannerDataUrl: payload.headerBannerDataUrl,
+        logoDataUrl: nextLogo,
+        loginBgDataUrl: nextLoginBg,
+        headerBannerDataUrl: nextBanner,
         alamat: payload.alamat,
         whatsapp: payload.whatsapp,
         themeId: payload.themeId,
@@ -1443,7 +1489,7 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
     if (!storeSnap.exists()) {
       await upsertStoreProfileDoc(uid, localSnapshot.settings);
     } else {
-      const cloudSettings = parseCloudStoreSettings(storeSnap.data());
+      const cloudSettings = parseCloudStoreSettings(storeSnap.data(), localSnapshot.settings);
       if (localSnapshot.settings.updatedAt === 0 || cloudSettings.updatedAt > localSnapshot.settings.updatedAt) {
         settingsToApplyLocally = cloudSettings;
       } else if (localSnapshot.settings.updatedAt > cloudSettings.updatedAt) {
