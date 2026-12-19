@@ -15,6 +15,7 @@ import React, {useState} from 'react';
 import {
   buildWhatsAppOrderUrl,
   getKodeAkun,
+  MAYAR_CHECKOUT_ENABLED,
   PAKET_DASAR,
   PAKET_TAHUNAN,
 } from '../config/lisensi';
@@ -74,7 +75,11 @@ export const LicensePage: React.FC<LicensePageProps> = ({
   const waUrlDasar = buildWhatsAppOrderUrl('dasar', namaUsaha, userUid);
   const waUrlTahunan = buildWhatsAppOrderUrl('tahunan', namaUsaha, userUid);
 
+  const canUseMayarApi = MAYAR_CHECKOUT_ENABLED;
+  const showPendingOrderPanel = Boolean(pendingOrderId) && isLoggedIn && canUseMayarApi;
+
   const handleStartCheckout = async (plan: CheckoutPlanCode) => {
+    if (!canUseMayarApi) return;
     if (!isLoggedIn) {
       setPaymentNotice({
         type: 'warn',
@@ -101,11 +106,28 @@ export const LicensePage: React.FC<LicensePageProps> = ({
     }
   };
 
-  const handleCheckPaymentStatus = async () => {
+  const handleRefreshLicenseStatus = async () => {
     if (!isLoggedIn || !isOnline || isCheckingStatus) return;
     setIsCheckingStatus(true);
     setPaymentNotice(null);
     try {
+      if (!canUseMayarApi) {
+        if (onRefreshEntitlement) {
+          await onRefreshEntitlement();
+        }
+        setStatusRefreshTick((n) => n + 1);
+        const updated = getTrialStatus();
+        setPaymentNotice({
+          type: 'ok',
+          text: updated.isBusinessActive
+            ? 'Status Akun Bisnis aktif berhasil diperbarui dari cloud.'
+            : updated.isRegularActive
+              ? 'Status Akun Reguler aktif berhasil diperbarui.'
+              : 'Status akun berhasil diperbarui.',
+        });
+        return;
+      }
+
       const res = await checkMayarPaymentStatus(pendingOrderId, true);
       if (onRefreshEntitlement) {
         await onRefreshEntitlement();
@@ -148,7 +170,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
         text:
           err instanceof Error
             ? err.message
-            : 'Gagal memeriksa status pembayaran ke server.',
+            : 'Gagal memeriksa status akun ke server.',
       });
     } finally {
       setIsCheckingStatus(false);
@@ -239,7 +261,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           {isLoggedIn && isOnline && !isDeveloper && (
             <button
               type="button"
-              onClick={() => void handleCheckPaymentStatus()}
+              onClick={() => void handleRefreshLicenseStatus()}
               disabled={isCheckingStatus}
               className="min-h-[36px] px-3 py-1.5 rounded-lg bg-surface border border-line text-ink text-xs font-bold inline-flex items-center gap-1.5 hover:border-ink/50 transition-colors disabled:opacity-60 cursor-pointer"
             >
@@ -247,14 +269,35 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 className={`w-3.5 h-3.5 ${isCheckingStatus ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
-              <span>{isCheckingStatus ? 'Memeriksa...' : 'Cek Status Pembayaran'}</span>
+              <span>
+                {isCheckingStatus
+                  ? 'Memeriksa...'
+                  : canUseMayarApi
+                    ? 'Cek Status Pembayaran'
+                    : 'Segarkan Status'}
+              </span>
             </button>
           )}
         </div>
       </section>
 
-      {/* Panel Verifikasi Pembayaran Pending */}
-      {pendingOrderId && isLoggedIn && (
+      {/* Info sementara saat Mayar belum aktif */}
+      {!canUseMayarApi && !isDeveloper && (
+        <div
+          role="status"
+          className="rounded-xl bg-surface-subtle border border-line text-ink px-3.5 py-2.5 text-xs leading-relaxed flex items-start gap-2"
+        >
+          <MessageCircle className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+          <span>
+            Pemesanan dan aktivasi paket saat ini dilayani langsung lewat <strong>WhatsApp</strong>{' '}
+            (sertakan kode akun di atas agar proses lebih cepat). Pembayaran otomatis akan segera
+            tersedia.
+          </span>
+        </div>
+      )}
+
+      {/* Panel Verifikasi Pembayaran Pending (aktif saat Mayar diaktifkan) */}
+      {showPendingOrderPanel && (
         <section
           role="status"
           aria-label="Pembayaran menunggu konfirmasi"
@@ -274,7 +317,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => void handleCheckPaymentStatus()}
+              onClick={() => void handleRefreshLicenseStatus()}
               disabled={!isOnline || isCheckingStatus}
               className="min-h-[42px] px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold inline-flex items-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
             >
@@ -321,7 +364,9 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3.5 py-2.5 text-xs font-medium flex items-center gap-2"
         >
           <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Kamu sedang offline. Pembayaran dan verifikasi status butuh koneksi internet.</span>
+          <span>
+            Kamu sedang offline. Pemesanan dan pengecekan status akun butuh koneksi internet.
+          </span>
         </div>
       )}
 
@@ -369,7 +414,25 @@ export const LicensePage: React.FC<LicensePageProps> = ({
               <div className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-center">
                 <span>Termasuk dalam Akun Bisnis aktif</span>
               </div>
-            ) : isOnline ? (
+            ) : !isOnline ? (
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  disabled
+                  className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
+                >
+                  {canUseMayarApi ? (
+                    <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
+                    {canUseMayarApi ? 'Bayar Otomatis (Mayar)' : PAKET_DASAR.teksTombol}
+                  </span>
+                </button>
+                <p className="text-[11px] text-center text-muted">Butuh internet</p>
+              </div>
+            ) : canUseMayarApi ? (
               <>
                 <button
                   type="button"
@@ -396,17 +459,16 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 </a>
               </>
             ) : (
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  disabled
-                  className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
-                >
-                  <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Bayar Otomatis (Mayar)</span>
-                </button>
-                <p className="text-[11px] text-center text-muted">Butuh internet</p>
-              </div>
+              <a
+                href={waUrlDasar}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:border-ink/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{PAKET_DASAR.teksTombol}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
+              </a>
             )}
           </div>
         </section>
@@ -449,23 +511,53 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                   <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{PAKET_TAHUNAN.teksSudahAktif}</span>
                 </div>
-                {isOnline && (
-                  <button
-                    type="button"
-                    onClick={() => void handleStartCheckout('business')}
-                    disabled={checkoutLoadingPlan !== null}
-                    className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors disabled:opacity-60 cursor-pointer"
-                  >
-                    <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>
-                      {checkoutLoadingPlan === 'business'
-                        ? 'Menyiapkan tagihan...'
-                        : 'Perpanjang via Mayar (+1 tahun)'}
-                    </span>
-                  </button>
-                )}
+                {isOnline &&
+                  (canUseMayarApi ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleStartCheckout('business')}
+                      disabled={checkoutLoadingPlan !== null}
+                      className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors disabled:opacity-60 cursor-pointer"
+                    >
+                      <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        {checkoutLoadingPlan === 'business'
+                          ? 'Menyiapkan tagihan...'
+                          : 'Perpanjang via Mayar (+1 tahun)'}
+                      </span>
+                    </button>
+                  ) : (
+                    <a
+                      href={waUrlTahunan}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors"
+                    >
+                      <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Perpanjang Akun Bisnis</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                    </a>
+                  ))}
               </>
-            ) : isOnline ? (
+            ) : !isOnline ? (
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  disabled
+                  className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
+                >
+                  {canUseMayarApi ? (
+                    <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
+                    {canUseMayarApi ? 'Bayar Otomatis (Mayar)' : PAKET_TAHUNAN.teksTombol}
+                  </span>
+                </button>
+                <p className="text-[11px] text-center text-muted">Butuh internet</p>
+              </div>
+            ) : canUseMayarApi ? (
               <>
                 <button
                   type="button"
@@ -494,17 +586,16 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 </a>
               </>
             ) : (
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  disabled
-                  className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
-                >
-                  <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Bayar Otomatis (Mayar)</span>
-                </button>
-                <p className="text-[11px] text-center text-muted">Butuh internet</p>
-              </div>
+              <a
+                href={waUrlTahunan}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{isBusinessExpired ? 'Perpanjang Akun Bisnis' : PAKET_TAHUNAN.teksTombol}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+              </a>
             )}
           </div>
         </section>

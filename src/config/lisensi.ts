@@ -1,6 +1,11 @@
 export const TANGGAL_PROMO = '31 Desember 2027';
 export const NOMOR_WHATSAPP = '+6285814959394';
 export const MAX_BUSINESS_STAFF = 9;
+/**
+ * Ubah ke true setelah MAYAR_API_KEY, MAYAR_WEBHOOK_TOKEN, dan
+ * FIREBASE_SERVICE_ACCOUNT_JSON terpasang serta teruji di Cloudflare sandbox.
+ */
+export const MAYAR_CHECKOUT_ENABLED = false;
 
 export type AccountTier = 'trial' | 'reguler' | 'bisnis';
 
