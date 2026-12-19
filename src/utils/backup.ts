@@ -419,7 +419,7 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
   }
 
   if (parsed.app !== BACKUP_APP_ID) {
-    throw new Error('File ini bukan file backup resmi dari Kasir Esefha.');
+    throw new Error('File ini bukan file backup resmi dari MejaNota.');
   }
 
   if (

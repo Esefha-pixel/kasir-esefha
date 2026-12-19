@@ -208,7 +208,7 @@ export interface CreateTransactionInput {
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   id: 'store_profile',
-  namaUsaha: 'Kasir Esefha',
+  namaUsaha: 'MejaNota',
   logoDataUrl: null,
   loginBgDataUrl: null,
   headerBannerDataUrl: null,

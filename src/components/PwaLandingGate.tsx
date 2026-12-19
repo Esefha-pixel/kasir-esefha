@@ -5,7 +5,7 @@ import {
   ExternalLink,
   KeyRound,
   LogIn,
-  Smartphone,
+  MonitorSmartphone,
   X,
 } from 'lucide-react';
 import {usePWAInstall} from '../hooks/usePWAInstall';
@@ -20,6 +20,29 @@ interface PwaLandingGateProps {
   accessNotice?: string | null;
   onDismissNotice?: () => void;
 }
+
+const HERO_PHOTO_SRC = '/assets/aistudio/Modern_Warung_Checkout_Moment_9259a27e.png';
+
+const GoogleMark: React.FC<{className?: string}> = ({className = 'w-5 h-5 shrink-0'}) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+    />
+  </svg>
+);
 
 export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
   onOwnerGoogleSignIn,
@@ -41,155 +64,305 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-canvas text-ink flex flex-col justify-between selection:bg-accent selection:text-white">
-      <header className="w-full border-b border-line bg-surface sticky top-0 z-20">
-        <div className="max-w-5xl mx-auto px-5 h-16 sm:h-20 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <BrandLogo className="h-9 sm:h-10 w-auto object-contain" />
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowOwnerLogin(true)}
-            className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl bg-surface border border-line text-ink font-bold text-xs hover:border-accent/50 hover:bg-surface-subtle transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <LogIn className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-            <span>Login Owner Bisnis</span>
-          </button>
-        </div>
-      </header>
+    <div className="min-h-[100dvh] bg-[#FAFAF7] text-[#0B1D39] selection:bg-[#1652E5] selection:text-white">
+      {/* ==================== DESKTOP (>= 1024px) — Foto penuh 1 layar ==================== */}
+      <div className="hidden lg:flex relative min-h-[100dvh] w-full overflow-x-hidden flex-col">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-br from-[#FAFAF7] via-[#EEF4FC] to-[#DBEAFE]"
+        />
+        <img
+          src={HERO_PHOTO_SRC}
+          alt="Kasir warung modern mencetak struk rapi dengan MejaNota"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-[72%_center] pointer-events-none select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[linear-gradient(90deg,rgba(250,250,247,0.98)_0%,rgba(250,250,247,0.95)_37%,rgba(250,250,247,0.74)_52%,rgba(250,250,247,0.14)_70%,rgba(250,250,247,0.02)_100%)]"
+        />
 
-      <main className="max-w-4xl mx-auto w-full px-5 py-10 sm:py-16 my-auto text-center space-y-8">
-        {accessNotice && (
-          <div
-            role="alert"
-            className="max-w-xl mx-auto rounded-2xl bg-warn-bg border border-warn-line text-warn-fg px-4 py-3 text-xs sm:text-sm font-semibold flex items-start justify-between gap-3 text-left"
-          >
-            <span>{accessNotice}</span>
-            {onDismissNotice && (
+        <main className="relative z-10 flex-1 w-full max-w-[1440px] mx-auto px-10 xl:px-14 py-8 xl:py-10 flex flex-col justify-between gap-6">
+          <div className="max-w-[610px] space-y-4 my-auto">
+            {accessNotice && (
+              <div
+                role="alert"
+                className="rounded-xl bg-amber-50/95 border border-amber-300 text-amber-900 px-4 py-3 text-xs font-semibold flex items-start justify-between gap-3"
+              >
+                <span>{accessNotice}</span>
+                {onDismissNotice && (
+                  <button
+                    type="button"
+                    onClick={onDismissNotice}
+                    aria-label="Tutup pemberitahuan"
+                    className="shrink-0 p-0.5 hover:opacity-70 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <BrandLogo forceLightSurface className="h-20 xl:h-24 w-auto object-contain object-left" />
+
+            <div className="space-y-2.5 pt-0.5">
+              <p className="inline-flex items-center gap-2 text-xs font-medium text-[#334155]">
+                <MonitorSmartphone className="w-4 h-4 text-[#1652E5] shrink-0" aria-hidden="true" />
+                <span>Aplikasi Kasir PWA untuk UMKM, Freelance, Warung &amp; Minimarket</span>
+              </p>
+
+              <h1 className="text-[clamp(2.4rem,3.6vw,3.5rem)] font-extrabold text-[#0B1D39] tracking-tight leading-[1.08] [text-wrap:balance]">
+                Satu Meja untuk Semua Nota
+              </h1>
+
+              <p className="text-[15px] text-[#334155] leading-relaxed max-w-[54ch]">
+                Aplikasi kasir PWA yang cepat, teliti, dan praktis. Catat penjualan, kelola produk, cetak struk rapi, dan pantau bisnis langsung dari HP, tablet, atau laptop tanpa instalasi rumit.
+              </p>
+            </div>
+
+            <div className="flex flex-nowrap items-stretch gap-3 pt-1">
               <button
                 type="button"
-                onClick={onDismissNotice}
-                aria-label="Tutup pemberitahuan"
-                className="shrink-0 p-1 hover:opacity-70 cursor-pointer"
+                onClick={handleInstallClick}
+                className="min-h-[54px] px-5 py-2.5 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white transition-colors flex items-center gap-3 cursor-pointer shadow-[0_6px_18px_rgba(22,82,229,0.28)] whitespace-nowrap shrink-0"
               >
-                <X className="w-4 h-4" />
+                <Download className="w-5 h-5 shrink-0" aria-hidden="true" />
+                <span className="flex flex-col items-start leading-tight text-left">
+                  <span className="text-sm font-bold">Pasang Aplikasi</span>
+                  <span className="text-[11px] font-medium text-blue-100">(Android / PWA)</span>
+                </span>
               </button>
-            )}
-          </div>
-        )}
 
-        <div className="space-y-4 max-w-2xl mx-auto">
-          <div className="flex justify-center mb-4">
-            <BrandLogo className="h-20 sm:h-24 w-auto object-contain" />
-          </div>
-          <h1 className="text-3xl sm:text-5xl font-extrabold text-ink tracking-tight leading-tight">
-            Solusi Kasir Modern untuk Usahamu
-          </h1>
-          <p className="text-base sm:text-lg text-muted leading-relaxed">
-            Catat transaksi penjualan dengan cepat, kelola produk dan stok, cetak struk rapi, serta pantau performa usahamu langsung dari genggaman.
-          </p>
-        </div>
+              <button
+                type="button"
+                onClick={() => setShowOwnerLogin(true)}
+                className="min-h-[54px] px-5 py-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-300/90 text-[#0B1D39] transition-colors flex items-center gap-3 cursor-pointer shadow-sm whitespace-nowrap shrink-0"
+              >
+                <GoogleMark className="w-5 h-5 shrink-0" />
+                <span className="flex flex-col items-start leading-tight text-left">
+                  <span className="text-sm font-bold">Masuk Google</span>
+                  <span className="text-[11px] font-medium text-slate-600">(Khusus Owner Akun Bisnis)</span>
+                </span>
+              </button>
+            </div>
 
-        <div className="max-w-md mx-auto bg-surface border border-line rounded-2xl p-6 text-center space-y-4 shadow-[0_4px_20px_rgba(23,43,77,0.04)]">
-          <div className="w-12 h-12 rounded-2xl bg-accent-soft text-accent flex items-center justify-center mx-auto">
-            <Smartphone className="w-6 h-6" aria-hidden="true" />
-          </div>
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-ink">Pasang Aplikasi di Perangkatmu</h2>
-            <p className="text-xs text-muted leading-relaxed">
-              Mode Demo, Trial, dan Akun Reguler dijalankan melalui aplikasi PWA yang sudah terpasang di HP Android atau perangkatmu.
-            </p>
+            <div className="grid grid-cols-2 gap-3.5 pt-2 items-stretch">
+              <div className="rounded-2xl bg-white/94 backdrop-blur-sm border border-slate-200/90 p-4 flex flex-col justify-between gap-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+                <div className="space-y-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="text-sm font-extrabold text-[#0B1D39]">{PAKET_DASAR.labelAkun}</h2>
+                    <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                      {PAKET_DASAR.skemaBayar}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-2 tabular-nums">
+                    <span className="text-[22px] font-extrabold text-[#1652E5] leading-none">
+                      {PAKET_DASAR.hargaPromo}
+                    </span>
+                    <span className="text-xs text-slate-400 line-through">
+                      {PAKET_DASAR.hargaNormal}
+                    </span>
+                  </div>
+                  <ul className="space-y-1.5 text-[11.5px] leading-snug text-slate-700 pt-1">
+                    {PAKET_DASAR.fitur.map((fitur) => (
+                      <li key={fitur} className="flex items-start gap-2">
+                        <Check className="w-3.5 h-3.5 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>{fitur}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <a
+                  href={buildWhatsAppOrderUrl('dasar', 'MejaNota', null)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[38px] px-3 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-[#0B1D39] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <span>{PAKET_DASAR.teksTombol}</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </a>
+              </div>
+
+              <div className="rounded-2xl bg-white/95 backdrop-blur-sm border border-[#1652E5]/30 p-4 flex flex-col justify-between gap-3 shadow-[0_8px_24px_rgba(22,82,229,0.09)]">
+                <div className="space-y-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="text-sm font-extrabold text-[#0B1D39]">{PAKET_TAHUNAN.labelAkun}</h2>
+                    <span className="text-[11px] font-bold text-[#1652E5] whitespace-nowrap">
+                      Web + Cloud
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-1 tabular-nums">
+                    <span className="text-[22px] font-extrabold text-[#1652E5] leading-none">
+                      Rp349.000
+                    </span>
+                    <span className="text-xs font-medium text-slate-600">/ tahun</span>
+                  </div>
+                  <ul className="space-y-1.5 text-[11.5px] leading-snug text-slate-700 pt-1">
+                    {PAKET_TAHUNAN.fitur.map((fitur) => (
+                      <li key={fitur} className="flex items-start gap-2">
+                        <Check className="w-3.5 h-3.5 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>{fitur}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <a
+                  href={buildWhatsAppOrderUrl('tahunan', 'MejaNota', null)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[38px] px-3 rounded-lg bg-[#1652E5] hover:bg-[#1042BF] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <span>{PAKET_TAHUNAN.teksTombol}</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleInstallClick}
-            className="w-full min-h-[50px] px-6 py-3 rounded-xl bg-accent text-accent-fg font-bold text-sm hover:bg-accent-hover transition-colors flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Download className="w-5 h-5 shrink-0" aria-hidden="true" />
-            <span>Pasang Aplikasi (Android / PWA)</span>
-          </button>
+          <footer className="text-xs font-medium text-slate-600">
+            &copy; {new Date().getFullYear()} MejaNota &middot; Esefha Labs
+          </footer>
+        </main>
+      </div>
 
+      {/* ==================== SMARTPHONE & TABLET (< 1024px) ==================== */}
+      <div className="lg:hidden min-h-[100dvh] flex flex-col bg-[#FAFAF7]">
+        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 flex items-center justify-between gap-2">
+          <BrandLogo forceLightSurface className="h-9 sm:h-10 w-auto object-contain shrink-0" />
           <button
             type="button"
             onClick={() => setShowOwnerLogin(true)}
-            className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-surface-subtle border border-line text-ink font-bold text-xs sm:text-sm hover:border-accent/50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-[#0B1D39] text-xs font-bold flex items-center gap-1.5 hover:border-[#1652E5]/60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <KeyRound className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-            <span>Masuk Google (Khusus Owner Akun Bisnis)</span>
+            <KeyRound className="w-3.5 h-3.5 text-slate-600 shrink-0" aria-hidden="true" />
+            <span>Login Owner Bisnis</span>
           </button>
-        </div>
+        </header>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left max-w-3xl mx-auto pt-2">
-          <div className="rounded-2xl bg-surface border border-line p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-base font-bold text-ink">{PAKET_DASAR.labelAkun}</h3>
-                <span className="text-xs font-semibold text-muted">{PAKET_DASAR.skemaBayar}</span>
-              </div>
-              <div className="flex items-baseline gap-2 font-kasir-num">
-                <span className="text-xs text-muted line-through">{PAKET_DASAR.hargaNormal}</span>
-                <span className="text-xl font-bold text-accent">{PAKET_DASAR.hargaPromo}</span>
-              </div>
-              <ul className="space-y-1.5 text-xs text-muted pt-1">
-                {PAKET_DASAR.fitur.slice(0, 4).map((fitur) => (
-                  <li key={fitur} className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-ok-fg shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>{fitur}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <a
-              href={buildWhatsAppOrderUrl('dasar', 'Kasir Esefha', null)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-xs font-bold flex items-center justify-center gap-1.5 hover:border-ink/40 transition-colors"
-            >
-              <span>{PAKET_DASAR.teksTombol}</span>
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-            </a>
+        <main className="flex-1 flex flex-col">
+          <div className="relative w-full aspect-[16/10] sm:aspect-[16/8] overflow-hidden bg-gradient-to-br from-[#EEF4FC] to-[#DBEAFE]">
+            <img
+              src={HERO_PHOTO_SRC}
+              alt="Kasir warung modern mencetak struk rapi dengan MejaNota"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover object-center"
+            />
           </div>
 
-          <div className="rounded-2xl bg-surface border border-accent/40 p-5 flex flex-col justify-between gap-4 shadow-[0_2px_10px_rgba(8,125,235,0.06)]">
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-base font-bold text-ink">{PAKET_TAHUNAN.labelAkun}</h3>
-                <span className="text-xs font-bold text-accent">Web + Cloud</span>
+          <div className="relative z-10 -mt-12 mx-4 rounded-2xl bg-white/68 backdrop-blur-xl backdrop-saturate-150 border border-white/80 ring-1 ring-slate-900/5 p-5 sm:p-6 shadow-[0_18px_40px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.92)] text-[#0B1D39] space-y-3.5">
+            {accessNotice && (
+              <div
+                role="alert"
+                className="rounded-xl bg-amber-50/95 border border-amber-300/80 text-amber-950 px-3 py-2 text-xs font-semibold flex items-start justify-between gap-2"
+              >
+                <span>{accessNotice}</span>
+                {onDismissNotice && (
+                  <button
+                    type="button"
+                    onClick={onDismissNotice}
+                    aria-label="Tutup pemberitahuan"
+                    className="shrink-0 p-0.5 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
-              <div className="font-kasir-num">
-                <span className="text-xl font-bold text-ink">{PAKET_TAHUNAN.harga}</span>
-              </div>
-              <ul className="space-y-1.5 text-xs text-muted pt-1">
-                {PAKET_TAHUNAN.fitur.slice(0, 4).map((fitur) => (
-                  <li key={fitur} className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-accent shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>{fitur}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <a
-              href={buildWhatsAppOrderUrl('tahunan', 'Kasir Esefha', null)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full min-h-[44px] rounded-xl bg-accent text-accent-fg text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-accent-hover transition-colors"
+            )}
+
+            <h1 className="text-[26px] sm:text-3xl font-extrabold tracking-tight leading-[1.12] text-[#0B1D39] [text-wrap:balance]">
+              Satu Meja untuk Semua Nota
+            </h1>
+
+            <p className="text-[13.5px] sm:text-sm text-[#243B5A] font-medium leading-relaxed">
+              Aplikasi kasir PWA yang cepat, teliti, dan praktis. Catat penjualan, kelola produk, cetak struk rapi, dan pantau bisnis dari HP, tablet, atau laptop.
+            </p>
+
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-[0_8px_20px_rgba(22,82,229,0.28)] whitespace-nowrap"
             >
-              <span>{PAKET_TAHUNAN.teksTombol}</span>
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-            </a>
+              <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Pasang Aplikasi (Android / PWA)</span>
+            </button>
           </div>
-        </div>
 
-        <p className="text-xs text-muted max-w-lg mx-auto leading-relaxed">
-          Akses lewat browser web (Windows, Android, iOS) dan sinkronisasi cloud tersedia khusus untuk Owner <strong className="text-ink">Akun Bisnis</strong>.
-        </p>
-      </main>
+          <section className="px-4 pt-7 pb-8 space-y-4 max-w-2xl w-full mx-auto">
+            <h2 className="text-lg font-extrabold text-[#0B1D39] tracking-tight">
+              Pilihan Akun Transparan
+            </h2>
 
-      <footer className="w-full py-6 border-t border-line bg-surface text-center text-xs text-muted">
-        <p>&copy; {new Date().getFullYear()} Kasir Esefha &bull; Esefha Labs</p>
-      </footer>
+            <div className="space-y-3.5">
+              <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-base font-extrabold text-[#0B1D39]">{PAKET_DASAR.labelAkun}</h3>
+                  <span className="text-xs font-semibold text-slate-500">{PAKET_DASAR.skemaBayar}</span>
+                </div>
+                <div className="flex items-baseline gap-2 tabular-nums">
+                  <span className="text-2xl font-extrabold text-[#0B1D39] leading-none">
+                    {PAKET_DASAR.hargaPromo}
+                  </span>
+                  <span className="text-sm text-slate-400 line-through">{PAKET_DASAR.hargaNormal}</span>
+                </div>
+                <p className="text-xs text-slate-500">{PAKET_DASAR.labelPromo}</p>
+                <ul className="space-y-2 text-[13px] text-slate-700 leading-snug pt-1">
+                  {PAKET_DASAR.fitur.map((fitur) => (
+                    <li key={fitur} className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{fitur}</span>
+                    </li>
+                  ))}
+                </ul>
+                <a
+                  href={buildWhatsAppOrderUrl('dasar', 'MejaNota', null)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[44px] px-4 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-[#0B1D39] text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>{PAKET_DASAR.teksTombol}</span>
+                  <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </a>
+              </div>
 
+              <div className="rounded-2xl bg-white border border-[#1652E5]/35 p-5 space-y-3.5 shadow-[0_4px_16px_rgba(22,82,229,0.08)]">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-base font-extrabold text-[#0B1D39]">{PAKET_TAHUNAN.labelAkun}</h3>
+                  <span className="text-xs font-bold text-[#1652E5]">Web + Cloud</span>
+                </div>
+                <div className="flex items-baseline gap-1.5 tabular-nums">
+                  <span className="text-2xl font-extrabold text-[#0B1D39] leading-none">
+                    Rp349.000
+                  </span>
+                  <span className="text-sm font-medium text-slate-600">per tahun</span>
+                </div>
+                <ul className="space-y-2 text-[13px] text-slate-700 leading-snug pt-1">
+                  {PAKET_TAHUNAN.fitur.map((fitur) => (
+                    <li key={fitur} className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{fitur}</span>
+                    </li>
+                  ))}
+                </ul>
+                <a
+                  href={buildWhatsAppOrderUrl('tahunan', 'MejaNota', null)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[44px] px-4 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>{PAKET_TAHUNAN.teksTombol}</span>
+                  <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <footer className="py-5 border-t border-slate-200 bg-white text-center text-xs text-slate-500">
+          &copy; {new Date().getFullYear()} MejaNota &middot; Esefha Labs
+        </footer>
+      </div>
+
+      {/* ==================== MODALS ==================== */}
       {showInstallGuide && (
         <div
           role="dialog"
@@ -197,37 +370,51 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
           aria-labelledby="pwa-guide-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
         >
-          <div className="w-full max-w-sm bg-surface border border-line rounded-2xl p-5 space-y-4 shadow-xl text-left">
-            <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
-              <h3 id="pwa-guide-title" className="text-base font-bold text-ink">
+          <div className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-xl text-left">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
+              <h3 id="pwa-guide-title" className="text-base font-bold text-[#0B1D39]">
                 {isIOS ? 'Pasang di iPhone / iPad' : 'Pasang di HP Android'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowInstallGuide(false)}
                 aria-label="Tutup panduan"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 hover:text-[#0B1D39] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             {isIOS ? (
-              <ol className="space-y-2 text-xs sm:text-sm text-muted list-decimal list-inside leading-relaxed">
-                <li>Buka tautan ini di <strong className="text-ink">Safari</strong>.</li>
-                <li>Ketuk ikon <strong className="text-ink">Bagikan</strong> di bilah bawah.</li>
-                <li>Pilih <strong className="text-ink">Tambah ke Layar Utama</strong>, lalu ketuk <strong className="text-ink">Tambah</strong>.</li>
+              <ol className="space-y-2 text-xs sm:text-sm text-slate-600 list-decimal list-inside leading-relaxed">
+                <li>
+                  Buka tautan ini di <strong className="text-[#0B1D39]">Safari</strong>.
+                </li>
+                <li>
+                  Ketuk ikon <strong className="text-[#0B1D39]">Bagikan</strong> di bilah bawah.
+                </li>
+                <li>
+                  Pilih <strong className="text-[#0B1D39]">Tambah ke Layar Utama</strong>, lalu ketuk{' '}
+                  <strong className="text-[#0B1D39]">Tambah</strong>.
+                </li>
               </ol>
             ) : (
-              <ol className="space-y-2 text-xs sm:text-sm text-muted list-decimal list-inside leading-relaxed">
-                <li>Buka tautan ini di browser <strong className="text-ink">Chrome</strong> HP Androidmu.</li>
-                <li>Ketuk ikon titik tiga <strong className="text-ink">(⋮)</strong> di pojok kanan atas.</li>
-                <li>Pilih <strong className="text-ink">Instal aplikasi</strong> atau <strong className="text-ink">Tambahkan ke layar utama</strong>.</li>
+              <ol className="space-y-2 text-xs sm:text-sm text-slate-600 list-decimal list-inside leading-relaxed">
+                <li>
+                  Buka tautan ini di browser <strong className="text-[#0B1D39]">Chrome</strong> HP Androidmu.
+                </li>
+                <li>
+                  Ketuk ikon titik tiga <strong className="text-[#0B1D39]">(&#8942;)</strong> di pojok kanan atas.
+                </li>
+                <li>
+                  Pilih <strong className="text-[#0B1D39]">Instal aplikasi</strong> atau{' '}
+                  <strong className="text-[#0B1D39]">Tambahkan ke layar utama</strong>.
+                </li>
               </ol>
             )}
             <button
               type="button"
               onClick={() => setShowInstallGuide(false)}
-              className="w-full min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover cursor-pointer"
+              className="w-full min-h-[44px] rounded-xl bg-[#1652E5] text-white text-sm font-bold hover:bg-[#1042BF] cursor-pointer"
             >
               Mengerti
             </button>
@@ -242,13 +429,13 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
           aria-labelledby="owner-login-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
         >
-          <div className="w-full max-w-md bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl text-left">
-            <div className="flex items-start justify-between gap-2 border-b border-line pb-3">
+          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl text-left">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
               <div>
-                <h3 id="owner-login-title" className="text-base font-bold text-ink">
+                <h3 id="owner-login-title" className="text-base font-bold text-[#0B1D39]">
                   Login Owner Akun Bisnis
                 </h3>
-                <p className="text-xs text-muted mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   Khusus pemilik toko yang terdaftar pada Paket Tahunan (Akun Bisnis).
                 </p>
               </div>
@@ -256,14 +443,14 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                 type="button"
                 onClick={() => setShowOwnerLogin(false)}
                 aria-label="Tutup dialog login"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 hover:text-[#0B1D39] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {accessNotice && (
-              <div className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3 py-2 text-xs font-medium">
+              <div className="rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 text-xs font-medium">
                 {accessNotice}
               </div>
             )}
@@ -285,14 +472,14 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                 saveLegalConsent();
                 onOwnerGoogleSignIn();
               }}
-              className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="w-full min-h-[48px] rounded-xl bg-[#1652E5] text-white text-sm font-bold flex items-center justify-center gap-2 hover:bg-[#1042BF] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{isSigningIn ? 'Memeriksa akun...' : 'Masuk dengan Google (Owner)'}</span>
             </button>
 
-            <p className="text-[11px] text-muted text-center leading-relaxed">
-              Bukan Akun Bisnis? Tutup jendela ini dan pasang Kasir Esefha di perangkatmu sebagai aplikasi PWA.
+            <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+              Bukan Akun Bisnis? Tutup jendela ini dan pasang MejaNota di perangkatmu sebagai aplikasi PWA.
             </p>
           </div>
         </div>

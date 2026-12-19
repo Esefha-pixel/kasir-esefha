@@ -226,7 +226,7 @@ export const EsefhaIconPreview: React.FC<EsefhaIconPreviewProps> = ({onBack}) =>
           </h3>
           <p className="mt-0.5 text-xs text-muted">
             Komponen otomatis mengikuti warna teks induk (currentColor) agar selaras dengan 8 tema
-            Kasir Esefha.
+            MejaNota.
           </p>
         </div>
         <div

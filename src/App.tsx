@@ -292,7 +292,7 @@ export default function App() {
         return;
       }
       const demoBranding: CachedLoginBranding = {
-        namaUsaha: settings.namaUsaha || 'Kasir Esefha',
+        namaUsaha: settings.namaUsaha || 'MejaNota',
         logoDataUrl: null,
         loginBgDataUrl: null,
         headerBannerDataUrl: null,
@@ -337,7 +337,7 @@ export default function App() {
       : null;
 
     const nextBranding: CachedLoginBranding = {
-      namaUsaha: settings.namaUsaha || 'Kasir Esefha',
+      namaUsaha: settings.namaUsaha || 'MejaNota',
       logoDataUrl: nextLogo,
       loginBgDataUrl: nextBg,
       headerBannerDataUrl: null,
@@ -632,7 +632,7 @@ export default function App() {
           setSessionEnteredPersisted(true);
         } else {
           setBrowserAccessNotice(
-            'Akses browser web khusus untuk Owner Akun Bisnis aktif. Untuk Demo, Trial, atau Akun Reguler, silakan instal dan buka aplikasi PWA Kasir Esefha di perangkatmu.',
+            'Akses browser web khusus untuk Owner Akun Bisnis aktif. Untuk Demo, Trial, atau Akun Reguler, silakan instal dan buka aplikasi PWA MejaNota di perangkatmu.',
           );
           setSessionEnteredPersisted(false);
         }
@@ -1415,7 +1415,7 @@ export default function App() {
         {!isLoaded ? (
           <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
             <BrandLogo
-              alt="Logo Kasir Esefha"
+              alt="Logo MejaNota"
               className="h-12 w-auto object-contain"
             />
             <p className="text-sm text-muted">Memuat data usaha...</p>

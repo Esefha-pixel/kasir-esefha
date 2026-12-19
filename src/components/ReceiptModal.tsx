@@ -109,7 +109,7 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
   const isWide = receiptSettings.paperWidth === '80mm';
   const isLargeFont = receiptSettings.fontSize === 'besar';
 
-  const displayName = settings.namaUsaha.trim() || 'Kasir Esefha';
+  const displayName = settings.namaUsaha.trim() || 'MejaNota';
   const displayAddress =
     settings.alamat.trim() || (isSamplePreview ? 'Jl. Merdeka No. 12, Bandung' : '');
   const displayWhatsapp =

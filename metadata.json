@@ -1,6 +1,6 @@
 {
-  "name": "Kasir Esefha",
-  "description": "Aplikasi kasir PWA untuk UMKM Indonesia (toko, warung, kafe, dan jasa) yang berjalan langsung di browser.",
+  "name": "MejaNota",
+  "description": "MejaNota adalah aplikasi kasir PWA untuk UMKM, freelance, warung, dan minimarket yang cepat, teliti, dan praktis.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -646,7 +646,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
             onClick={() =>
               void copyText(
                 'cred',
-                `Login Staff Kasir Esefha - ${namaUsaha}\nKode Akun: ${kodeAkun}\nUsername: ${issuedCredential.username}\nPIN: ${issuedCredential.pin}`,
+                `Login Staff MejaNota - ${namaUsaha}\nKode Akun: ${kodeAkun}\nUsername: ${issuedCredential.username}\nPIN: ${issuedCredential.pin}`,
               )
             }
             className="min-h-[40px] px-3.5 rounded-xl bg-surface text-ink border border-ok-line text-xs font-bold inline-flex items-center gap-1.5 hover:bg-surface-subtle cursor-pointer"

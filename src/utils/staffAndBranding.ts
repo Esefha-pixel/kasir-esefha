@@ -44,7 +44,7 @@ export const DEFAULT_CASHIER_SESSION: ActiveCashierSession = {
 
 export function loadCachedLoginBranding(): CachedLoginBranding {
   const fallback: CachedLoginBranding = {
-    namaUsaha: 'Kasir Esefha',
+    namaUsaha: 'MejaNota',
     logoDataUrl: null,
     loginBgDataUrl: null,
     headerBannerDataUrl: null,
@@ -96,7 +96,7 @@ export function saveCachedLoginBranding(branding: CachedLoginBranding): void {
   try {
     const tier = branding.accountTier;
     const sanitized: CachedLoginBranding = {
-      namaUsaha: branding.namaUsaha.trim() || 'Kasir Esefha',
+      namaUsaha: branding.namaUsaha.trim() || 'MejaNota',
       logoDataUrl:
         tier === 'reguler' || tier === 'bisnis' || tier === 'developer'
           ? branding.logoDataUrl

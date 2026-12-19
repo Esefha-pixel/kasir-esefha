@@ -176,7 +176,7 @@ function getPeriodStartMs(period: PeriodFilter): number | null {
 export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
   initialView,
   onBack,
-  storeName = 'Kasir Esefha',
+  storeName = 'MejaNota',
 }) => {
   const [activeView, setActiveView] = useState<StockSupplierView>(initialView);
   const [products, setProducts] = useState<ProductItem[]>([]);

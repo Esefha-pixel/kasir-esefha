@@ -14,8 +14,8 @@ export default defineConfig(() => {
         registerType: 'prompt',
         includeAssets: [
           'favicon.ico',
-          'logo-kasir-esefha.png',
-          'logo-kasir-esefha-dark.png',
+          'logo-mejanota.png',
+          'logo-mejanota-dark.png',
           'icons/icon-16x16.png',
           'icons/icon-32x32.png',
           'icons/icon-48x48.png',
@@ -30,12 +30,12 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Kasir Esefha',
-          short_name: 'Kasir Esefha',
+          name: 'MejaNota',
+          short_name: 'MejaNota',
           description:
-            'Aplikasi kasir PWA untuk UMKM Indonesia (toko, warung, kafe, dan jasa) yang berjalan langsung di browser.',
-          theme_color: '#087DEB',
-          background_color: '#F8FAFC',
+            'MejaNota adalah aplikasi kasir PWA untuk UMKM, freelance, warung, dan minimarket yang cepat, teliti, dan praktis.',
+          theme_color: '#1652E5',
+          background_color: '#FAFAF7',
           display: 'standalone',
           start_url: '/',
           scope: '/',

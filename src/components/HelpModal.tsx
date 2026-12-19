@@ -82,7 +82,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({onClose}) => {
         <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandLogo
-              alt="Logo Kasir Esefha"
+              alt="Logo MejaNota"
               className="h-6 sm:h-7 w-auto object-contain shrink-0"
             />
             <div className="flex items-center gap-1.5 min-w-0 border-l border-line pl-2.5">

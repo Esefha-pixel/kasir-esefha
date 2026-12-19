@@ -28,7 +28,7 @@ export interface StoredLegalConsent {
 export const KEBIJAKAN_PRIVASI: LegalDocumentConfig = {
   judul: 'Kebijakan Privasi',
   ringkasan:
-    'Kebijakan Privasi ini menjelaskan bagaimana Esefha Labs mengumpulkan, menyimpan, menggunakan, dan melindungi data Anda saat memakai aplikasi Kasir Esefha.',
+    'Kebijakan Privasi ini menjelaskan bagaimana Esefha Labs mengumpulkan, menyimpan, menggunakan, dan melindungi data Anda saat memakai aplikasi MejaNota.',
   bagian: [
     {
       judul: '1. Data yang Kami Kumpulkan',
@@ -86,12 +86,12 @@ export const KEBIJAKAN_PRIVASI: LegalDocumentConfig = {
 export const KETENTUAN_LAYANAN: LegalDocumentConfig = {
   judul: 'Ketentuan Layanan',
   ringkasan:
-    'Dengan masuk dan menggunakan aplikasi Kasir Esefha yang disediakan oleh Esefha Labs, Anda menyetujui Ketentuan Layanan di bawah ini.',
+    'Dengan masuk dan menggunakan aplikasi MejaNota yang disediakan oleh Esefha Labs, Anda menyetujui Ketentuan Layanan di bawah ini.',
   bagian: [
     {
       judul: '1. Cakupan Lisensi Penggunaan',
       isi: [
-        'Setiap lisensi Kasir Esefha diberikan untuk penggunaan satu (1) entitas usaha.',
+        'Setiap lisensi MejaNota diberikan untuk penggunaan satu (1) entitas usaha.',
         'Lisensi bersifat pribadi untuk akun terdaftar dan tidak boleh dijual ulang, dipindahtangankan, atau dibagikan kepada pihak lain tanpa izin tertulis dari Esefha Labs.',
       ],
     },
@@ -106,7 +106,7 @@ export const KETENTUAN_LAYANAN: LegalDocumentConfig = {
     {
       judul: '3. Akun Reguler dan Akun Bisnis',
       isi: [
-        'Akun Reguler (Paket Dasar, sekali bayar) berlaku selama aplikasi PWA Kasir Esefha tersedia dan dapat dioperasikan, termasuk pembaruan dan perbaikan error selama 12 bulan sejak tanggal pembelian.',
+        'Akun Reguler (Paket Dasar, sekali bayar) berlaku selama aplikasi PWA MejaNota tersedia dan dapat dioperasikan, termasuk pembaruan dan perbaikan error selama 12 bulan sejak tanggal pembelian.',
         'Akun Bisnis (Paket Tahunan) memberikan akses penuh web browser, sinkronisasi cloud, hingga 9 akun staff dengan PIN, dashboard monitoring owner, serta custom header dan background logo selama masa aktif 12 bulan.',
       ],
     },

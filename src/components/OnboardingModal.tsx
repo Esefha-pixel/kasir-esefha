@@ -27,7 +27,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 }) => {
   const [step, setStep] = useState<'profil' | 'ajakan'>('profil');
   const [namaUsaha, setNamaUsaha] = useState(
-    settings.namaUsaha === 'Kasir Esefha' ? '' : settings.namaUsaha,
+    settings.namaUsaha === 'Kasir Esefha' || settings.namaUsaha === 'MejaNota'
+      ? ''
+      : settings.namaUsaha,
   );
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
   const [logoError, setLogoError] = useState<string | null>(null);
@@ -56,7 +58,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setLogoError(null);
     try {
       await onSaveProfile({
-        namaUsaha: namaUsaha.trim() || 'Kasir Esefha',
+        namaUsaha: namaUsaha.trim() || 'MejaNota',
         logoDataUrl,
         alamat: settings.alamat,
         whatsapp: settings.whatsapp,
@@ -80,11 +82,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <BrandLogo
-              alt="Logo Kasir Esefha"
+              alt="Logo MejaNota"
               className="h-7 w-auto object-contain mb-1.5"
             />
             <h2 id="onboarding-title" className="text-base font-bold text-ink">
-              {step === 'profil' ? 'Selamat Datang di Kasir Esefha' : 'Siap Mulai Berjualan'}
+              {step === 'profil' ? 'Selamat Datang di MejaNota' : 'Siap Mulai Berjualan'}
             </h2>
             <p className="text-xs text-muted mt-0.5">
               {step === 'profil'
@@ -231,7 +233,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               {logoDataUrl ? (
                 <img
                   src={logoDataUrl}
-                  alt={namaUsaha.trim() || 'Kasir Esefha'}
+                  alt={namaUsaha.trim() || 'MejaNota'}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain p-1.5"
                 />

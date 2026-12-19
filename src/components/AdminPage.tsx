@@ -559,7 +559,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           <div className="min-w-0">
             <h1 className="text-base sm:text-lg font-bold text-ink truncate flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
-              <span>Dashboard Admin Kasir Esefha</span>
+              <span>Dashboard Admin MejaNota</span>
             </h1>
             <p className="text-xs text-muted">
               Monitoring akun pelanggan, aktivasi paket, masa aktif Bisnis, dan catatan pembayaran.

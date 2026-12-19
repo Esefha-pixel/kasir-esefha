@@ -80,7 +80,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
         </button>
         <div className="min-w-0">
           <h2 className="text-lg font-bold tracking-tight text-ink">Lisensi</h2>
-          <p className="text-xs text-muted">Status akses dan pilihan paket Kasir Esefha.</p>
+          <p className="text-xs text-muted">Status akses dan pilihan paket MejaNota.</p>
         </div>
       </div>
 

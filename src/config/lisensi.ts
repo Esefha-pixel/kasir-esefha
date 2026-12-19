@@ -81,13 +81,13 @@ export function buildWhatsAppOrderUrl(
   uid: string | null | undefined,
 ): string {
   const digits = NOMOR_WHATSAPP.replace(/\D/g, '');
-  const cleanStoreName = namaUsaha.trim() || 'Kasir Esefha';
+  const cleanStoreName = namaUsaha.trim() || 'MejaNota';
   const kodeAkun = getKodeAkun(uid);
 
   const pesan =
     paket === 'dasar'
-      ? `Halo, saya ingin memesan Kasir Esefha Akun Reguler (Paket Dasar). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`
-      : `Halo, saya ingin memesan Kasir Esefha Akun Bisnis (Paket Tahunan). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`;
+      ? `Halo, saya ingin memesan MejaNota Akun Reguler (Paket Dasar). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`
+      : `Halo, saya ingin memesan MejaNota Akun Bisnis (Paket Tahunan). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`;
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(pesan)}`;
 }
@@ -97,10 +97,10 @@ export function buildWhatsAppDeleteRequestUrl(
   uid: string | null | undefined,
 ): string {
   const digits = NOMOR_WHATSAPP.replace(/\D/g, '');
-  const cleanStoreName = namaUsaha.trim() || 'Kasir Esefha';
+  const cleanStoreName = namaUsaha.trim() || 'MejaNota';
   const kodeAkun = getKodeAkun(uid);
 
-  const pesan = `Halo, saya meminta penghapusan akun dan data cloud Kasir Esefha. Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`;
+  const pesan = `Halo, saya meminta penghapusan akun dan data cloud MejaNota. Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`;
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(pesan)}`;
 }

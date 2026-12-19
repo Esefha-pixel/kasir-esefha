@@ -167,7 +167,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                     displayBg ? 'text-white drop-shadow-sm' : 'text-ink'
                   }`}
                 >
-                  {canCustomLogo ? branding.namaUsaha : 'Kasir Esefha'}
+                  {canCustomLogo ? branding.namaUsaha : 'MejaNota'}
                 </h1>
                 <p
                   className={`text-xs mt-0.5 ${
@@ -412,7 +412,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
         </div>
 
         <p className="text-center text-[11px] text-muted">
-          Kasir Esefha &bull; Esefha Labs
+          MejaNota &bull; Esefha Labs
         </p>
       </div>
     </div>

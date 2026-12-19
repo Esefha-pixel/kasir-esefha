@@ -1717,7 +1717,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         />
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-header-fg truncate">
-                            {settings.namaUsaha || 'Kasir Esefha'}
+                            {settings.namaUsaha || 'MejaNota'}
                           </p>
                           <p className="text-[11px] text-muted truncate">
                             {activeTheme.description}
