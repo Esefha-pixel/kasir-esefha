@@ -11,7 +11,9 @@ export interface PaketDasarConfig {
   hargaNormal: string;
   hargaPromo: string;
   labelPromo: string;
+  ringkasanMasaAktif: string;
   fitur: readonly string[];
+  catatanDetail: string;
   teksTombol: string;
   teksSudahAktif: string;
 }
@@ -21,7 +23,9 @@ export interface PaketTahunanConfig {
   labelAkun: string;
   harga: string;
   label: string;
+  ringkasanMasaAktif: string;
   fitur: readonly string[];
+  catatanDetail: string;
   teksTombol: string;
   teksSudahAktif: string;
 }
@@ -33,14 +37,19 @@ export const PAKET_DASAR: PaketDasarConfig = {
   hargaNormal: 'Rp199.000',
   hargaPromo: 'Rp99.500',
   labelPromo: `Harga perkenalan sampai ${TANGGAL_PROMO}`,
+  ringkasanMasaAktif: 'Tanpa biaya bulanan, berlaku selama aplikasi tersedia',
   fitur: [
     'Kasir offline di aplikasi PWA',
     'Produk, jasa, dan transaksi',
     'Laporan penjualan dan struk',
     'Backup dan pulihkan manual',
     'Ubah nama dan logo toko sendiri (termasuk di Login Page)',
+    'Berlaku untuk 1 perangkat (data lokal, tanpa cloud)',
+    'Tanpa biaya langganan, berlaku selama aplikasi tersedia',
     'Update dan perbaikan error selama 12 bulan',
   ],
+  catatanDetail:
+    'Sekali bayar tanpa biaya bulanan atau tahunan. Lisensi berlaku untuk 1 entitas usaha di 1 perangkat (data tersimpan lokal di perangkat tersebut tanpa sinkronisasi cloud), selama aplikasi PWA MejaNota tersedia dan dapat dioperasikan, termasuk pembaruan serta perbaikan error selama 12 bulan sejak pembelian.',
   teksTombol: 'Pesan Akun Reguler',
   teksSudahAktif: 'Akun Reguler aktif',
 };
@@ -50,6 +59,7 @@ export const PAKET_TAHUNAN: PaketTahunanConfig = {
   labelAkun: 'Akun Bisnis',
   harga: 'Rp349.000 per tahun',
   label: 'Tersedia',
+  ringkasanMasaAktif: 'Masa aktif 12 bulan, dapat diperpanjang',
   fitur: [
     'Semua fitur Akun Reguler',
     'Akses penuh lewat Browser Web (Windows, Android, iOS) khusus Owner',
@@ -58,6 +68,8 @@ export const PAKET_TAHUNAN: PaketTahunanConfig = {
     'Dashboard monitoring penjualan dan pembatalan staff',
     'Custom header full branding dan background logo Login Page',
   ],
+  catatanDetail:
+    'Masa aktif 12 bulan untuk 1 entitas usaha. Mencakup akses web browser khusus Owner, sinkronisasi cloud otomatis antar perangkat, hingga 9 akun staff dengan PIN, monitoring penjualan dan pembatalan, serta custom header banner dan background logo Login Page.',
   teksTombol: 'Pesan Akun Bisnis',
   teksSudahAktif: 'Akun Bisnis aktif',
 };
