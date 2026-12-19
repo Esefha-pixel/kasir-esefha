@@ -1,8 +1,19 @@
 {
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "kasir",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-17",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "FIREBASE_PROJECT_ID": "kasir-esefha",
+    "FIREBASE_DATABASE_ID": "(default)",
+    "MAYAR_BASE_URL": "https://api.mayar.io/hl/v2",
+    "APP_ORIGIN": "",
+    "ALLOWED_ORIGINS": ""
   }
 }

@@ -20,7 +20,6 @@ import {
   doc,
   getDocs,
   serverTimestamp,
-  Timestamp,
   updateDoc,
 } from 'firebase/firestore';
 import {auth, db, getUserFriendlyErrorMessage} from '../firebase';
@@ -33,6 +32,7 @@ import {
   TIER_LABELS,
 } from '../config/lisensi';
 import {formatDateTimeId} from '../utils/format';
+import {updateEntitlementAsAdmin} from '../utils/paymentApi';
 
 interface AdminPageProps {
   onBack: () => void;
@@ -69,7 +69,6 @@ const FILTER_OPTIONS: Array<{key: AdminFilterKey; label: string}> = [
   {key: 'bisnis_expired', label: 'Bisnis Expired'},
 ];
 
-const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 function isBusinessAccountActive(u: AdminUserData, now: number): boolean {
@@ -224,12 +223,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     setUpdatingUid(target.uid);
     setStatusNotice(null);
     try {
-      await updateDoc(doc(db, 'users', target.uid), {
-        account_tier: 'reguler',
-        is_lifetime_licensed: true,
-        business_expires_at: null,
-        updatedAt: serverTimestamp(),
-      });
+      await updateEntitlementAsAdmin(target.uid, 'set_regular');
       setUsers((prev) =>
         prev.map((u) =>
           u.uid === target.uid
@@ -259,20 +253,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     setUpdatingUid(target.uid);
     setStatusNotice(null);
     try {
-      const now = Date.now();
-      const baseMs =
-        target.accountTier === 'bisnis' &&
-        target.businessExpiresAtMs !== null &&
-        target.businessExpiresAtMs > now
-          ? target.businessExpiresAtMs
-          : now;
-      const nextExpiryMs = baseMs + ONE_YEAR_MS;
-      await updateDoc(doc(db, 'users', target.uid), {
-        account_tier: 'bisnis',
-        is_lifetime_licensed: true,
-        business_expires_at: Timestamp.fromMillis(nextExpiryMs),
-        updatedAt: serverTimestamp(),
-      });
+      const res = await updateEntitlementAsAdmin(target.uid, 'activate_business');
+      const nextExpiryMs = res.business_expires_at ? Date.parse(res.business_expires_at) : null;
       setUsers((prev) =>
         prev.map((u) =>
           u.uid === target.uid
@@ -280,14 +262,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                 ...u,
                 accountTier: 'bisnis',
                 isLifetimeLicensed: true,
-                businessExpiresAtMs: nextExpiryMs,
+                businessExpiresAtMs:
+                  nextExpiryMs && Number.isFinite(nextExpiryMs) ? nextExpiryMs : null,
               }
             : u,
         ),
       );
       setStatusNotice({
         type: 'ok',
-        text: `Akun Bisnis aktif untuk ${target.email} sampai ${formatDateTimeId(nextExpiryMs)}.`,
+        text: nextExpiryMs
+          ? `Akun Bisnis aktif untuk ${target.email} sampai ${formatDateTimeId(nextExpiryMs)}.`
+          : `Akun Bisnis aktif untuk ${target.email}.`,
       });
     } catch (err) {
       const msg = getUserFriendlyErrorMessage(err);
@@ -305,12 +290,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     setUpdatingUid(target.uid);
     setStatusNotice(null);
     try {
-      await updateDoc(doc(db, 'users', target.uid), {
-        account_tier: 'trial',
-        is_lifetime_licensed: false,
-        business_expires_at: null,
-        updatedAt: serverTimestamp(),
-      });
+      await updateEntitlementAsAdmin(target.uid, 'revoke_trial');
       setUsers((prev) =>
         prev.map((u) =>
           u.uid === target.uid

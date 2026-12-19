@@ -1936,7 +1936,8 @@ export async function checkIsAdmin(uid: string | null | undefined): Promise<bool
     setDeveloperAccessCached(allowed);
     return allowed;
   } catch {
-    return isDeveloperCached();
+    setDeveloperAccessCached(false);
+    return false;
   }
 }
 

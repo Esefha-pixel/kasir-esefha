@@ -2,6 +2,7 @@ import {initializeApp} from 'firebase/app';
 import {
   GoogleAuthProvider,
   getAuth,
+  reauthenticateWithPopup,
   signInWithPopup,
   signOut,
   type User,
@@ -180,4 +181,42 @@ export async function signInWithGoogle(): Promise<User> {
 
 export async function signOutFromFirebase(): Promise<void> {
   await signOut(auth);
+}
+
+export async function reauthenticateOwnerWithGoogle(): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    return {ok: false, error: 'Sesi Google Owner tidak ditemukan.'};
+  }
+  try {
+    await reauthenticateWithPopup(currentUser, googleProvider);
+    return {ok: true};
+  } catch (error) {
+    if (isUserCancelledPopup(error)) {
+      return {ok: false};
+    }
+    const code =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as {code?: unknown}).code ?? '')
+        : '';
+    if (code === 'auth/user-mismatch') {
+      return {
+        ok: false,
+        error: 'Akun Google yang dipilih tidak cocok dengan Owner perangkat ini.',
+      };
+    }
+    if (isTransientAuthOrNetworkError(error)) {
+      return {
+        ok: false,
+        error: 'Gagal terhubung ke Google. Pastikan perangkat terhubung ke internet.',
+      };
+    }
+    return {
+      ok: false,
+      error: 'Verifikasi ulang Google gagal. Silakan coba lagi.',
+    };
+  }
 }

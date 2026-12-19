@@ -39,6 +39,24 @@
           "type": "string",
           "maxLength": 250
         },
+        "plan_code": {
+          "type": "string",
+          "enum": ["regular", "business"],
+          "maxLength": 16
+        },
+        "paid_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_order_id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "license_source": {
+          "type": "string",
+          "enum": ["mayar", "admin", "revoked"],
+          "maxLength": 24
+        },
         "staff_count": {
           "type": "number"
         },
@@ -528,6 +546,95 @@
           "maxLength": 40
         }
       }
+    },
+    "PaymentOrder": {
+      "title": "PaymentOrder",
+      "description": "Server-managed checkout order created before redirecting the owner to Mayar v2.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 320
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["regular", "business"],
+          "maxLength": 16
+        },
+        "expectedAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "paid", "failed"],
+          "maxLength": 16
+        },
+        "mayarInvoiceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "mayarTransactionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "paymentUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "paidAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orderId", "uid", "email", "plan", "expectedAmount", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentEvent": {
+      "title": "PaymentEvent",
+      "description": "Backend-only idempotency log preventing double activation during webhook retries.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "mayarInvoiceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "mayarTxId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "amount": {
+          "type": "number"
+        },
+        "receivedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orderId", "mayarTxId", "amount", "receivedAt"]
     }
   },
   "firestore": {
@@ -578,6 +685,18 @@
         "$ref": "#/entities/AdminRole"
       },
       "description": "Read-only self-check admin marker collection managed exclusively from Firebase Console."
+    },
+    "/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/PaymentOrder"
+      },
+      "description": "Backend-managed Mayar v2 payment orders; read-only for owning user and admin."
+    },
+    "/payment_events/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/PaymentEvent"
+      },
+      "description": "Backend-only webhook idempotency log denied to all client reads and writes."
     }
   }
 }

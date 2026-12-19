@@ -1,14 +1,17 @@
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
   CheckCircle2,
   Clock,
+  CreditCard,
   ExternalLink,
   MessageCircle,
+  RefreshCw,
   ShieldCheck,
   WifiOff,
 } from 'lucide-react';
-import React from 'react';
+import React, {useState} from 'react';
 import {
   buildWhatsAppOrderUrl,
   getKodeAkun,
@@ -18,12 +21,20 @@ import {
 import {getTrialDaysRemaining, getTrialStatus} from '../db/firebaseSync';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
 import {formatDateTimeId} from '../utils/format';
+import {
+  checkMayarPaymentStatus,
+  clearPendingOrderId,
+  createMayarCheckout,
+  loadPendingOrderId,
+  type CheckoutPlanCode,
+} from '../utils/paymentApi';
 
 interface LicensePageProps {
   namaUsaha: string;
   userUid: string | null | undefined;
   isLoggedIn: boolean;
   isDeveloper?: boolean;
+  onRefreshEntitlement?: () => Promise<void>;
   onBack: () => void;
 }
 
@@ -32,9 +43,19 @@ export const LicensePage: React.FC<LicensePageProps> = ({
   userUid,
   isLoggedIn,
   isDeveloper: isDeveloperProp = false,
+  onRefreshEntitlement,
   onBack,
 }) => {
   const isOnline = useOnlineStatus();
+  const [pendingOrderId, setPendingOrderId] = useState<string | null>(() => loadPendingOrderId());
+  const [checkoutLoadingPlan, setCheckoutLoadingPlan] = useState<CheckoutPlanCode | null>(null);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+  const [paymentNotice, setPaymentNotice] = useState<{
+    type: 'ok' | 'warn' | 'error';
+    text: string;
+  } | null>(null);
+  const [, setStatusRefreshTick] = useState(0);
+
   const trialStatus = getTrialStatus();
   const trialDays = getTrialDaysRemaining();
 
@@ -52,6 +73,93 @@ export const LicensePage: React.FC<LicensePageProps> = ({
 
   const waUrlDasar = buildWhatsAppOrderUrl('dasar', namaUsaha, userUid);
   const waUrlTahunan = buildWhatsAppOrderUrl('tahunan', namaUsaha, userUid);
+
+  const handleStartCheckout = async (plan: CheckoutPlanCode) => {
+    if (!isLoggedIn) {
+      setPaymentNotice({
+        type: 'warn',
+        text: 'Masuk dengan akun Google Owner terlebih dahulu sebelum membayar.',
+      });
+      return;
+    }
+    if (!isOnline || checkoutLoadingPlan) return;
+    setCheckoutLoadingPlan(plan);
+    setPaymentNotice(null);
+    try {
+      const res = await createMayarCheckout(plan);
+      setPendingOrderId(res.orderId);
+      window.location.assign(res.paymentUrl);
+    } catch (err) {
+      setPaymentNotice({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Gagal memulai pembayaran otomatis. Kamu bisa coba lagi atau pesan manual lewat WhatsApp.',
+      });
+      setCheckoutLoadingPlan(null);
+    }
+  };
+
+  const handleCheckPaymentStatus = async () => {
+    if (!isLoggedIn || !isOnline || isCheckingStatus) return;
+    setIsCheckingStatus(true);
+    setPaymentNotice(null);
+    try {
+      const res = await checkMayarPaymentStatus(pendingOrderId, true);
+      if (onRefreshEntitlement) {
+        await onRefreshEntitlement();
+      }
+      setStatusRefreshTick((n) => n + 1);
+
+      const orderStatus = res.order?.status ?? null;
+      const tier = res.entitlement.account_tier;
+
+      if (orderStatus === 'paid' || tier === 'bisnis' || tier === 'reguler') {
+        if (orderStatus === 'paid' || !pendingOrderId) {
+          clearPendingOrderId();
+          setPendingOrderId(null);
+        }
+        setPaymentNotice({
+          type: 'ok',
+          text:
+            tier === 'bisnis'
+              ? 'Pembayaran terverifikasi. Akun Bisnis aktif dan sinkronisasi cloud siap digunakan.'
+              : tier === 'reguler'
+                ? 'Pembayaran terverifikasi. Akun Reguler aktif di perangkat ini.'
+                : 'Pembayaran sudah diterima dan status akun telah diperbarui dari server.',
+        });
+      } else if (orderStatus === 'failed') {
+        clearPendingOrderId();
+        setPendingOrderId(null);
+        setPaymentNotice({
+          type: 'error',
+          text: 'Tagihan sebelumnya gagal atau kedaluwarsa. Silakan buat pembayaran baru.',
+        });
+      } else {
+        setPaymentNotice({
+          type: 'warn',
+          text: 'Pembayaran masih menunggu konfirmasi server. Tunggu beberapa saat lalu tekan Cek Status Pembayaran lagi.',
+        });
+      }
+    } catch (err) {
+      setPaymentNotice({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Gagal memeriksa status pembayaran ke server.',
+      });
+    } finally {
+      setIsCheckingStatus(false);
+    }
+  };
+
+  const handleDismissPendingOrder = () => {
+    clearPendingOrderId();
+    setPendingOrderId(null);
+    setPaymentNotice(null);
+  };
 
   const statusLabel = isDeveloper
     ? 'Developer (Akses penuh semua fitur)'
@@ -121,13 +229,91 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           </div>
         </div>
 
-        {isLoggedIn && kodeAkun !== '-' && (
-          <div className="text-xs font-kasir-num opacity-85 sm:text-right">
-            <span>Kode akun: </span>
-            <strong className="font-mono">{kodeAkun}</strong>
-          </div>
-        )}
+        <div className="flex flex-col sm:items-end gap-1.5">
+          {isLoggedIn && kodeAkun !== '-' && (
+            <div className="text-xs font-kasir-num opacity-85">
+              <span>Kode akun: </span>
+              <strong className="font-mono">{kodeAkun}</strong>
+            </div>
+          )}
+          {isLoggedIn && isOnline && !isDeveloper && (
+            <button
+              type="button"
+              onClick={() => void handleCheckPaymentStatus()}
+              disabled={isCheckingStatus}
+              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-surface border border-line text-ink text-xs font-bold inline-flex items-center gap-1.5 hover:border-ink/50 transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${isCheckingStatus ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{isCheckingStatus ? 'Memeriksa...' : 'Cek Status Pembayaran'}</span>
+            </button>
+          )}
+        </div>
       </section>
+
+      {/* Panel Verifikasi Pembayaran Pending */}
+      {pendingOrderId && isLoggedIn && (
+        <section
+          role="status"
+          aria-label="Pembayaran menunggu konfirmasi"
+          className="rounded-2xl bg-warn-bg border border-warn-line text-warn-fg px-4 py-3.5 space-y-2.5"
+        >
+          <div className="flex items-start gap-2.5">
+            <Clock className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-sm font-bold">Menunggu Konfirmasi Pembayaran</p>
+              <p className="text-xs leading-relaxed opacity-90">
+                Kode pesanan: <strong className="font-mono">{pendingOrderId}</strong>. Paket akan
+                aktif otomatis setelah server memverifikasi pembayaran dari Mayar (tidak hanya dari
+                halaman pengalihan).
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleCheckPaymentStatus()}
+              disabled={!isOnline || isCheckingStatus}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-accent text-accent-fg text-xs font-bold inline-flex items-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${isCheckingStatus ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{isCheckingStatus ? 'Memeriksa status...' : 'Cek Status Pembayaran'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissPendingOrder}
+              className="min-h-[42px] px-3 py-2 rounded-xl bg-surface border border-warn-line text-ink text-xs font-semibold hover:border-ink/40 transition-colors cursor-pointer"
+            >
+              Tutup pengingat
+            </button>
+          </div>
+        </section>
+      )}
+
+      {paymentNotice && (
+        <div
+          role={paymentNotice.type === 'error' ? 'alert' : 'status'}
+          className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${
+            paymentNotice.type === 'ok'
+              ? 'bg-ok-bg border-ok-line text-ok-fg'
+              : paymentNotice.type === 'error'
+                ? 'bg-danger-bg border-danger-line text-danger-fg'
+                : 'bg-warn-bg border-warn-line text-warn-fg'
+          }`}
+        >
+          {paymentNotice.type === 'ok' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          ) : (
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          )}
+          <span>{paymentNotice.text}</span>
+        </div>
+      )}
 
       {!isOnline && (
         <div
@@ -135,7 +321,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3.5 py-2.5 text-xs font-medium flex items-center gap-2"
         >
           <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Kamu sedang offline. Tombol pesan WhatsApp butuh internet untuk dibuka.</span>
+          <span>Kamu sedang offline. Pembayaran dan verifikasi status butuh koneksi internet.</span>
         </div>
       )}
 
@@ -173,7 +359,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
             </div>
           </div>
 
-          <div className="p-4 pt-0">
+          <div className="p-4 pt-0 space-y-2">
             {isRegularActive ? (
               <div className="w-full min-h-[48px] rounded-xl bg-ok-bg border border-ok-line text-ok-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold text-center">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -184,16 +370,31 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 <span>Termasuk dalam Akun Bisnis aktif</span>
               </div>
             ) : isOnline ? (
-              <a
-                href={waUrlDasar}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:border-ink/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-              >
-                <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{PAKET_DASAR.teksTombol}</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
-              </a>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleStartCheckout('regular')}
+                  disabled={checkoutLoadingPlan !== null}
+                  className="w-full min-h-[48px] rounded-xl bg-ink text-white px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {checkoutLoadingPlan === 'regular'
+                      ? 'Menyiapkan tagihan...'
+                      : 'Bayar Otomatis (Mayar)'}
+                  </span>
+                </button>
+                <a
+                  href={waUrlDasar}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[38px] rounded-lg text-muted hover:text-ink px-2 py-1 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Pesan manual lewat WhatsApp</span>
+                  <ExternalLink className="w-3 h-3 shrink-0 opacity-70" aria-hidden="true" />
+                </a>
+              </>
             ) : (
               <div className="space-y-1">
                 <button
@@ -201,8 +402,8 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                   disabled
                   className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
                 >
-                  <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{PAKET_DASAR.teksTombol}</span>
+                  <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Bayar Otomatis (Mayar)</span>
                 </button>
                 <p className="text-[11px] text-center text-muted">Butuh internet</p>
               </div>
@@ -249,29 +450,49 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                   <span>{PAKET_TAHUNAN.teksSudahAktif}</span>
                 </div>
                 {isOnline && (
-                  <a
-                    href={waUrlTahunan}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors"
+                  <button
+                    type="button"
+                    onClick={() => void handleStartCheckout('business')}
+                    disabled={checkoutLoadingPlan !== null}
+                    className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors disabled:opacity-60 cursor-pointer"
                   >
-                    <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Perpanjang Akun Bisnis</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
-                  </a>
+                    <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {checkoutLoadingPlan === 'business'
+                        ? 'Menyiapkan tagihan...'
+                        : 'Perpanjang via Mayar (+1 tahun)'}
+                    </span>
+                  </button>
                 )}
               </>
             ) : isOnline ? (
-              <a
-                href={waUrlTahunan}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{isBusinessExpired ? 'Perpanjang Akun Bisnis' : PAKET_TAHUNAN.teksTombol}</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
-              </a>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleStartCheckout('business')}
+                  disabled={checkoutLoadingPlan !== null}
+                  className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {checkoutLoadingPlan === 'business'
+                      ? 'Menyiapkan tagihan...'
+                      : isBusinessExpired
+                        ? 'Perpanjang Otomatis (Mayar)'
+                        : 'Bayar Otomatis (Mayar)'}
+                  </span>
+                </button>
+                <a
+                  href={waUrlTahunan}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[38px] rounded-lg text-muted hover:text-ink px-2 py-1 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Pesan manual lewat WhatsApp</span>
+                  <ExternalLink className="w-3 h-3 shrink-0 opacity-70" aria-hidden="true" />
+                </a>
+              </>
             ) : (
               <div className="space-y-1">
                 <button
@@ -279,8 +500,8 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                   disabled
                   className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
                 >
-                  <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{PAKET_TAHUNAN.teksTombol}</span>
+                  <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Bayar Otomatis (Mayar)</span>
                 </button>
                 <p className="text-[11px] text-center text-muted">Butuh internet</p>
               </div>

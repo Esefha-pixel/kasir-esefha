@@ -28,6 +28,7 @@ import {PwaLoginPage} from './components/PwaLoginPage';
 import {ReportsPage} from './components/ReportsPage';
 import {SettingsPage} from './components/SettingsPage';
 import {getKodeAkun} from './config/lisensi';
+import {consumeCheckoutOrderFromUrl} from './utils/paymentApi';
 import {
   checkIsAdmin,
   clearCloudLocalState,
@@ -57,9 +58,15 @@ import {
 import {
   auth,
   getUserFriendlyErrorMessage,
+  reauthenticateOwnerWithGoogle,
   signInWithGoogle,
   signOutFromFirebase,
 } from './firebase';
+import {
+  clearOwnerPin,
+  isCashierDeviceModeEnabled,
+  setCashierDeviceMode,
+} from './utils/ownerSecurity';
 import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {usePWAUpdate} from './hooks/usePWAUpdate';
 import {type ThemeId} from './themes';
@@ -223,6 +230,10 @@ export default function App() {
   const [staffList, setStaffList] = useState<StaffMemberRecord[]>(() => {
     const branding = loadCachedLoginBranding();
     return loadCachedStaffList(branding.ownerUid);
+  });
+  const [isCashierDeviceMode, setIsCashierDeviceMode] = useState<boolean>(() => {
+    const branding = loadCachedLoginBranding();
+    return isCashierDeviceModeEnabled(branding.ownerUid);
   });
 
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
@@ -413,6 +424,14 @@ export default function App() {
     setOpenLicenseNonce((prev) => prev + 1);
   }, []);
 
+  useEffect(() => {
+    const returnedOrderId = consumeCheckoutOrderFromUrl();
+    if (returnedOrderId) {
+      setActiveTab('pengaturan');
+      setOpenLicenseNonce((prev) => prev + 1);
+    }
+  }, []);
+
   const handleFocusLoginScreen = useCallback(() => {
     setActiveTab('pengaturan');
     setFocusLoginNonce((prev) => prev + 1);
@@ -583,6 +602,19 @@ export default function App() {
     },
     [refreshCounts],
   );
+
+  const handleRefreshEntitlement = useCallback(async () => {
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified || !navigator.onLine) {
+      setTrialStatus(getTrialStatus());
+      return;
+    }
+    const latest = await ensureUserRootDocument(user);
+    setTrialStatus(latest);
+    if (latest.hasFullAccess) {
+      await runCloudSync(false);
+    }
+  }, [runCloudSync]);
 
   const handleOpenDemoLimit = useCallback((reason: 'transaction' | 'product') => {
     setDemoModal({isOpen: true, reason});
@@ -922,8 +954,14 @@ export default function App() {
     isSwitchingAccountRef.current = true;
     explicitSignOutRef.current = true;
     try {
+      const prevUid = firebaseUser?.uid;
       await signOutFromFirebase();
       hasRunInitialSyncForUidRef.current = null;
+      if (prevUid) {
+        clearOwnerPin(prevUid);
+        setCashierDeviceMode(prevUid, false);
+      }
+      setIsCashierDeviceMode(false);
       if (typeof window !== 'undefined') {
         window.localStorage.removeItem('kasir_esefha_has_logged_in');
         window.localStorage.removeItem('kasir_esefha_active_uid');
@@ -997,6 +1035,17 @@ export default function App() {
     setActiveTab('kasir');
     setSessionEnteredPersisted(false);
   };
+
+  const handleToggleCashierDeviceMode = (enabled: boolean) => {
+    const uid = firebaseUser?.uid || cachedBranding.ownerUid;
+    setCashierDeviceMode(uid, enabled);
+    setIsCashierDeviceMode(enabled);
+  };
+
+  useEffect(() => {
+    const uid = firebaseUser?.uid || cachedBranding.ownerUid;
+    setIsCashierDeviceMode(isCashierDeviceModeEnabled(uid));
+  }, [firebaseUser?.uid, cachedBranding.ownerUid]);
 
   const handleOnboardingSkip = () => {
     markOnboardingDone();
@@ -1096,7 +1145,11 @@ export default function App() {
           branding={cachedBranding}
           staffList={staffList}
           isSignedInOwner={Boolean(firebaseUser)}
+          ownerUid={firebaseUser?.uid ?? cachedBranding.ownerUid}
           ownerEmail={firebaseUser?.email ?? null}
+          isCashierDeviceMode={isCashierDeviceMode}
+          onToggleCashierDeviceMode={handleToggleCashierDeviceMode}
+          onVerifyOwnerGoogleForPinReset={reauthenticateOwnerWithGoogle}
           isSigningIn={isSyncingCloud}
           statusMessage={pwaLoginNotice}
           onOwnerGoogleSignIn={() => void handleGoogleSignIn(false)}
@@ -1511,6 +1564,10 @@ export default function App() {
                 activeCashier={activeCashier}
                 onSwitchCashier={isStandaloneMode ? handleSwitchCashier : undefined}
                 onOpenMonitoring={canAccessBusinessMonitoring ? handleOpenMonitoring : undefined}
+                isCashierDeviceMode={isCashierDeviceMode}
+                onToggleCashierDeviceMode={handleToggleCashierDeviceMode}
+                onVerifyOwnerGoogleForPinReset={reauthenticateOwnerWithGoogle}
+                onRefreshEntitlement={handleRefreshEntitlement}
               />
             )}
           </>

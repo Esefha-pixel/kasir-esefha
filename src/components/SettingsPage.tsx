@@ -87,6 +87,7 @@ import {ReceiptSettingsPage} from './ReceiptSettingsPage';
 import {StockSupplierPage, type StockSupplierView} from './StockSupplierPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import {EsefhaIconPreview} from './icons/EsefhaIconPreview';
+import {OwnerSecuritySection} from './OwnerSecuritySection';
 import {saveReceiptSettings} from '../utils/receiptSettings';
 
 interface SettingsPageProps {
@@ -135,6 +136,10 @@ interface SettingsPageProps {
   activeCashier?: ActiveCashierSession;
   onSwitchCashier?: () => void;
   onOpenMonitoring?: (initialSection?: 'monitoring' | 'staff') => void;
+  isCashierDeviceMode?: boolean;
+  onToggleCashierDeviceMode?: (enabled: boolean) => void;
+  onVerifyOwnerGoogleForPinReset?: () => Promise<{ok: boolean; error?: string}>;
+  onRefreshEntitlement?: () => Promise<void>;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -171,6 +176,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   activeCashier,
   onSwitchCashier,
   onOpenMonitoring,
+  isCashierDeviceMode = false,
+  onToggleCashierDeviceMode,
+  onVerifyOwnerGoogleForPinReset,
+  onRefreshEntitlement,
 }) => {
   const [namaUsaha, setNamaUsaha] = useState(settings.namaUsaha);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
@@ -223,6 +232,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     | 'cadangan'
     | 'akun'
     | 'kebijakan'
+    | 'owner_security'
     | 'reset'
     | 'hapus_akun'
     | null
@@ -259,6 +269,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       | 'cadangan'
       | 'akun'
       | 'kebijakan'
+      | 'owner_security'
       | 'reset'
       | 'hapus_akun',
   ) => {
@@ -691,6 +702,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           userUid={firebaseUser?.uid}
           isLoggedIn={Boolean(firebaseUser)}
           isDeveloper={getTrialStatus().isDeveloper || isAdminUser}
+          onRefreshEntitlement={onRefreshEntitlement}
           onBack={() => setShowLicensePage(false)}
         />
       </div>
@@ -752,6 +764,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     cadangan: 'Cadangan Data',
     akun: 'Akun & Cloud',
     kebijakan: 'Kebijakan & Ketentuan',
+    owner_security: 'Keamanan Owner',
     reset: 'Reset Data',
     hapus_akun: 'Hapus Akun & Cloud',
   };
@@ -1022,6 +1035,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 icon: Download,
                 onClick: () => openSection('cadangan'),
               })}
+              {!isStaffSession &&
+                firebaseUser &&
+                onToggleCashierDeviceMode &&
+                onVerifyOwnerGoogleForPinReset &&
+                renderMenuRow({
+                  key: 'owner_security',
+                  label: 'Keamanan Owner & Kasir',
+                  value: isCashierDeviceMode ? 'Mode Kasir' : undefined,
+                  icon: Lock,
+                  onClick: () => openSection('owner_security'),
+                })}
               {!isStaffSession &&
                 renderMenuRow({
                   key: 'reset',
@@ -2173,6 +2197,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {!isStaffSession && (
         <>
+          {activeSection === 'owner_security' &&
+            firebaseUser &&
+            onToggleCashierDeviceMode &&
+            onVerifyOwnerGoogleForPinReset && (
+              <OwnerSecuritySection
+                ownerUid={firebaseUser.uid}
+                isCashierDeviceMode={isCashierDeviceMode}
+                onToggleCashierDeviceMode={onToggleCashierDeviceMode}
+                onVerifyOwnerGoogleForPinReset={onVerifyOwnerGoogleForPinReset}
+              />
+            )}
           {activeSection === 'reset' && (
           <section className="bg-surface border border-danger-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
             <div className="px-5 py-4 border-b border-danger-line">

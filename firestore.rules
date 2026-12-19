@@ -84,11 +84,9 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'uid', 'email', 'displayName', 'trial_started_at',
           'is_lifetime_licensed', 'account_tier', 'business_expires_at',
+          'plan_code', 'paid_at', 'last_order_id', 'license_source',
           'activation_note', 'staff_count', 'createdAt', 'updatedAt'
         ])
-        && data.is_lifetime_licensed is bool
-        && (!('account_tier' in data) || data.account_tier in ['trial', 'reguler', 'bisnis'])
-        && (!('business_expires_at' in data) || data.business_expires_at == null || data.business_expires_at is timestamp)
         && (!('activation_note' in data) || (data.activation_note is string && data.activation_note.size() <= 250))
         && data.updatedAt == request.time;
     }
@@ -316,9 +314,9 @@ service cloud.firestore {
           && incoming().email == existing().email
           && incoming().displayName == existing().displayName
           && incoming().trial_started_at == existing().trial_started_at
+          && incoming().is_lifetime_licensed == existing().is_lifetime_licensed
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'is_lifetime_licensed', 'account_tier', 'business_expires_at',
             'activation_note', 'updatedAt'
           ]))
       );
@@ -336,7 +334,7 @@ service cloud.firestore {
           && isValidStoreProfile(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt is timestamp
+          && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'namaUsaha', 'logoDataUrl', 'loginBgDataUrl', 'headerBannerDataUrl',
             'alamat', 'whatsapp', 'themeId', 'cashierLayout',
@@ -389,7 +387,7 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().clientCreatedAt == existing().clientCreatedAt
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt is timestamp
+          && incoming().updatedAt == request.time
           && (
             incoming().diff(existing()).affectedKeys().hasOnly([
               'jenis', 'nama', 'kode', 'barcode', 'favorit',
@@ -433,7 +431,7 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().clientCreatedAt == existing().clientCreatedAt
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt is timestamp
+          && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'status', 'canceledAt', 'cancelReason', 'stockRestored', 'updatedAt'
           ])
@@ -457,7 +455,7 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().clientCreatedAt == existing().clientCreatedAt
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt is timestamp
+          && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'nama', 'whatsapp', 'alamat', 'catatan', 'clientUpdatedAt', 'updatedAt'
           ])
@@ -486,6 +484,18 @@ service cloud.firestore {
     match /admins/{adminId} {
       allow get: if isVerified() && request.auth.uid == adminId;
       allow list, create, update, delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        (isVerified() && resource.data.uid == request.auth.uid) || isAdmin()
+      );
+      allow list: if isAdmin() || (isVerified() && resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /payment_events/{eventId} {
+      allow read, write: if false;
     }
   }
 }
