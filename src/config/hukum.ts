@@ -100,7 +100,7 @@ export const KETENTUAN_LAYANAN: LegalDocumentConfig = {
       isi: [
         'Pengguna baru yang masuk dengan akun Google mendapatkan masa uji coba gratis selama 14 hari kalender sejak pertama kali mendaftar.',
         'Setelah masa uji coba berakhir tanpa aktivasi Akun Reguler atau Akun Bisnis, fitur pembuatan transaksi baru serta penambahan, pengubahan, dan penghapusan produk akan dikunci.',
-        'Meskipun masa uji coba telah berakhir, kamu tetap dapat membuka riwayat transaksi, melihat laporan, dan mengunduh file backup data kamu.',
+        'Meskipun masa uji coba telah berakhir, Anda tetap dapat membuka riwayat transaksi, melihat laporan, dan mengunduh file backup data Anda.',
       ],
     },
     {

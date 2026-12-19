@@ -520,13 +520,35 @@ const BUSINESS_EXPIRES_KEY = 'kasir_esefha_business_expires_at_v1';
 const LAST_APP_OPENED_KEY = 'kasir_esefha_last_app_opened_at_v1';
 const LAST_ONLINE_CHECK_KEY = 'kasir_esefha_last_online_check_at_v1';
 const IS_DEVELOPER_KEY = 'kasir_esefha_is_developer_v1';
+const TIER_OWNER_UID_KEY = 'kasir_esefha_tier_owner_uid_v1';
+const LEGACY_TRIAL_INFO_KEY = 'kasir_esefha_trial_info_v1';
+const PENDING_ORDER_KEY = 'kasir_esefha_pending_order_v1';
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 const CLOUD_WRITE_BATCH_CHUNK_SIZE = 8;
 
+function readCachedTierOwnerUid(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(TIER_OWNER_UID_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isDeveloperCached(): boolean {
   if (typeof window === 'undefined') return false;
+  const currentUid = auth.currentUser?.uid ?? null;
+  if (!currentUid) return false;
+  const cachedOwnerUid = readCachedTierOwnerUid();
+  if (cachedOwnerUid && cachedOwnerUid !== currentUid) {
+    return false;
+  }
   try {
-    return window.localStorage.getItem(IS_DEVELOPER_KEY) === '1';
+    return (
+      cachedOwnerUid === currentUid &&
+      window.localStorage.getItem(IS_DEVELOPER_KEY) === '1'
+    );
   } catch {
     return false;
   }
@@ -535,7 +557,8 @@ export function isDeveloperCached(): boolean {
 export function setDeveloperAccessCached(isDev: boolean): void {
   if (typeof window === 'undefined') return;
   try {
-    if (isDev) {
+    if (isDev && auth.currentUser?.uid) {
+      window.localStorage.setItem(TIER_OWNER_UID_KEY, auth.currentUser.uid);
       window.localStorage.setItem(IS_DEVELOPER_KEY, '1');
     } else {
       window.localStorage.removeItem(IS_DEVELOPER_KEY);
@@ -555,6 +578,9 @@ export function clearCloudLocalState(): void {
     window.localStorage.removeItem(ACCOUNT_TIER_KEY);
     window.localStorage.removeItem(BUSINESS_EXPIRES_KEY);
     window.localStorage.removeItem(IS_DEVELOPER_KEY);
+    window.localStorage.removeItem(TIER_OWNER_UID_KEY);
+    window.localStorage.removeItem(LEGACY_TRIAL_INFO_KEY);
+    window.localStorage.removeItem(PENDING_ORDER_KEY);
   } catch {
     // ignore
   }
@@ -591,7 +617,10 @@ export function cacheTrialStatusLocally(
 ): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem('kasir_esefha_trial_info_v1');
+    window.localStorage.removeItem(LEGACY_TRIAL_INFO_KEY);
+    if (auth.currentUser?.uid) {
+      window.localStorage.setItem(TIER_OWNER_UID_KEY, auth.currentUser.uid);
+    }
     window.localStorage.setItem(TRIAL_STARTED_AT_KEY, String(trialStartedAtMs));
     window.localStorage.setItem(LIFETIME_KEY, isLifetime ? '1' : '0');
     window.localStorage.setItem(ACCOUNT_TIER_KEY, accountTier);
@@ -670,18 +699,29 @@ export function getTrialStatus(): TrialStatusInfo {
     }
   }
 
-  const trialStartedAt = readStorageTimestamp(TRIAL_STARTED_AT_KEY);
-  let isLifetimeFlag = false;
-  let rawTier: string | null = null;
-  try {
-    isLifetimeFlag = window.localStorage.getItem(LIFETIME_KEY) === '1';
-    rawTier = window.localStorage.getItem(ACCOUNT_TIER_KEY);
-  } catch {
-    isLifetimeFlag = false;
-    rawTier = null;
+  const cachedOwnerUid = readCachedTierOwnerUid();
+  const isMismatchedOwner =
+    Boolean(user?.uid) && Boolean(cachedOwnerUid) && cachedOwnerUid !== user?.uid;
+
+  if (isMismatchedOwner) {
+    // Bersihkan cache tier milik akun Google lain agar tidak terbawa saat ganti akun
+    clearCloudLocalState();
   }
 
-  const businessExpiresAt = readStorageTimestamp(BUSINESS_EXPIRES_KEY);
+  const trialStartedAt = isMismatchedOwner ? null : readStorageTimestamp(TRIAL_STARTED_AT_KEY);
+  let isLifetimeFlag = false;
+  let rawTier: string | null = null;
+  if (!isMismatchedOwner) {
+    try {
+      isLifetimeFlag = window.localStorage.getItem(LIFETIME_KEY) === '1';
+      rawTier = window.localStorage.getItem(ACCOUNT_TIER_KEY);
+    } catch {
+      isLifetimeFlag = false;
+      rawTier = null;
+    }
+  }
+
+  const businessExpiresAt = isMismatchedOwner ? null : readStorageTimestamp(BUSINESS_EXPIRES_KEY);
   const accountTier: AccountTier =
     rawTier === 'bisnis'
       ? 'bisnis'
@@ -689,7 +729,7 @@ export function getTrialStatus(): TrialStatusInfo {
         ? 'reguler'
         : 'trial';
 
-  const isDeveloper = isDeveloperCached();
+  const isDeveloper = !isMismatchedOwner && isDeveloperCached();
   const isBusinessActive =
     accountTier === 'bisnis' && businessExpiresAt !== null && businessExpiresAt > now;
   const isRegularActive = accountTier === 'reguler' || isLifetimeFlag;
