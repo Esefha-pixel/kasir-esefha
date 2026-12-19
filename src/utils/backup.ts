@@ -1,9 +1,11 @@
 import {
   DEFAULT_STORE_SETTINGS,
   type AllDatabaseSnapshot,
+  type CustomerRecord,
   type PaymentMethod,
   type ProductItem,
   type ProductType,
+  type ShiftRecord,
   type StockMovementItem,
   type StockMovementType,
   type StoreSettings,
@@ -248,6 +250,79 @@ function normalizeSupplier(raw: unknown): SupplierItem | null {
   };
 }
 
+function normalizeCustomer(raw: unknown): CustomerRecord | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
+  if (typeof raw.nama !== 'string' || !raw.nama.trim()) return null;
+  const now = Date.now();
+  return {
+    id: raw.id,
+    nama: raw.nama.trim().slice(0, 100),
+    whatsapp: typeof raw.whatsapp === 'string' ? raw.whatsapp.trim().slice(0, 30) : '',
+    diskonPersen:
+      typeof raw.diskonPersen === 'number' && Number.isFinite(raw.diskonPersen)
+        ? Math.max(0, Math.min(100, Math.round(raw.diskonPersen)))
+        : 0,
+    catatan: typeof raw.catatan === 'string' ? raw.catatan.trim().slice(0, 250) : '',
+    createdAt:
+      typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : now,
+    updatedAt:
+      typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
+  };
+}
+
+function normalizeShift(raw: unknown): ShiftRecord | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
+  if (typeof raw.openedAt !== 'number' || !Number.isFinite(raw.openedAt)) return null;
+  const status = raw.status === 'closed' ? 'closed' : 'open';
+  return {
+    id: raw.id,
+    status,
+    openedAt: raw.openedAt,
+    closedAt:
+      typeof raw.closedAt === 'number' && Number.isFinite(raw.closedAt) ? raw.closedAt : null,
+    openedBy:
+      typeof raw.openedBy === 'string' && raw.openedBy.trim()
+        ? raw.openedBy.trim().slice(0, 80)
+        : 'Owner',
+    staffId: typeof raw.staffId === 'string' && raw.staffId.trim() ? raw.staffId.trim() : null,
+    openingCash:
+      typeof raw.openingCash === 'number' && Number.isFinite(raw.openingCash)
+        ? Math.max(0, Math.round(raw.openingCash))
+        : 0,
+    countedCash:
+      typeof raw.countedCash === 'number' && Number.isFinite(raw.countedCash)
+        ? Math.max(0, Math.round(raw.countedCash))
+        : null,
+    expectedCash:
+      typeof raw.expectedCash === 'number' && Number.isFinite(raw.expectedCash)
+        ? Math.max(0, Math.round(raw.expectedCash))
+        : null,
+    difference:
+      typeof raw.difference === 'number' && Number.isFinite(raw.difference)
+        ? Math.round(raw.difference)
+        : null,
+    cashSales:
+      typeof raw.cashSales === 'number' && Number.isFinite(raw.cashSales)
+        ? Math.max(0, Math.round(raw.cashSales))
+        : 0,
+    nonCashSales:
+      typeof raw.nonCashSales === 'number' && Number.isFinite(raw.nonCashSales)
+        ? Math.max(0, Math.round(raw.nonCashSales))
+        : 0,
+    totalSales:
+      typeof raw.totalSales === 'number' && Number.isFinite(raw.totalSales)
+        ? Math.max(0, Math.round(raw.totalSales))
+        : 0,
+    transactionCount:
+      typeof raw.transactionCount === 'number' && Number.isFinite(raw.transactionCount)
+        ? Math.max(0, Math.trunc(raw.transactionCount))
+        : 0,
+    note: typeof raw.note === 'string' ? raw.note.trim().slice(0, 200) : '',
+  };
+}
+
 function normalizeStockMovement(raw: unknown): StockMovementItem | null {
   if (!isRecord(raw)) return null;
   if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
@@ -393,6 +468,19 @@ function normalizeTransaction(raw: unknown): TransactionRecord {
       ? raw.staffName.trim().slice(0, 80)
       : null;
 
+  const customerId =
+    typeof raw.customerId === 'string' && raw.customerId.trim().length > 0
+      ? raw.customerId.trim().slice(0, 128)
+      : null;
+  const customerName =
+    typeof raw.customerName === 'string' && raw.customerName.trim().length > 0
+      ? raw.customerName.trim().slice(0, 100)
+      : null;
+  const shiftId =
+    typeof raw.shiftId === 'string' && raw.shiftId.trim().length > 0
+      ? raw.shiftId.trim().slice(0, 128)
+      : null;
+
   return {
     id: raw.id,
     createdAt: raw.createdAt,
@@ -409,6 +497,9 @@ function normalizeTransaction(raw: unknown): TransactionRecord {
     stockRestored,
     staffId,
     staffName,
+    customerId,
+    customerName,
+    shiftId,
   };
 }
 
@@ -492,6 +583,14 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
         .map(normalizeStockMovement)
         .filter((m): m is StockMovementItem => m !== null)
     : [];
+  const shifts = Array.isArray(parsed.data.shifts)
+    ? parsed.data.shifts.map(normalizeShift).filter((s): s is ShiftRecord => s !== null)
+    : [];
+  const customers = Array.isArray(parsed.data.customers)
+    ? parsed.data.customers
+        .map(normalizeCustomer)
+        .filter((c): c is CustomerRecord => c !== null)
+    : [];
   const rawReceiptSettings = isRecord(parsed.receiptSettings)
     ? parsed.receiptSettings
     : isRecord(parsed.data.receiptSettings)
@@ -529,6 +628,8 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
       transactions,
       suppliers,
       stockMovements,
+      shifts,
+      customers,
     },
     receiptSettings,
     displayStyle,

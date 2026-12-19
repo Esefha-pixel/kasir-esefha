@@ -57,7 +57,10 @@ export function buildWhatsAppReceiptText(
     metaLines.push(`No: ${tx.id}`);
   }
   if (receiptSettings.showCashierName) {
-    metaLines.push(`Kasir: ${RECEIPT_CASHIER_LABEL}`);
+    metaLines.push(`Kasir: ${tx.staffName?.trim() || RECEIPT_CASHIER_LABEL}`);
+  }
+  if (tx.customerName?.trim()) {
+    metaLines.push(`Pelanggan: ${tx.customerName.trim()}`);
   }
   if (receiptSettings.showDate) {
     metaLines.push(`Waktu: ${formatDateTimeId(tx.createdAt)}`);
@@ -125,6 +128,7 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
   const hasMeta =
     receiptSettings.showTransactionNumber ||
     receiptSettings.showCashierName ||
+    Boolean(transaction.customerName?.trim()) ||
     receiptSettings.showDate ||
     isCanceled;
 
@@ -180,7 +184,12 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
         <>
           <div className={`space-y-0.5 ${bodySizeClass} text-slate-700 tabular-nums`}>
             {receiptSettings.showTransactionNumber && <p>No: {transaction.id}</p>}
-            {receiptSettings.showCashierName && <p>Kasir: {RECEIPT_CASHIER_LABEL}</p>}
+            {receiptSettings.showCashierName && (
+              <p>Kasir: {transaction.staffName?.trim() || RECEIPT_CASHIER_LABEL}</p>
+            )}
+            {transaction.customerName?.trim() && (
+              <p>Pelanggan: {transaction.customerName.trim()}</p>
+            )}
             {receiptSettings.showDate && <p>Waktu: {formatDateTimeId(transaction.createdAt)}</p>}
             {isCanceled && <p className="font-bold text-red-700 pt-0.5">STATUS: DIBATALKAN</p>}
           </div>
@@ -281,6 +290,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const hasPrintMeta =
     receiptSettings.showTransactionNumber ||
     receiptSettings.showCashierName ||
+    Boolean(transaction.customerName?.trim()) ||
     receiptSettings.showDate ||
     isCanceled;
 
@@ -331,7 +341,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <>
                 <div className={`${printDetailSizeClass} space-y-0.5`}>
                   {receiptSettings.showTransactionNumber && <div>No: {transaction.id}</div>}
-                  {receiptSettings.showCashierName && <div>Kasir: {RECEIPT_CASHIER_LABEL}</div>}
+                  {receiptSettings.showCashierName && (
+                    <div>Kasir: {transaction.staffName?.trim() || RECEIPT_CASHIER_LABEL}</div>
+                  )}
+                  {transaction.customerName?.trim() && (
+                    <div>Pelanggan: {transaction.customerName.trim()}</div>
+                  )}
                   {receiptSettings.showDate && (
                     <div>Tgl: {formatDateTimeId(transaction.createdAt)}</div>
                   )}

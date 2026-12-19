@@ -31,8 +31,18 @@ import {
   type SupplierItem,
 } from '../db/indexedDb';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
+import {EsefhaIcon} from './icons/EsefhaIcon';
+import type {EsefhaIconName} from './icons/EsefhaIconRegistry';
 
 export type StockSupplierView = 'stock_in' | 'stock_out' | 'opname' | 'laporan' | 'supplier';
+
+const STOCK_VIEW_ICON_MAP: Record<StockSupplierView, EsefhaIconName> = {
+  stock_in: 'barang_masuk',
+  stock_out: 'barang_keluar',
+  opname: 'opname',
+  laporan: 'mutasi',
+  supplier: 'supplier',
+};
 
 interface StockSupplierPageProps {
   initialView: StockSupplierView;
@@ -589,11 +599,22 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
         <button
           type="button"
           onClick={onBack}
-          aria-label="Kembali ke Pengaturan"
+          aria-label="Kembali"
           className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
+        <span
+          className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+          aria-hidden="true"
+        >
+          <EsefhaIcon
+            name={STOCK_VIEW_ICON_MAP[activeView]}
+            variant="active"
+            size={20}
+            secondaryColor="var(--color-accent-secondary)"
+          />
+        </span>
         <div className="min-w-0">
           <h2 className="text-lg font-bold tracking-tight text-ink truncate">{meta.title}</h2>
           <p className="text-xs text-muted truncate">{meta.subtitle}</p>
@@ -626,6 +647,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
         })}
       </div>
 
+      <div key={activeView} className="animate-module-transition">
       {isLoading ? (
         <div className="bg-surface border border-line rounded-2xl p-6 text-center text-sm text-muted">
           Memuat data...
@@ -1395,6 +1417,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           )}
         </div>
       )}
+      </div>
 
       {/* Supplier Add/Edit Modal */}
       {showSupplierModal && (

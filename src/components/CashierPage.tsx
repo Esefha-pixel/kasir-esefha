@@ -1,10 +1,10 @@
 import {
   Banknote,
   Camera,
+  ChevronRight,
   ChevronUp,
   Landmark,
   Minus,
-  Package,
   Plus,
   QrCode,
   Search,
@@ -23,11 +23,14 @@ import {
   createTransaction,
   createTransactionId,
   DEMO_LIMITS,
+  getActiveShift,
   loadProducts,
   loadTransactions,
   type CashierLayout,
+  type CustomerRecord,
   type PaymentMethod,
   type ProductItem,
+  type ShiftRecord,
   type StoreSettings,
   type TransactionRecord,
 } from '../db/indexedDb';
@@ -35,7 +38,10 @@ import {formatRupiah, parseDigitsInput} from '../utils/format';
 import type {DisplayStylePreference} from '../utils/displayPreferences';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {BarcodeScannerModal, isBarcodeScannerSupported} from './BarcodeScannerModal';
+import {CustomersModal} from './CustomersModal';
+import {EsefhaIcon} from './icons/EsefhaIcon';
 import {ReceiptModal} from './ReceiptModal';
+import {ShiftModal} from './ShiftModal';
 
 interface CashierPageProps {
   settings: StoreSettings;
@@ -156,6 +162,10 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [totalPulseKey, setTotalPulseKey] = useState(0);
   const [completedTx, setCompletedTx] = useState<TransactionRecord | null>(null);
+  const [activeShift, setActiveShift] = useState<ShiftRecord | null>(null);
+  const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerRecord | null>(null);
+  const [isCustomerPickerOpen, setIsCustomerPickerOpen] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const topSpacerRef = useRef<HTMLDivElement | null>(null);
@@ -188,18 +198,24 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   };
 
   const refreshData = useCallback(async () => {
-    const [prodRows, txRows] = await Promise.all([loadProducts(), loadTransactions()]);
+    const [prodRows, txRows, shiftRow] = await Promise.all([
+      loadProducts(),
+      loadTransactions(),
+      getActiveShift(),
+    ]);
     setProducts(prodRows);
     setSoldCounts(computeSoldCounts(txRows));
+    setActiveShift(shiftRow);
   }, []);
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadProducts(), loadTransactions()])
-      .then(([prodRows, txRows]) => {
+    Promise.all([loadProducts(), loadTransactions(), getActiveShift()])
+      .then(([prodRows, txRows, shiftRow]) => {
         if (!active) return;
         setProducts(prodRows);
         setSoldCounts(computeSoldCounts(txRows));
+        setActiveShift(shiftRow);
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -484,6 +500,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   const clearCart = () => {
     setErrorMessage(null);
     setCart([]);
+    setSelectedCustomer(null);
     setDiscountInput('');
     setCashInput('');
     setEditingQtyId(null);
@@ -590,10 +607,14 @@ export const CashierPage: React.FC<CashierPageProps> = ({
         jumlahBayar: paymentMethod === 'tunai' ? cashReceived : grandTotal,
         staffId: activeCashier?.role === 'staff' ? activeCashier.staffId : null,
         staffName: activeCashier?.staffName ?? 'Owner',
+        customerId: selectedCustomer?.id ?? null,
+        customerName: selectedCustomer?.nama ?? null,
+        shiftId: activeShift?.id ?? null,
       });
 
       setCompletedTx(saved);
       setCart([]);
+      setSelectedCustomer(null);
       setDiscountInput('');
       setCashInput('');
       setPaymentMethod('tunai');
@@ -621,7 +642,12 @@ export const CashierPage: React.FC<CashierPageProps> = ({
     return (
       <section className="font-kasir flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
         <div className="w-14 h-14 rounded-2xl bg-accent-soft border border-accent/20 text-accent flex items-center justify-center mb-4">
-          <Package className="w-7 h-7" aria-hidden="true" />
+          <EsefhaIcon
+            name="produk"
+            variant="active"
+            size={28}
+            secondaryColor="var(--color-accent-secondary)"
+          />
         </div>
         <h2 className="text-base font-bold text-ink">Belum ada produk atau jasa</h2>
         <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted">
@@ -672,6 +698,25 @@ export const CashierPage: React.FC<CashierPageProps> = ({
             </button>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={() => setIsShiftModalOpen(true)}
+          aria-label={activeShift ? 'Kelola shift aktif atau tutup kasir' : 'Buka shift kasir'}
+          className={`ui-btn min-w-[44px] rounded-xl px-3 inline-flex items-center justify-center gap-1.5 border shadow-[0_1px_2px_rgba(23,43,77,0.03)] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+            activeShift
+              ? 'bg-ok-bg/70 border-ok-line text-ok-fg hover:opacity-90'
+              : 'bg-surface border-line text-ink hover:border-accent/45'
+          }`}
+        >
+          <EsefhaIcon
+            name="shift"
+            variant={activeShift ? 'active' : 'inactive'}
+            size={18}
+            aria-hidden={true}
+          />
+          <span className="hidden sm:inline">{activeShift ? 'Shift Aktif' : 'Shift'}</span>
+        </button>
 
         {scannerSupported && (
           <button
@@ -1240,6 +1285,57 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                       })}
                     </ul>
 
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-bold uppercase text-muted">
+                        Pelanggan / Member
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setIsCustomerPickerOpen(true)}
+                          className="flex-1 min-h-[44px] rounded-xl border border-line bg-surface-subtle/60 px-3 flex items-center justify-between gap-2 text-left hover:border-accent/45 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <EsefhaIcon
+                              name="pelanggan"
+                              variant={selectedCustomer ? 'active' : 'inactive'}
+                              size={18}
+                              className="text-accent shrink-0"
+                              aria-hidden={true}
+                            />
+                            <span className="text-xs sm:text-sm font-semibold text-ink truncate">
+                              {selectedCustomer
+                                ? `${selectedCustomer.nama}${
+                                    selectedCustomer.diskonPersen > 0
+                                      ? ` · Diskon ${selectedCustomer.diskonPersen}%`
+                                      : ''
+                                  }`
+                                : 'Pelanggan Umum (Pilih Member)'}
+                            </span>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+                        </button>
+                        {selectedCustomer && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCustomer(null);
+                              if (
+                                discountMode === 'persen' &&
+                                discountInput === String(selectedCustomer.diskonPersen)
+                              ) {
+                                setDiscountInput('');
+                              }
+                            }}
+                            aria-label="Hapus pelanggan terpilih"
+                            className="min-h-[44px] min-w-[44px] rounded-xl border border-line bg-surface flex items-center justify-center text-muted hover:text-danger-fg cursor-pointer shrink-0"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <label htmlFor="kasir-diskon" className="text-xs font-bold uppercase text-muted">
@@ -1481,6 +1577,38 @@ export const CashierPage: React.FC<CashierPageProps> = ({
           showSuccessBanner
           closeLabel="Transaksi Baru"
           onClose={() => setCompletedTx(null)}
+        />
+      )}
+
+      {isCustomerPickerOpen && (
+        <CustomersModal
+          mode="pick"
+          selectedCustomerId={selectedCustomer?.id ?? null}
+          onSelectCustomer={(customer) => {
+            setSelectedCustomer(customer);
+            if (customer && customer.diskonPersen > 0) {
+              setDiscountMode('persen');
+              setDiscountInput(String(customer.diskonPersen));
+            } else if (!customer && selectedCustomer && selectedCustomer.diskonPersen > 0) {
+              setDiscountInput('');
+            }
+          }}
+          onClose={() => setIsCustomerPickerOpen(false)}
+        />
+      )}
+
+      {isShiftModalOpen && (
+        <ShiftModal
+          openedByLabel={
+            activeCashier?.role === 'staff'
+              ? activeCashier.staffName
+              : activeCashier?.role === 'demo'
+                ? 'Demo'
+                : 'Owner'
+          }
+          staffId={activeCashier?.role === 'staff' ? activeCashier.staffId : null}
+          onShiftUpdated={() => void refreshData()}
+          onClose={() => setIsShiftModalOpen(false)}
         />
       )}
     </div>

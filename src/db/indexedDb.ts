@@ -191,6 +191,9 @@ export interface TransactionRecord {
   stockRestored?: boolean;
   staffId?: string | null;
   staffName?: string | null;
+  customerId?: string | null;
+  customerName?: string | null;
+  shiftId?: string | null;
 }
 
 export interface CreateTransactionInput {
@@ -204,6 +207,55 @@ export interface CreateTransactionInput {
   jumlahBayar: number;
   staffId?: string | null;
   staffName?: string | null;
+  customerId?: string | null;
+  customerName?: string | null;
+  shiftId?: string | null;
+}
+
+export type ShiftStatus = 'open' | 'closed';
+
+export interface ShiftRecord {
+  id: string;
+  status: ShiftStatus;
+  openedAt: number;
+  closedAt: number | null;
+  openedBy: string;
+  staffId: string | null;
+  openingCash: number;
+  countedCash: number | null;
+  expectedCash: number | null;
+  difference: number | null;
+  cashSales: number;
+  nonCashSales: number;
+  totalSales: number;
+  transactionCount: number;
+  note: string;
+}
+
+export interface ShiftLiveStats {
+  cashSales: number;
+  nonCashSales: number;
+  totalSales: number;
+  transactionCount: number;
+  expectedCash: number;
+}
+
+export interface CustomerRecord {
+  id: string;
+  nama: string;
+  whatsapp: string;
+  diskonPersen: number;
+  catatan: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CustomerInput {
+  id?: string;
+  nama: string;
+  whatsapp: string;
+  diskonPersen: number;
+  catatan: string;
 }
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
@@ -220,12 +272,14 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
 };
 
 const DB_NAME = 'kasir_esefha_db';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const STORE_SETTINGS = 'settings';
 const STORE_PRODUCTS = 'products';
 const STORE_TRANSACTIONS = 'transactions';
 const STORE_SUPPLIERS = 'suppliers';
 const STORE_STOCK_MOVEMENTS = 'stock_movements';
+const STORE_SHIFTS = 'shifts';
+const STORE_CUSTOMERS = 'customers';
 const SETTINGS_KEY = 'store_profile';
 
 export type LocalChangeEvent =
@@ -314,6 +368,14 @@ function openDatabase(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS)) {
         const movementStore = db.createObjectStore(STORE_STOCK_MOVEMENTS, {keyPath: 'id'});
         movementStore.createIndex('createdAt', 'createdAt', {unique: false});
+      }
+      if (!db.objectStoreNames.contains(STORE_SHIFTS)) {
+        const shiftStore = db.createObjectStore(STORE_SHIFTS, {keyPath: 'id'});
+        shiftStore.createIndex('openedAt', 'openedAt', {unique: false});
+      }
+      if (!db.objectStoreNames.contains(STORE_CUSTOMERS)) {
+        const customerStore = db.createObjectStore(STORE_CUSTOMERS, {keyPath: 'id'});
+        customerStore.createIndex('updatedAt', 'updatedAt', {unique: false});
       }
     };
 
@@ -722,6 +784,9 @@ export async function createTransaction(
             stockRestored: false,
             staffId: input.staffId ?? null,
             staffName: input.staffName ?? null,
+            customerId: input.customerId ?? null,
+            customerName: input.customerName ?? null,
+            shiftId: input.shiftId ?? null,
           };
 
           for (const updatedProduct of productsToUpdate) {
@@ -996,6 +1061,8 @@ export interface AllDatabaseSnapshot {
   transactions: TransactionRecord[];
   suppliers?: SupplierItem[];
   stockMovements?: StockMovementItem[];
+  shifts?: ShiftRecord[];
+  customers?: CustomerRecord[];
 }
 
 export async function loadSuppliers(): Promise<SupplierItem[]> {
@@ -1533,7 +1600,15 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
   const db = await openDatabase();
   return await new Promise<AllDatabaseSnapshot>((resolve, reject) => {
     const tx = db.transaction(
-      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS, STORE_SUPPLIERS, STORE_STOCK_MOVEMENTS],
+      [
+        STORE_SETTINGS,
+        STORE_PRODUCTS,
+        STORE_TRANSACTIONS,
+        STORE_SUPPLIERS,
+        STORE_STOCK_MOVEMENTS,
+        STORE_SHIFTS,
+        STORE_CUSTOMERS,
+      ],
       'readonly',
     );
     const settingsStore = tx.objectStore(STORE_SETTINGS);
@@ -1541,12 +1616,16 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
     const txStore = tx.objectStore(STORE_TRANSACTIONS);
     const supplierStore = tx.objectStore(STORE_SUPPLIERS);
     const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
+    const shiftStore = tx.objectStore(STORE_SHIFTS);
+    const customerStore = tx.objectStore(STORE_CUSTOMERS);
 
     let settingsResult: Partial<StoreSettings> | undefined;
     let productsResult: ProductItem[] = [];
     let transactionsResult: TransactionRecord[] = [];
     let suppliersResult: SupplierItem[] = [];
     let movementsResult: StockMovementItem[] = [];
+    let shiftsResult: ShiftRecord[] = [];
+    let customersResult: CustomerRecord[] = [];
 
     const reqSettings = settingsStore.get(SETTINGS_KEY);
     reqSettings.onsuccess = () => {
@@ -1581,6 +1660,18 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
         : [];
     };
 
+    const reqShifts = shiftStore.getAll();
+    reqShifts.onsuccess = () => {
+      shiftsResult = Array.isArray(reqShifts.result) ? (reqShifts.result as ShiftRecord[]) : [];
+    };
+
+    const reqCustomers = customerStore.getAll();
+    reqCustomers.onsuccess = () => {
+      customersResult = Array.isArray(reqCustomers.result)
+        ? (reqCustomers.result as CustomerRecord[])
+        : [];
+    };
+
     tx.onerror = () => reject(tx.error ?? new Error('Gagal membaca data untuk backup.'));
     tx.onabort = () => reject(new Error('Pembacaan data backup dibatalkan.'));
     tx.oncomplete = () => {
@@ -1593,6 +1684,8 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
         transactions: [...transactionsResult].sort((a, b) => b.createdAt - a.createdAt),
         suppliers: [...suppliersResult].sort((a, b) => a.nama.localeCompare(b.nama, 'id')),
         stockMovements: [...movementsResult].sort((a, b) => b.createdAt - a.createdAt),
+        shifts: [...shiftsResult].sort((a, b) => b.openedAt - a.openedAt),
+        customers: [...customersResult].sort((a, b) => a.nama.localeCompare(b.nama, 'id')),
       });
     };
   });
@@ -1604,7 +1697,15 @@ export async function restoreAllDataSnapshot(
   const db = await openDatabase();
   return await new Promise<StoreSettings>((resolve, reject) => {
     const tx = db.transaction(
-      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS, STORE_SUPPLIERS, STORE_STOCK_MOVEMENTS],
+      [
+        STORE_SETTINGS,
+        STORE_PRODUCTS,
+        STORE_TRANSACTIONS,
+        STORE_SUPPLIERS,
+        STORE_STOCK_MOVEMENTS,
+        STORE_SHIFTS,
+        STORE_CUSTOMERS,
+      ],
       'readwrite',
     );
     const settingsStore = tx.objectStore(STORE_SETTINGS);
@@ -1612,6 +1713,8 @@ export async function restoreAllDataSnapshot(
     const txStore = tx.objectStore(STORE_TRANSACTIONS);
     const supplierStore = tx.objectStore(STORE_SUPPLIERS);
     const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
+    const shiftStore = tx.objectStore(STORE_SHIFTS);
+    const customerStore = tx.objectStore(STORE_CUSTOMERS);
 
     let settled = false;
     const fail = (err: Error) => {
@@ -1652,6 +1755,8 @@ export async function restoreAllDataSnapshot(
       txStore.clear();
       supplierStore.clear();
       movementStore.clear();
+      shiftStore.clear();
+      customerStore.clear();
 
       settingsStore.put({
         ...snapshot.settings,
@@ -1672,6 +1777,14 @@ export async function restoreAllDataSnapshot(
 
       for (const movement of snapshot.stockMovements ?? []) {
         movementStore.put(movement);
+      }
+
+      for (const shift of snapshot.shifts ?? []) {
+        shiftStore.put(shift);
+      }
+
+      for (const customer of snapshot.customers ?? []) {
+        customerStore.put(customer);
       }
     } catch {
       fail(new Error('Terjadi kesalahan saat menulis data backup. Data lama tetap utuh.'));
@@ -1781,8 +1894,8 @@ export async function resetStoreData(mode: ResetMode): Promise<void> {
   const db = await openDatabase();
   const stores =
     mode === 'transactions_only'
-      ? [STORE_TRANSACTIONS]
-      : [STORE_TRANSACTIONS, STORE_PRODUCTS, STORE_STOCK_MOVEMENTS];
+      ? [STORE_TRANSACTIONS, STORE_SHIFTS]
+      : [STORE_TRANSACTIONS, STORE_PRODUCTS, STORE_STOCK_MOVEMENTS, STORE_SHIFTS, STORE_CUSTOMERS];
 
   return await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(stores, 'readwrite');
@@ -1811,9 +1924,11 @@ export async function resetStoreData(mode: ResetMode): Promise<void> {
 
     try {
       tx.objectStore(STORE_TRANSACTIONS).clear();
+      tx.objectStore(STORE_SHIFTS).clear();
       if (mode === 'transactions_and_products') {
         tx.objectStore(STORE_PRODUCTS).clear();
         tx.objectStore(STORE_STOCK_MOVEMENTS).clear();
+        tx.objectStore(STORE_CUSTOMERS).clear();
       }
     } catch {
       if (!settled) {
@@ -1919,6 +2034,14 @@ function openDatabaseByName(dbName: string): Promise<IDBDatabase> {
         const movementStore = db.createObjectStore(STORE_STOCK_MOVEMENTS, {keyPath: 'id'});
         movementStore.createIndex('createdAt', 'createdAt', {unique: false});
       }
+      if (!db.objectStoreNames.contains(STORE_SHIFTS)) {
+        const shiftStore = db.createObjectStore(STORE_SHIFTS, {keyPath: 'id'});
+        shiftStore.createIndex('openedAt', 'openedAt', {unique: false});
+      }
+      if (!db.objectStoreNames.contains(STORE_CUSTOMERS)) {
+        const customerStore = db.createObjectStore(STORE_CUSTOMERS, {keyPath: 'id'});
+        customerStore.createIndex('updatedAt', 'updatedAt', {unique: false});
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('Gagal membuka IndexedDB'));
@@ -1956,7 +2079,15 @@ export async function getDemoMigrationSummary(): Promise<DemoMigrationSummary> {
   const db = await openDatabaseByName('kasir_esefha_db_demo');
   const snapshot = await new Promise<AllDatabaseSnapshot>((resolve, reject) => {
     const tx = db.transaction(
-      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS, STORE_SUPPLIERS, STORE_STOCK_MOVEMENTS],
+      [
+        STORE_SETTINGS,
+        STORE_PRODUCTS,
+        STORE_TRANSACTIONS,
+        STORE_SUPPLIERS,
+        STORE_STOCK_MOVEMENTS,
+        STORE_SHIFTS,
+        STORE_CUSTOMERS,
+      ],
       'readonly',
     );
     let settingsResult: Partial<StoreSettings> | undefined;
@@ -1964,6 +2095,8 @@ export async function getDemoMigrationSummary(): Promise<DemoMigrationSummary> {
     let transactionsResult: TransactionRecord[] = [];
     let suppliersResult: SupplierItem[] = [];
     let movementsResult: StockMovementItem[] = [];
+    let shiftsResult: ShiftRecord[] = [];
+    let customersResult: CustomerRecord[] = [];
 
     tx.objectStore(STORE_SETTINGS).get(SETTINGS_KEY).onsuccess = (ev) => {
       settingsResult = (ev.target as IDBRequest).result as Partial<StoreSettings> | undefined;
@@ -1984,6 +2117,14 @@ export async function getDemoMigrationSummary(): Promise<DemoMigrationSummary> {
       const res = (ev.target as IDBRequest).result;
       movementsResult = Array.isArray(res) ? (res as StockMovementItem[]) : [];
     };
+    tx.objectStore(STORE_SHIFTS).getAll().onsuccess = (ev) => {
+      const res = (ev.target as IDBRequest).result;
+      shiftsResult = Array.isArray(res) ? (res as ShiftRecord[]) : [];
+    };
+    tx.objectStore(STORE_CUSTOMERS).getAll().onsuccess = (ev) => {
+      const res = (ev.target as IDBRequest).result;
+      customersResult = Array.isArray(res) ? (res as CustomerRecord[]) : [];
+    };
 
     tx.onerror = () => reject(tx.error ?? new Error('Gagal membaca data demo.'));
     tx.onabort = () => reject(new Error('Pembacaan data demo dibatalkan.'));
@@ -1995,6 +2136,8 @@ export async function getDemoMigrationSummary(): Promise<DemoMigrationSummary> {
         transactions: transactionsResult,
         suppliers: suppliersResult,
         stockMovements: movementsResult,
+        shifts: shiftsResult,
+        customers: customersResult,
       });
     };
   });
@@ -2012,7 +2155,15 @@ export async function clearDemoDatabase(): Promise<StoreSettings> {
   const db = await openDatabaseByName('kasir_esefha_db_demo');
   return await new Promise<StoreSettings>((resolve, reject) => {
     const tx = db.transaction(
-      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS, STORE_SUPPLIERS, STORE_STOCK_MOVEMENTS],
+      [
+        STORE_SETTINGS,
+        STORE_PRODUCTS,
+        STORE_TRANSACTIONS,
+        STORE_SUPPLIERS,
+        STORE_STOCK_MOVEMENTS,
+        STORE_SHIFTS,
+        STORE_CUSTOMERS,
+      ],
       'readwrite',
     );
     let settled = false;
@@ -2043,6 +2194,8 @@ export async function clearDemoDatabase(): Promise<StoreSettings> {
       tx.objectStore(STORE_TRANSACTIONS).clear();
       tx.objectStore(STORE_SUPPLIERS).clear();
       tx.objectStore(STORE_STOCK_MOVEMENTS).clear();
+      tx.objectStore(STORE_SHIFTS).clear();
+      tx.objectStore(STORE_CUSTOMERS).clear();
       tx.objectStore(STORE_SETTINGS).put({...DEFAULT_STORE_SETTINGS});
     } catch {
       if (!settled) {
@@ -2101,4 +2254,294 @@ export async function mergeDemoDataIntoCurrentDatabase(
 
 export async function clearAllLocalDataForAccountSwitch(): Promise<StoreSettings> {
   return clearDemoDatabase();
+}
+
+export function computeShiftLiveStats(
+  shift: ShiftRecord,
+  transactions: TransactionRecord[],
+): ShiftLiveStats {
+  let cashSales = 0;
+  let nonCashSales = 0;
+  let transactionCount = 0;
+
+  for (const tx of transactions) {
+    if (tx.status === 'dibatalkan') continue;
+    const belongsToShift =
+      tx.shiftId === shift.id ||
+      (!tx.shiftId && tx.createdAt >= shift.openedAt && (shift.closedAt === null || tx.createdAt <= shift.closedAt));
+    if (!belongsToShift) continue;
+
+    const total = Math.max(0, Math.round(tx.total));
+    if (tx.metodePembayaran === 'tunai') {
+      cashSales += total;
+    } else {
+      nonCashSales += total;
+    }
+    transactionCount += 1;
+  }
+
+  return {
+    cashSales,
+    nonCashSales,
+    totalSales: cashSales + nonCashSales,
+    transactionCount,
+    expectedCash: Math.max(0, Math.round(shift.openingCash)) + cashSales,
+  };
+}
+
+export async function loadShifts(): Promise<ShiftRecord[]> {
+  try {
+    const db = await openDatabase();
+    return await new Promise<ShiftRecord[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_SHIFTS, 'readonly');
+      const req = tx.objectStore(STORE_SHIFTS).getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as ShiftRecord[]) : [];
+        resolve([...rows].sort((a, b) => b.openedAt - a.openedAt));
+      };
+      req.onerror = () => reject(req.error ?? new Error('Gagal membaca daftar shift'));
+      tx.oncomplete = () => db.close();
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function getActiveShift(): Promise<ShiftRecord | null> {
+  const shifts = await loadShifts();
+  return shifts.find((s) => s.status === 'open') ?? null;
+}
+
+export async function openShift(input: {
+  openingCash: number;
+  openedBy: string;
+  staffId?: string | null;
+  note?: string;
+}): Promise<ShiftRecord> {
+  const db = await openDatabase();
+  return await new Promise<ShiftRecord>((resolve, reject) => {
+    const tx = db.transaction(STORE_SHIFTS, 'readwrite');
+    const store = tx.objectStore(STORE_SHIFTS);
+    const getAllReq = store.getAll();
+    let settled = false;
+
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      try {
+        tx.abort();
+      } catch {
+        // ignore
+      }
+      reject(new Error(message));
+    };
+
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Pembukaan shift dibatalkan.'));
+      }
+    };
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error ?? new Error('Gagal membuka shift.'));
+      }
+    };
+    tx.oncomplete = () => db.close();
+
+    getAllReq.onerror = () => fail('Gagal memeriksa shift aktif.');
+    getAllReq.onsuccess = () => {
+      const rows = Array.isArray(getAllReq.result) ? (getAllReq.result as ShiftRecord[]) : [];
+      if (rows.some((s) => s.status === 'open')) {
+        fail('Masih ada shift kasir yang aktif. Tutup shift sebelumnya terlebih dahulu.');
+        return;
+      }
+
+      const now = Date.now();
+      const record: ShiftRecord = {
+        id: generateUniqueId('shf'),
+        status: 'open',
+        openedAt: now,
+        closedAt: null,
+        openedBy: input.openedBy.trim().slice(0, 80) || 'Owner',
+        staffId: input.staffId ?? null,
+        openingCash: Math.max(0, Math.round(input.openingCash)),
+        countedCash: null,
+        expectedCash: null,
+        difference: null,
+        cashSales: 0,
+        nonCashSales: 0,
+        totalSales: 0,
+        transactionCount: 0,
+        note: (input.note ?? '').trim().slice(0, 200),
+      };
+
+      const putReq = store.put(record);
+      putReq.onerror = () => fail('Gagal menyimpan shift baru.');
+      putReq.onsuccess = () => {
+        settled = true;
+        resolve(record);
+      };
+    };
+  });
+}
+
+export async function closeShift(input: {
+  shiftId: string;
+  countedCash: number;
+  note?: string;
+}): Promise<ShiftRecord> {
+  const db = await openDatabase();
+  return await new Promise<ShiftRecord>((resolve, reject) => {
+    const tx = db.transaction([STORE_SHIFTS, STORE_TRANSACTIONS], 'readwrite');
+    const shiftStore = tx.objectStore(STORE_SHIFTS);
+    const txStore = tx.objectStore(STORE_TRANSACTIONS);
+    let settled = false;
+
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      try {
+        tx.abort();
+      } catch {
+        // ignore
+      }
+      reject(new Error(message));
+    };
+
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Penutupan shift dibatalkan.'));
+      }
+    };
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error ?? new Error('Gagal menutup shift.'));
+      }
+    };
+    tx.oncomplete = () => db.close();
+
+    const getShiftReq = shiftStore.get(input.shiftId);
+    getShiftReq.onerror = () => fail('Gagal membaca data shift.');
+    getShiftReq.onsuccess = () => {
+      const shift = getShiftReq.result as ShiftRecord | undefined;
+      if (!shift) {
+        fail('Data shift tidak ditemukan.');
+        return;
+      }
+      if (shift.status === 'closed') {
+        fail('Shift ini sudah ditutup.');
+        return;
+      }
+
+      const getTxReq = txStore.getAll();
+      getTxReq.onerror = () => fail('Gagal menghitung transaksi shift.');
+      getTxReq.onsuccess = () => {
+        const now = Date.now();
+        const txRows = Array.isArray(getTxReq.result) ? (getTxReq.result as TransactionRecord[]) : [];
+        const tempClosed: ShiftRecord = {...shift, closedAt: now};
+        const liveStats = computeShiftLiveStats(tempClosed, txRows);
+        const countedCash = Math.max(0, Math.round(input.countedCash));
+        const difference = countedCash - liveStats.expectedCash;
+        const cleanNote = (input.note ?? shift.note ?? '').trim().slice(0, 200);
+
+        const updated: ShiftRecord = {
+          ...shift,
+          status: 'closed',
+          closedAt: now,
+          countedCash,
+          expectedCash: liveStats.expectedCash,
+          difference,
+          cashSales: liveStats.cashSales,
+          nonCashSales: liveStats.nonCashSales,
+          totalSales: liveStats.totalSales,
+          transactionCount: liveStats.transactionCount,
+          note: cleanNote,
+        };
+
+        const putReq = shiftStore.put(updated);
+        putReq.onerror = () => fail('Gagal menyimpan penutupan shift.');
+        putReq.onsuccess = () => {
+          settled = true;
+          resolve(updated);
+        };
+      };
+    };
+  });
+}
+
+export async function loadCustomers(): Promise<CustomerRecord[]> {
+  try {
+    const db = await openDatabase();
+    return await new Promise<CustomerRecord[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_CUSTOMERS, 'readonly');
+      const req = tx.objectStore(STORE_CUSTOMERS).getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as CustomerRecord[]) : [];
+        resolve([...rows].sort((a, b) => a.nama.localeCompare(b.nama, 'id')));
+      };
+      req.onerror = () => reject(req.error ?? new Error('Gagal membaca daftar pelanggan'));
+      tx.oncomplete = () => db.close();
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveCustomer(input: CustomerInput): Promise<CustomerRecord> {
+  const cleanName = input.nama.trim().slice(0, 100);
+  if (!cleanName) {
+    throw new Error('Nama pelanggan wajib diisi.');
+  }
+  const cleanDiscount = Number.isFinite(input.diskonPersen)
+    ? Math.max(0, Math.min(100, Math.round(input.diskonPersen)))
+    : 0;
+  const now = Date.now();
+  const db = await openDatabase();
+
+  return await new Promise<CustomerRecord>((resolve, reject) => {
+    const tx = db.transaction(STORE_CUSTOMERS, 'readwrite');
+    const store = tx.objectStore(STORE_CUSTOMERS);
+
+    const finalize = (existingCreatedAt?: number) => {
+      const record: CustomerRecord = {
+        id: input.id ?? generateUniqueId('cust'),
+        nama: cleanName,
+        whatsapp: input.whatsapp.trim().slice(0, 30),
+        diskonPersen: cleanDiscount,
+        catatan: input.catatan.trim().slice(0, 250),
+        createdAt: existingCreatedAt ?? now,
+        updatedAt: now,
+      };
+      const putReq = store.put(record);
+      putReq.onsuccess = () => resolve(record);
+      putReq.onerror = () => reject(putReq.error ?? new Error('Gagal menyimpan pelanggan.'));
+    };
+
+    if (input.id) {
+      const getReq = store.get(input.id);
+      getReq.onsuccess = () => {
+        const existing = getReq.result as CustomerRecord | undefined;
+        finalize(existing?.createdAt);
+      };
+      getReq.onerror = () => finalize();
+    } else {
+      finalize();
+    }
+    tx.oncomplete = () => db.close();
+  });
+}
+
+export async function deleteCustomer(id: string): Promise<void> {
+  const db = await openDatabase();
+  return await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_CUSTOMERS, 'readwrite');
+    const req = tx.objectStore(STORE_CUSTOMERS).delete(id);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error ?? new Error('Gagal menghapus pelanggan.'));
+    tx.oncomplete = () => db.close();
+  });
 }

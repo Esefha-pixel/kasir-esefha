@@ -1,21 +1,15 @@
 import type {User} from 'firebase/auth';
 import {
   AlertTriangle,
-  ArrowDownLeft,
   ArrowLeft,
-  ArrowUpRight,
-  Award,
-  BarChart3,
   Camera,
   Check,
   CheckCircle2,
   ChevronRight,
-  ClipboardCheck,
   Cloud,
   Download,
   ExternalLink,
   FileText,
-  HelpCircle,
   Image as ImageIcon,
   LayoutGrid,
   List,
@@ -28,7 +22,6 @@ import {
   Moon,
   Package,
   Phone,
-  ReceiptText,
   RefreshCw,
   RotateCcw,
   Shield,
@@ -36,7 +29,6 @@ import {
   Store,
   Sun,
   Trash2,
-  Truck,
   Type,
   Upload,
   WifiOff,
@@ -80,14 +72,17 @@ import {
   type DisplayStylePreference,
   type FontSizePreference,
 } from '../utils/displayPreferences';
+import {CustomersModal} from './CustomersModal';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
 import {PWAInstallButton} from './PWAInstallButton';
 import {ReceiptSettingsPage} from './ReceiptSettingsPage';
+import {ShiftModal} from './ShiftModal';
 import {StockSupplierPage, type StockSupplierView} from './StockSupplierPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import {EsefhaIconPreview} from './icons/EsefhaIconPreview';
+import type {EsefhaIconName} from './icons/EsefhaIconRegistry';
 import {OwnerSecuritySection} from './OwnerSecuritySection';
 import {saveReceiptSettings} from '../utils/receiptSettings';
 
@@ -141,6 +136,13 @@ interface SettingsPageProps {
   onToggleCashierDeviceMode?: (enabled: boolean) => void;
   onVerifyOwnerGoogleForPinReset?: () => Promise<{ok: boolean; error?: string}>;
   onRefreshEntitlement?: () => Promise<void>;
+  stockViewRequest?: {
+    view: StockSupplierView;
+    nonce: number;
+    returnToBeranda?: boolean;
+  } | null;
+  onConsumeStockViewRequest?: () => void;
+  onReturnToBeranda?: () => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -181,6 +183,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onToggleCashierDeviceMode,
   onVerifyOwnerGoogleForPinReset,
   onRefreshEntitlement,
+  stockViewRequest = null,
+  onConsumeStockViewRequest,
+  onReturnToBeranda,
 }) => {
   const [namaUsaha, setNamaUsaha] = useState(settings.namaUsaha);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
@@ -244,6 +249,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [showLicensePage, setShowLicensePage] = useState(false);
   const [showReceiptSettingsPage, setShowReceiptSettingsPage] = useState(false);
   const [activeStockView, setActiveStockView] = useState<StockSupplierView | null>(null);
+  const [returnToBerandaOnStockBack, setReturnToBerandaOnStockBack] = useState(false);
+  const [showCustomersModal, setShowCustomersModal] = useState(false);
+  const [showShiftModal, setShowShiftModal] = useState(false);
   const [showIconPreviewPage, setShowIconPreviewPage] = useState(false);
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocType | null>(null);
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
@@ -310,6 +318,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       }, 60);
     }
   }, [focusLoginNonce, onConsumeFocusLoginNonce]);
+
+  useEffect(() => {
+    if (stockViewRequest && stockViewRequest.nonce > 0) {
+      setShowLicensePage(false);
+      setShowReceiptSettingsPage(false);
+      setShowIconPreviewPage(false);
+      setActiveLegalDoc(null);
+      setActiveSection(null);
+      setActiveStockView(stockViewRequest.view);
+      setReturnToBerandaOnStockBack(Boolean(stockViewRequest.returnToBeranda));
+      onConsumeStockViewRequest?.();
+    }
+  }, [stockViewRequest, onConsumeStockViewRequest]);
 
   useEffect(() => {
     if (!firebaseUser) {
@@ -761,7 +782,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   if (activeLegalDoc) {
     return (
-      <div className="font-kasir">
+      <div className="font-kasir animate-module-transition">
         <LegalPage
           docType={activeLegalDoc}
           onChangeDocType={setActiveLegalDoc}
@@ -773,7 +794,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   if (showLicensePage) {
     return (
-      <div className="font-kasir">
+      <div className="font-kasir animate-module-transition">
         <LicensePage
           namaUsaha={settings.namaUsaha}
           userUid={firebaseUser?.uid}
@@ -788,7 +809,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   if (showReceiptSettingsPage) {
     return (
-      <div className="font-kasir">
+      <div className="font-kasir animate-module-transition">
         <ReceiptSettingsPage
           settings={settings}
           onBack={() => setShowReceiptSettingsPage(false)}
@@ -799,11 +820,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   if (activeStockView && activeCashier?.role !== 'staff') {
     return (
-      <div className="font-kasir">
+      <div className="font-kasir animate-module-transition">
         <StockSupplierPage
           initialView={activeStockView}
           storeName={settings.namaUsaha}
-          onBack={() => setActiveStockView(null)}
+          onBack={() => {
+            const shouldReturnBeranda = returnToBerandaOnStockBack;
+            setActiveStockView(null);
+            setReturnToBerandaOnStockBack(false);
+            if (shouldReturnBeranda) {
+              onReturnToBeranda?.();
+            }
+          }}
         />
       </div>
     );
@@ -811,7 +839,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   if (showIconPreviewPage) {
     return (
-      <div className="font-kasir">
+      <div className="font-kasir animate-module-transition">
         <EsefhaIconPreview onBack={() => setShowIconPreviewPage(false)} />
       </div>
     );
@@ -864,15 +892,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               ? `Trial ${Math.max(0, currentTrialDays)} hr`
               : 'Demo';
 
+  const shiftActorLabel =
+    activeCashier?.role === 'staff'
+      ? activeCashier.staffName || 'Kasir'
+      : activeCashier?.role === 'demo'
+        ? 'Demo'
+        : 'Owner';
+
   const renderMenuRow = (item: {
     key: string;
     label: string;
     value?: string;
-    icon: React.ComponentType<{className?: string}>;
+    iconName?: EsefhaIconName;
+    icon?: React.ComponentType<{className?: string}>;
     danger?: boolean;
     onClick: () => void;
   }) => {
-    const Icon = item.icon;
+    const FallbackIcon = item.icon;
     return (
       <button
         key={item.key}
@@ -889,7 +925,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             }`}
             aria-hidden="true"
           >
-            <Icon className="w-4 h-4" />
+            {item.iconName ? (
+              <EsefhaIcon
+                name={item.iconName}
+                variant="active"
+                size={18}
+                className="w-[18px] h-[18px]"
+                aria-hidden={true}
+              />
+            ) : FallbackIcon ? (
+              <FallbackIcon className="w-4 h-4" />
+            ) : null}
           </span>
           <span
             className={`text-sm font-semibold truncate ${
@@ -918,59 +964,64 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   return (
-    <div className="font-kasir ui-stack">
+    <div key={activeSection ?? 'menu'} className="font-kasir ui-stack animate-module-transition">
       {activeSection === null ? (
         <>
-          {(!isStaffSession || Boolean(onSwitchCashier)) && (
-            <div className="space-y-1.5">
-              <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
-                Akun &amp; Paket
-              </p>
-              <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-                {!isStaffSession &&
-                  renderMenuRow({
-                    key: 'lisensi',
-                    label: 'Lisensi',
-                    value: shortLicenseBadge,
-                    icon: Award,
-                    onClick: () => setShowLicensePage(true),
-                  })}
-                {hasFullAccess &&
-                  !isStaffSession &&
-                  onOpenMonitoring &&
-                  renderMenuRow({
-                    key: 'monitoring',
-                    label: 'Monitoring & Staff',
-                    icon: BarChart3,
-                    onClick: () => onOpenMonitoring('monitoring'),
-                  })}
-                {!isStaffSession &&
-                  renderMenuRow({
-                    key: 'akun',
-                    label: 'Akun & Cloud',
-                    value: firebaseUser ? 'Terhubung' : undefined,
-                    icon: Cloud,
-                    onClick: () => openSection('akun'),
-                  })}
-                {isAdminUser &&
-                  onOpenAdmin &&
-                  renderMenuRow({
-                    key: 'admin',
-                    label: 'Dashboard Admin',
-                    icon: ShieldCheck,
-                    onClick: onOpenAdmin,
-                  })}
-                {onSwitchCashier &&
-                  renderMenuRow({
-                    key: 'shift',
-                    label: 'Ganti Shift',
-                    value: activeCashier?.staffName || undefined,
-                    icon: LogOut,
-                    onClick: onSwitchCashier,
-                  })}
-              </div>
+          <div className="space-y-1.5">
+            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+              Akun &amp; Shift
+            </p>
+            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+              {!isStaffSession &&
+                renderMenuRow({
+                  key: 'lisensi',
+                  label: 'Lisensi',
+                  value: shortLicenseBadge,
+                  iconName: 'lisensi',
+                  onClick: () => setShowLicensePage(true),
+                })}
+              {hasFullAccess &&
+                !isStaffSession &&
+                onOpenMonitoring &&
+                renderMenuRow({
+                  key: 'monitoring',
+                  label: 'Monitoring & Staff',
+                  iconName: 'monitoring',
+                  onClick: () => onOpenMonitoring('monitoring'),
+                })}
+              {!isStaffSession &&
+                renderMenuRow({
+                  key: 'akun',
+                  label: 'Akun & Cloud',
+                  value: firebaseUser ? 'Terhubung' : undefined,
+                  iconName: 'akun',
+                  onClick: () => openSection('akun'),
+                })}
+              {renderMenuRow({
+                key: 'shift_laci',
+                label: 'Shift & Laci Kasir',
+                value: 'Buka / Tutup',
+                iconName: 'shift',
+                onClick: () => setShowShiftModal(true),
+              })}
+              {isAdminUser &&
+                onOpenAdmin &&
+                renderMenuRow({
+                  key: 'admin',
+                  label: 'Dashboard Admin',
+                  icon: ShieldCheck,
+                  onClick: onOpenAdmin,
+                })}
+              {onSwitchCashier &&
+                renderMenuRow({
+                  key: 'switch_cashier',
+                  label: 'Ganti Sesi Kasir',
+                  value: activeCashier?.staffName || undefined,
+                  icon: LogOut,
+                  onClick: onSwitchCashier,
+                })}
             </div>
-          )}
+          </div>
 
           <div className="space-y-1.5">
             <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
@@ -980,41 +1031,48 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {renderMenuRow({
                 key: 'profil',
                 label: 'Profil Usaha',
-                icon: Store,
+                iconName: 'profil',
                 onClick: () => openSection('profil'),
+              })}
+              {renderMenuRow({
+                key: 'pelanggan',
+                label: 'Pelanggan & Member',
+                value: 'Kelola & Diskon',
+                iconName: 'pelanggan',
+                onClick: () => setShowCustomersModal(true),
               })}
               {!isStaffSession &&
                 renderMenuRow({
                   key: 'branding',
                   label: 'Branding Header & Login',
-                  icon: ImageIcon,
+                  iconName: 'branding',
                   onClick: () => openSection('branding'),
                 })}
               {renderMenuRow({
                 key: 'gaya',
                 label: 'Gaya Tampilan',
                 value: activeStyleLabel,
-                icon: Type,
+                iconName: 'gaya',
                 onClick: () => openSection('gaya'),
               })}
               {renderMenuRow({
                 key: 'tema',
                 label: 'Tema & Warna',
                 value: activeThemeShortLabel,
-                icon: Sun,
+                iconName: 'tema',
                 onClick: () => openSection('tema'),
               })}
               {renderMenuRow({
                 key: 'kasir',
                 label: 'Tampilan Kasir',
                 value: activeLayoutLabel,
-                icon: LayoutGrid,
+                iconName: 'tampilan_kasir',
                 onClick: () => openSection('kasir'),
               })}
               {renderMenuRow({
                 key: 'struk',
                 label: 'Pengaturan Struk',
-                icon: ReceiptText,
+                iconName: 'struk',
                 onClick: () => setShowReceiptSettingsPage(true),
               })}
             </div>
@@ -1034,10 +1092,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className="w-8 h-8 rounded-full bg-accent text-accent-fg flex items-center justify-center shrink-0"
+                        className="w-8 h-8 rounded-xl bg-accent-soft/75 flex items-center justify-center shrink-0"
                         aria-hidden="true"
                       >
-                        <ArrowDownLeft className="w-4 h-4" />
+                        <EsefhaIcon name="barang_masuk" variant="active" size={18} aria-hidden={true} />
                       </span>
                       <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
                     </div>
@@ -1055,10 +1113,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className="w-8 h-8 rounded-full bg-surface-subtle border border-line text-ink flex items-center justify-center shrink-0"
+                        className="w-8 h-8 rounded-xl bg-surface-subtle border border-line flex items-center justify-center shrink-0"
                         aria-hidden="true"
                       >
-                        <ArrowUpRight className="w-4 h-4" />
+                        <EsefhaIcon name="barang_keluar" variant="active" size={18} aria-hidden={true} />
                       </span>
                       <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
                     </div>
@@ -1077,7 +1135,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     onClick={() => setActiveStockView('opname')}
                     className="min-h-[60px] px-2 py-2.5 flex flex-col items-center justify-center gap-1 hover:bg-surface-subtle active:bg-accent-soft/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
                   >
-                    <ClipboardCheck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                    <EsefhaIcon name="opname" variant="active" size={18} aria-hidden={true} />
                     <span className="text-xs font-semibold text-ink truncate">Opname</span>
                   </button>
                   <button
@@ -1085,7 +1143,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     onClick={() => setActiveStockView('laporan')}
                     className="min-h-[60px] px-2 py-2.5 flex flex-col items-center justify-center gap-1 hover:bg-surface-subtle active:bg-accent-soft/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
                   >
-                    <Package className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                    <EsefhaIcon name="mutasi" variant="active" size={18} aria-hidden={true} />
                     <span className="text-xs font-semibold text-ink truncate">Mutasi</span>
                   </button>
                   <button
@@ -1093,7 +1151,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     onClick={() => setActiveStockView('supplier')}
                     className="min-h-[60px] px-2 py-2.5 flex flex-col items-center justify-center gap-1 hover:bg-surface-subtle active:bg-accent-soft/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
                   >
-                    <Truck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                    <EsefhaIcon name="supplier" variant="active" size={18} aria-hidden={true} />
                     <span className="text-xs font-semibold text-ink truncate">Supplier</span>
                   </button>
                 </div>
@@ -1109,7 +1167,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {renderMenuRow({
                 key: 'cadangan',
                 label: 'Cadangan Data',
-                icon: Download,
+                iconName: 'cadangan',
                 onClick: () => openSection('cadangan'),
               })}
               {!isStaffSession &&
@@ -1120,7 +1178,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   key: 'owner_security',
                   label: 'Keamanan Owner & Kasir',
                   value: isCashierDeviceMode ? 'Mode Kasir' : undefined,
-                  icon: Lock,
+                  iconName: 'keamanan',
                   onClick: () => openSection('owner_security'),
                 })}
               {!isStaffSession &&
@@ -1150,14 +1208,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {renderMenuRow({
                 key: 'kebijakan',
                 label: 'Kebijakan & Ketentuan',
-                icon: Shield,
+                iconName: 'kebijakan',
                 onClick: () => openSection('kebijakan'),
               })}
               {onOpenHelp &&
                 renderMenuRow({
                   key: 'bantuan',
                   label: 'Bantuan',
-                  icon: HelpCircle,
+                  iconName: 'bantuan',
                   onClick: onOpenHelp,
                 })}
             </div>
@@ -2811,6 +2869,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           );
         })()}
+
+      {showCustomersModal && (
+        <CustomersModal mode="manage" onClose={() => setShowCustomersModal(false)} />
+      )}
+
+      {showShiftModal && (
+        <ShiftModal
+          openedByLabel={shiftActorLabel}
+          staffId={activeCashier?.staffId ?? null}
+          onShiftUpdated={() => {}}
+          onClose={() => setShowShiftModal(false)}
+        />
+      )}
     </div>
   );
 };

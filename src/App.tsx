@@ -1,8 +1,6 @@
 import {
   AlertTriangle,
-  BarChart3,
   Download,
-  HelpCircle,
   LogOut,
   RefreshCw,
   Store,
@@ -14,19 +12,20 @@ import type {EsefhaIconName} from './components/icons/EsefhaIconRegistry';
 import {onAuthStateChanged, type User} from 'firebase/auth';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AdminPage} from './components/AdminPage';
+import {BerandaPage} from './components/BerandaPage';
 import {BrandLogo} from './components/BrandLogo';
 import {BusinessMonitoringPage} from './components/BusinessMonitoringPage';
 import {CashierPage} from './components/CashierPage';
 import {DemoLimitModal} from './components/DemoLimitModal';
 import {HelpModal} from './components/HelpModal';
-import {HistoryPage} from './components/HistoryPage';
+import {LaporanPage, type LaporanSubTab} from './components/LaporanPage';
 import {MigrateDemoDataModal} from './components/MigrateDemoDataModal';
 import {OnboardingModal} from './components/OnboardingModal';
 import {ProductsPage} from './components/ProductsPage';
 import {PwaLandingGate} from './components/PwaLandingGate';
 import {PwaLoginPage} from './components/PwaLoginPage';
-import {ReportsPage} from './components/ReportsPage';
 import {SettingsPage} from './components/SettingsPage';
+import type {StockSupplierView} from './components/StockSupplierPage';
 import {getKodeAkun} from './config/lisensi';
 import {consumeCheckoutOrderFromUrl} from './utils/paymentApi';
 import {
@@ -120,15 +119,15 @@ import {
   type BackupReminderInfo,
 } from './utils/storagePersistence';
 
-type TabKey = 'kasir' | 'produk' | 'riwayat' | 'laporan' | 'pengaturan' | 'monitoring';
+type TabKey = 'beranda' | 'produk' | 'kasir' | 'laporan' | 'pengaturan' | 'monitoring';
 
 const NAV_ITEMS: Array<{
   key: Exclude<TabKey, 'monitoring'>;
   label: string;
   iconName: EsefhaIconName;
 }> = [
+  {key: 'beranda', label: 'Beranda', iconName: 'beranda'},
   {key: 'produk', label: 'Produk', iconName: 'produk'},
-  {key: 'riwayat', label: 'Riwayat', iconName: 'riwayat'},
   {key: 'kasir', label: 'Kasir', iconName: 'kasir'},
   {key: 'laporan', label: 'Laporan', iconName: 'laporan'},
   {key: 'pengaturan', label: 'Pengaturan', iconName: 'pengaturan'},
@@ -179,8 +178,19 @@ function detectStandaloneMode(): boolean {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabKey>('kasir');
+  const [activeTab, setActiveTab] = useState<TabKey>(() =>
+    loadActiveCashierSession().role === 'staff' ? 'kasir' : 'beranda',
+  );
   const [monitoringSection, setMonitoringSection] = useState<'monitoring' | 'staff'>('monitoring');
+  const [laporanSubTabRequest, setLaporanSubTabRequest] = useState<{
+    tab: LaporanSubTab;
+    nonce: number;
+  } | null>(null);
+  const [stockViewRequest, setStockViewRequest] = useState<{
+    view: StockSupplierView;
+    nonce: number;
+    returnToBeranda?: boolean;
+  } | null>(null);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasActiveTransaction, setHasActiveTransaction] = useState(false);
@@ -1089,7 +1099,7 @@ export default function App() {
       setStaffList([]);
       setTrialStatus(getTrialStatus());
       await reloadLocalDataForActiveUid(null);
-      setActiveTab('kasir');
+      setActiveTab('beranda');
       if (isStandaloneMode) {
         setSessionEnteredPersisted(false);
       }
@@ -1149,7 +1159,7 @@ export default function App() {
     setActiveCashier(nextCashier);
     saveActiveCashierSession(nextCashier);
     setSessionEnteredPersisted(true);
-    setActiveTab('kasir');
+    setActiveTab('beranda');
   };
 
   const handleStaffAuthenticated = (session: ActiveCashierSession) => {
@@ -1170,12 +1180,12 @@ export default function App() {
     setActiveCashier(nextCashier);
     saveActiveCashierSession(nextCashier);
     setSessionEnteredPersisted(true);
-    setActiveTab('kasir');
+    setActiveTab('beranda');
   };
 
   const handleSwitchCashier = () => {
     setPwaLoginNotice(null);
-    setActiveTab('kasir');
+    setActiveTab('beranda');
     setSessionEnteredPersisted(false);
   };
 
@@ -1237,7 +1247,10 @@ export default function App() {
         NAV_ITEMS.find((item) => item.key === 'kasir') ??
         NAV_ITEMS[0]);
   const containerWidthClass =
-    activeTab === 'kasir' || activeTab === 'laporan' || activeTab === 'monitoring'
+    activeTab === 'beranda' ||
+    activeTab === 'kasir' ||
+    activeTab === 'laporan' ||
+    activeTab === 'monitoring'
       ? 'max-w-6xl'
       : 'max-w-4xl';
   const isDemoMode = !firebaseUser;
@@ -1424,7 +1437,13 @@ export default function App() {
                       : 'bg-surface-subtle border-line text-ink hover:border-accent/40'
                 }`}
               >
-                <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <EsefhaIcon
+                  name="monitoring"
+                  variant={activeTab === 'monitoring' ? 'active' : 'inactive'}
+                  size={16}
+                  className="w-4 h-4 shrink-0"
+                  aria-hidden={true}
+                />
                 <span className="hidden md:inline">Monitoring</span>
               </button>
             )}
@@ -1471,7 +1490,13 @@ export default function App() {
                   : 'bg-surface-subtle/75 border-line text-ink hover:border-accent/40 hover:bg-accent-soft/45'
               }`}
             >
-              <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <EsefhaIcon
+                name="bantuan"
+                variant="active"
+                size={16}
+                className="w-4 h-4 shrink-0"
+                aria-hidden={true}
+              />
               <span className="hidden sm:inline">Bantuan</span>
             </button>
           </div>
@@ -1617,8 +1642,35 @@ export default function App() {
             <p className="text-sm text-muted">Memuat data usaha...</p>
           </div>
         ) : (
-        <div className="flex-1 pb-24 animate-module-transition">
+        <div key={activeTab} className="flex-1 pb-24 animate-module-transition">
           <>
+            {activeTab === 'beranda' && (
+              <BerandaPage
+                key={`beranda-${cloudSyncRevision}`}
+                settings={settings}
+                displayStyle={displayStyle}
+                activeCashier={activeCashier}
+                onGoToKasir={() => setActiveTab('kasir')}
+                onGoToProducts={() => setActiveTab('produk')}
+                onOpenAddProduct={() => {
+                  setActiveTab('produk');
+                  setOpenAddProductNonce((prev) => prev + 1);
+                }}
+                onOpenStockView={(view) => {
+                  setStockViewRequest({
+                    view,
+                    nonce: Date.now(),
+                    returnToBeranda: true,
+                  });
+                  setActiveTab('pengaturan');
+                }}
+                onOpenHistory={() => {
+                  setLaporanSubTabRequest({tab: 'riwayat', nonce: Date.now()});
+                  setActiveTab('laporan');
+                }}
+              />
+            )}
+
             {activeTab === 'kasir' && (
               <CashierPage
                 key={`kasir-${cloudSyncRevision}`}
@@ -1648,16 +1700,15 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'riwayat' && (
-              <HistoryPage
-                key={`riwayat-${cloudSyncRevision}`}
+            {activeTab === 'laporan' && (
+              <LaporanPage
+                key={`laporan-${cloudSyncRevision}`}
                 settings={settings}
                 displayStyle={displayStyle}
+                activeCashier={activeCashier}
+                subTabRequest={laporanSubTabRequest}
+                onConsumeSubTabRequest={() => setLaporanSubTabRequest(null)}
               />
-            )}
-
-            {activeTab === 'laporan' && (
-              <ReportsPage key={`laporan-${cloudSyncRevision}`} displayStyle={displayStyle} />
             )}
 
             {activeTab === 'monitoring' && canAccessBusinessMonitoring && firebaseUser && (
@@ -1713,6 +1764,9 @@ export default function App() {
                 onToggleCashierDeviceMode={handleToggleCashierDeviceMode}
                 onVerifyOwnerGoogleForPinReset={reauthenticateOwnerWithGoogle}
                 onRefreshEntitlement={handleRefreshEntitlement}
+                stockViewRequest={stockViewRequest}
+                onConsumeStockViewRequest={() => setStockViewRequest(null)}
+                onReturnToBeranda={() => setActiveTab('beranda')}
               />
             )}
           </>
