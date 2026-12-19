@@ -332,14 +332,9 @@ service cloud.firestore {
           && hasFullAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && docId == 'profile'
           && isValidStoreProfile(incoming(), userId)
-          && incoming().ownerId == existing().ownerId
-          && incoming().createdAt == existing().createdAt
+          && (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId)
+          && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'namaUsaha', 'logoDataUrl', 'loginBgDataUrl', 'headerBannerDataUrl',
-            'alamat', 'whatsapp', 'themeId', 'cashierLayout',
-            'clientUpdatedAt', 'updatedAt'
-          ])
           && userExists(userId)
           && hasFullAccess(userId);
         allow delete: if false;

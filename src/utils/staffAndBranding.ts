@@ -93,26 +93,40 @@ export function loadCachedLoginBranding(): CachedLoginBranding {
 
 export function saveCachedLoginBranding(branding: CachedLoginBranding): void {
   if (typeof window === 'undefined') return;
+  const tier = branding.accountTier;
+  const sanitized: CachedLoginBranding = {
+    namaUsaha: branding.namaUsaha.trim() || 'MejaNota',
+    logoDataUrl:
+      tier === 'reguler' || tier === 'bisnis' || tier === 'developer'
+        ? branding.logoDataUrl
+        : null,
+    loginBgDataUrl:
+      tier === 'bisnis' || tier === 'developer' ? branding.loginBgDataUrl : null,
+    // Header banner hanya tampil setelah masuk (sudah tersimpan di IndexedDB),
+    // tidak diduplikasi ke localStorage agar tidak memenuhi kuota cache login.
+    headerBannerDataUrl: null,
+    accountTier: tier,
+    ownerUid: branding.ownerUid,
+    kodeAkun: branding.kodeAkun,
+  };
   try {
-    const tier = branding.accountTier;
-    const sanitized: CachedLoginBranding = {
-      namaUsaha: branding.namaUsaha.trim() || 'MejaNota',
-      logoDataUrl:
-        tier === 'reguler' || tier === 'bisnis' || tier === 'developer'
-          ? branding.logoDataUrl
-          : null,
-      loginBgDataUrl:
-        tier === 'bisnis' || tier === 'developer' ? branding.loginBgDataUrl : null,
-      // Header banner hanya tampil setelah masuk (sudah tersimpan di IndexedDB),
-      // tidak diduplikasi ke localStorage agar tidak memenuhi kuota cache login.
-      headerBannerDataUrl: null,
-      accountTier: tier,
-      ownerUid: branding.ownerUid,
-      kodeAkun: branding.kodeAkun,
-    };
     window.localStorage.setItem(LOGIN_BRANDING_KEY, JSON.stringify(sanitized));
   } catch {
-    // ignore storage quota errors
+    try {
+      window.localStorage.setItem(
+        LOGIN_BRANDING_KEY,
+        JSON.stringify({...sanitized, loginBgDataUrl: null}),
+      );
+    } catch {
+      try {
+        window.localStorage.setItem(
+          LOGIN_BRANDING_KEY,
+          JSON.stringify({...sanitized, logoDataUrl: null, loginBgDataUrl: null}),
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+    }
   }
 }
 

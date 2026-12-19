@@ -32,25 +32,31 @@ import {consumeCheckoutOrderFromUrl} from './utils/paymentApi';
 import {
   checkIsAdmin,
   clearCloudLocalState,
+  enqueueMigratedDemoDataForCloud,
   ensureUserRootDocument,
+  flushPendingCloudChanges,
   getLastCloudSyncAt,
   getTrialStatus,
   hasPendingCloudChanges,
   listCloudStaff,
   processLocalChangeForCloud,
+  pushStoreSettingsToCloudNow,
   syncAllWithCloud,
   type TrialStatusInfo,
 } from './db/firebaseSync';
 import {
-  clearAllLocalDataForAccountSwitch,
+  clearDemoDatabase,
   DEFAULT_STORE_SETTINGS,
   DEMO_LIMITS,
   exportAllDataSnapshot,
   getDataCounts,
+  getDemoMigrationSummary,
   loadStoreSettings,
+  mergeDemoDataIntoCurrentDatabase,
   registerLocalChangeListener,
   removeSeededTestProducts,
   saveStoreSettings,
+  type AllDatabaseSnapshot,
   type CashierLayout,
   type DataCounts,
   type StoreSettings,
@@ -213,7 +219,11 @@ export default function App() {
   const [migrateModal, setMigrateModal] = useState<{
     isOpen: boolean;
     user: User | null;
-  }>({isOpen: false, user: null});
+    demoSnapshot: AllDatabaseSnapshot | null;
+    fromBrowserGate: boolean;
+  }>({isOpen: false, user: null, demoSnapshot: null, fromBrowserGate: false});
+  const [showSignOutPendingModal, setShowSignOutPendingModal] = useState(false);
+  const [isFlushingBeforeSignOut, setIsFlushingBeforeSignOut] = useState(false);
 
   const [isStandaloneMode, setIsStandaloneMode] = useState<boolean>(() => detectStandaloneMode());
   const [isSessionEntered, setIsSessionEntered] = useState<boolean>(() => loadSessionEntered());
@@ -256,6 +266,8 @@ export default function App() {
   const explicitSignOutRef = useRef(false);
   const hasActiveTransactionRef = useRef(false);
   const isSwitchingAccountRef = useRef(false);
+  const isFlushingLocalChangeRef = useRef(false);
+  const isSavingProfileToCloudRef = useRef(false);
   const hasRunInitialSyncForUidRef = useRef<string | null>(null);
   const colorModeRef = useRef(colorMode);
   const fontSizeRef = useRef(fontSize);
@@ -327,10 +339,14 @@ export default function App() {
       cachedBranding.accountTier === 'bisnis' ||
       cachedBranding.accountTier === 'developer';
 
-    // Jika status akun sementara masih terbaca 'trial' (mis. offline/sebelum cloud merespons)
+    // Jika status akun sementara masih terbaca 'trial' (mis. offline atau checkIsAdmin/sync awal belum selesai)
     // padahal cache milik UID yang sama sudah tercatat berbayar/developer, jangan turunkan paksa.
+    const initialCloudVerified = hasRunInitialSyncForUidRef.current === firebaseUser.uid;
     const effectiveTier: CachedLoginBranding['accountTier'] =
-      computedTier === 'trial' && hasSameCachedOwner && isCachedPaidTier && !isOnline
+      computedTier === 'trial' &&
+      hasSameCachedOwner &&
+      isCachedPaidTier &&
+      (!isOnline || !initialCloudVerified)
         ? cachedBranding.accountTier
         : computedTier;
 
@@ -538,13 +554,18 @@ export default function App() {
       if (showFeedback) setCloudSyncStatus(null);
 
       try {
+        if (user.emailVerified) {
+          const adminAllowed = await checkIsAdmin(user.uid);
+          setIsAdminUser(adminAllowed);
+        }
         const latestStatus = await ensureUserRootDocument(user);
         setTrialStatus(latestStatus);
 
         if (latestStatus.hasFullAccess) {
           const summary = await syncAllWithCloud();
+          hasRunInitialSyncForUidRef.current = user.uid;
           setLastCloudSyncAt(summary.syncedAt);
-          setHasPendingCloud(hasPendingCloudChanges());
+          setHasPendingCloud(hasPendingCloudChanges(user.uid));
           setTrialStatus(getTrialStatus());
           if (summary.updatedSettings) {
             setSettings(summary.updatedSettings);
@@ -576,6 +597,7 @@ export default function App() {
             });
           }
         } else {
+          hasRunInitialSyncForUidRef.current = user.uid;
           setHasPendingCloud(false);
           if (showFeedback) {
             setCloudSyncStatus({
@@ -587,7 +609,7 @@ export default function App() {
           }
         }
       } catch (error) {
-        setHasPendingCloud(hasPendingCloudChanges());
+        setHasPendingCloud(hasPendingCloudChanges(user.uid));
         setTrialStatus(getTrialStatus());
         if (showFeedback) {
           const msg = getUserFriendlyErrorMessage(error);
@@ -632,6 +654,8 @@ export default function App() {
       }
       setFirebaseUser(user);
       setDemoModal((prev) => ({...prev, isOpen: false}));
+      setLastCloudSyncAt(getLastCloudSyncAt(user.uid));
+      setHasPendingCloud(hasPendingCloudChanges(user.uid));
 
       await reloadLocalDataForActiveUid(user.uid);
 
@@ -647,6 +671,7 @@ export default function App() {
 
       const adminAllowed = user.emailVerified ? await checkIsAdmin(user.uid) : false;
       setIsAdminUser(adminAllowed);
+      setTrialStatus(getTrialStatus());
 
       let latestStatus = getTrialStatus();
       if (user.emailVerified && navigator.onLine) {
@@ -655,6 +680,7 @@ export default function App() {
           setTrialStatus(latestStatus);
         } catch {
           latestStatus = getTrialStatus();
+          setTrialStatus(latestStatus);
         }
       }
 
@@ -677,7 +703,6 @@ export default function App() {
         navigator.onLine &&
         hasRunInitialSyncForUidRef.current !== user.uid
       ) {
-        hasRunInitialSyncForUidRef.current = user.uid;
         await runCloudSync(showFeedback);
       }
       void refreshCounts();
@@ -686,27 +711,34 @@ export default function App() {
   );
 
   const handleConfirmMigrateDemo = async () => {
-    const user = migrateModal.user;
-    setMigrateModal({isOpen: false, user: null});
+    const {user, demoSnapshot, fromBrowserGate} = migrateModal;
+    setMigrateModal({isOpen: false, user: null, demoSnapshot: null, fromBrowserGate: false});
     if (!user) return;
     isSwitchingAccountRef.current = true;
     try {
-      await finalizeOwnerSession(user, true, !isStandaloneMode);
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
+        window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
+      }
+      const snapshotToMigrate = demoSnapshot ?? (await getDemoMigrationSummary()).snapshot;
+      const migrated = await mergeDemoDataIntoCurrentDatabase(snapshotToMigrate);
+      await enqueueMigratedDemoDataForCloud(migrated);
+      hasRunInitialSyncForUidRef.current = null;
+      await finalizeOwnerSession(user, true, fromBrowserGate);
     } finally {
       isSwitchingAccountRef.current = false;
     }
   };
 
   const handleDiscardLocalDemo = async () => {
-    const user = migrateModal.user;
-    setMigrateModal({isOpen: false, user: null});
+    const {user, fromBrowserGate} = migrateModal;
+    setMigrateModal({isOpen: false, user: null, demoSnapshot: null, fromBrowserGate: false});
     if (!user) return;
     isSwitchingAccountRef.current = true;
     try {
-      const freshSettings = await clearAllLocalDataForAccountSwitch();
-      setSettings(freshSettings);
-      clearCloudLocalState();
-      await finalizeOwnerSession(user, false, !isStandaloneMode);
+      await clearDemoDatabase();
+      hasRunInitialSyncForUidRef.current = null;
+      await finalizeOwnerSession(user, false, fromBrowserGate);
     } catch {
       // ignore switch error
     } finally {
@@ -731,21 +763,32 @@ export default function App() {
         if (storedUid && storedUid !== 'demo' && storedUid !== user.uid) {
           isSwitchingAccountRef.current = true;
           try {
-            const freshSettings = await clearAllLocalDataForAccountSwitch();
-            setSettings(freshSettings);
+            // Setiap UID punya IndexedDB & outbox terpisah; cukup bersihkan cache sesi aktif lalu muat akun tujuan.
             clearCloudLocalState();
             hasRunInitialSyncForUidRef.current = null;
-          } catch {
-            // ignore
           } finally {
             isSwitchingAccountRef.current = false;
           }
           await finalizeOwnerSession(user, false, !detectStandaloneMode());
         } else if (!storedUid || storedUid === 'demo') {
-          const counts = await getDataCounts();
-          if (counts.productCount > 0 || counts.transactionCount > 0) {
-            setMigrateModal({isOpen: true, user});
-            return;
+          try {
+            const demoSummary = await getDemoMigrationSummary();
+            if (
+              demoSummary.productCount > 0 ||
+              demoSummary.transactionCount > 0 ||
+              demoSummary.supplierCount > 0 ||
+              demoSummary.hasConfiguredProfile
+            ) {
+              setMigrateModal({
+                isOpen: true,
+                user,
+                demoSnapshot: demoSummary.snapshot,
+                fromBrowserGate: !detectStandaloneMode(),
+              });
+              return;
+            }
+          } catch {
+            // ignore demo read errors
           }
           await finalizeOwnerSession(user, false, !detectStandaloneMode());
         } else {
@@ -755,6 +798,8 @@ export default function App() {
           }
           setFirebaseUser(user);
           setDemoModal((prev) => ({...prev, isOpen: false}));
+          setLastCloudSyncAt(getLastCloudSyncAt(user.uid));
+          setHasPendingCloud(hasPendingCloudChanges(user.uid));
 
           if (loadedProfileUidRef.current !== user.uid) {
             await reloadLocalDataForActiveUid(user.uid);
@@ -772,7 +817,6 @@ export default function App() {
             navigator.onLine &&
             hasRunInitialSyncForUidRef.current !== user.uid
           ) {
-            hasRunInitialSyncForUidRef.current = user.uid;
             void runCloudSync(false);
           } else {
             setTrialStatus(getTrialStatus());
@@ -811,18 +855,24 @@ export default function App() {
     const unsubscribeLocal = registerLocalChangeListener((event) => {
       void refreshCounts();
       if (!auth.currentUser || isSwitchingAccountRef.current) return;
+      if (event.type === 'settings' && isSavingProfileToCloudRef.current) return;
       if (!getTrialStatus().hasFullAccess) return;
 
+      const currentUid = auth.currentUser.uid;
+      isFlushingLocalChangeRef.current = true;
       setHasPendingCloud(true);
       void processLocalChangeForCloud(event)
         .then((synced) => {
-          setHasPendingCloud(hasPendingCloudChanges());
+          setHasPendingCloud(hasPendingCloudChanges(currentUid));
           if (synced) {
-            setLastCloudSyncAt(getLastCloudSyncAt());
+            setLastCloudSyncAt(getLastCloudSyncAt(currentUid));
           }
         })
         .catch(() => {
-          setHasPendingCloud(hasPendingCloudChanges());
+          setHasPendingCloud(hasPendingCloudChanges(currentUid));
+        })
+        .finally(() => {
+          isFlushingLocalChangeRef.current = false;
         });
     });
 
@@ -837,14 +887,25 @@ export default function App() {
       authReady &&
       firebaseUser &&
       firebaseUser.emailVerified &&
-      trialStatus.hasFullAccess &&
       isOnline &&
-      hasPendingCloud &&
-      !isSwitchingAccountRef.current
+      !isSyncingCloud &&
+      !isFlushingLocalChangeRef.current &&
+      !isSavingProfileToCloudRef.current &&
+      !isSwitchingAccountRef.current &&
+      ((trialStatus.hasFullAccess && hasPendingCloud) ||
+        hasRunInitialSyncForUidRef.current !== firebaseUser.uid)
     ) {
       void runCloudSync(false);
     }
-  }, [authReady, firebaseUser, trialStatus.hasFullAccess, isOnline, hasPendingCloud, runCloudSync]);
+  }, [
+    authReady,
+    firebaseUser,
+    trialStatus.hasFullAccess,
+    isOnline,
+    hasPendingCloud,
+    isSyncingCloud,
+    runCloudSync,
+  ]);
 
   const handleSaveProfile = async (
     profile: Partial<
@@ -858,10 +919,34 @@ export default function App() {
         | 'whatsapp'
       >
     >,
-  ) => {
-    if (!isLoaded) return;
-    const updated = await saveStoreSettings(profile);
-    setSettings(updated);
+  ): Promise<{cloudSynced: boolean; pending: boolean; error?: string}> => {
+    if (!isLoaded) return {cloudSynced: false, pending: false};
+    isSavingProfileToCloudRef.current = true;
+    try {
+      const updated = await saveStoreSettings(profile);
+      setSettings(updated);
+
+      if (!auth.currentUser || !auth.currentUser.emailVerified) {
+        return {cloudSynced: false, pending: false};
+      }
+
+      const cloudRes = await pushStoreSettingsToCloudNow();
+      setTrialStatus(getTrialStatus());
+      setHasPendingCloud(hasPendingCloudChanges());
+      if (cloudRes.synced) {
+        setLastCloudSyncAt(getLastCloudSyncAt() ?? Date.now());
+        setCloudSyncStatus(null);
+      } else if (cloudRes.error) {
+        setCloudSyncStatus({type: 'error', text: cloudRes.error});
+      }
+      return {
+        cloudSynced: cloudRes.synced,
+        pending: cloudRes.pending,
+        error: cloudRes.error,
+      };
+    } finally {
+      isSavingProfileToCloudRef.current = false;
+    }
   };
 
   const handleSelectTheme = async (themeId: ThemeId) => {
@@ -925,11 +1010,36 @@ export default function App() {
     setCloudSyncStatus(null);
     setBrowserAccessNotice(null);
     setPwaLoginNotice(null);
+    const previousStoredUid =
+      typeof window !== 'undefined'
+        ? window.localStorage.getItem('kasir_esefha_active_uid')
+        : null;
     isSwitchingAccountRef.current = true;
     try {
       const signedUser = await signInWithGoogle();
       if (signedUser) {
         hasRunInitialSyncForUidRef.current = null;
+        if (!previousStoredUid || previousStoredUid === 'demo') {
+          try {
+            const demoSummary = await getDemoMigrationSummary();
+            if (
+              demoSummary.productCount > 0 ||
+              demoSummary.transactionCount > 0 ||
+              demoSummary.supplierCount > 0 ||
+              demoSummary.hasConfiguredProfile
+            ) {
+              setMigrateModal({
+                isOpen: true,
+                user: signedUser,
+                demoSnapshot: demoSummary.snapshot,
+                fromBrowserGate,
+              });
+              return;
+            }
+          } catch {
+            // ignore demo read error
+          }
+        }
         await finalizeOwnerSession(signedUser, !fromBrowserGate, fromBrowserGate);
       }
     } catch (error) {
@@ -948,9 +1058,10 @@ export default function App() {
     }
   };
 
-  const handleGoogleSignOut = async () => {
+  const performGoogleSignOut = async () => {
     setCloudSyncStatus(null);
     setBrowserAccessNotice(null);
+    setShowSignOutPendingModal(false);
     isSwitchingAccountRef.current = true;
     explicitSignOutRef.current = true;
     try {
@@ -967,6 +1078,8 @@ export default function App() {
         window.localStorage.removeItem('kasir_esefha_active_uid');
       }
       clearCloudLocalState();
+      setHasPendingCloud(false);
+      setLastCloudSyncAt(null);
       clearCachedLoginBranding();
       setCachedBranding(loadCachedLoginBranding());
       clearActiveCashierSession();
@@ -993,6 +1106,36 @@ export default function App() {
       explicitSignOutRef.current = false;
       isSwitchingAccountRef.current = false;
     }
+  };
+
+  const handleGoogleSignOut = async (forceSignOut = false) => {
+    const activeUid = firebaseUser?.uid ?? null;
+    const shouldCheckCloudPending =
+      !forceSignOut &&
+      Boolean(activeUid) &&
+      (getTrialStatus().hasFullAccess || isAdminUser) &&
+      hasPendingCloudChanges(activeUid);
+
+    if (shouldCheckCloudPending) {
+      if (navigator.onLine) {
+        setIsFlushingBeforeSignOut(true);
+        try {
+          await flushPendingCloudChanges();
+        } catch {
+          // handle below if changes still pending
+        } finally {
+          setIsFlushingBeforeSignOut(false);
+        }
+      }
+      const stillPending = hasPendingCloudChanges(activeUid);
+      setHasPendingCloud(stillPending);
+      if (stillPending) {
+        setShowSignOutPendingModal(true);
+        return;
+      }
+    }
+
+    await performGoogleSignOut();
   };
 
   const handleContinueAsOwner = () => {
@@ -1577,7 +1720,9 @@ export default function App() {
       {showOnboarding && (
         <OnboardingModal
           settings={settings}
-          onSaveProfile={handleSaveProfile}
+          onSaveProfile={async (profile) => {
+            await handleSaveProfile(profile);
+          }}
           onSelectTheme={handleSelectTheme}
           onSkip={handleOnboardingSkip}
           onAddFirstProduct={handleOnboardingAddFirstProduct}
@@ -1599,8 +1744,75 @@ export default function App() {
         userEmail={migrateModal.user?.email || 'Akun Google'}
         onConfirmMigrate={() => void handleConfirmMigrateDemo()}
         onDiscardLocal={() => void handleDiscardLocalDemo()}
-        onClose={() => setMigrateModal({isOpen: false, user: null})}
+        onClose={() =>
+          setMigrateModal({isOpen: false, user: null, demoSnapshot: null, fromBrowserGate: false})
+        }
       />
+
+      {showSignOutPendingModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="signout-pending-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-surface border border-line text-ink p-5 sm:p-6 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-warn-fg shrink-0" aria-hidden="true" />
+                <h2 id="signout-pending-title" className="text-base font-bold text-ink">
+                  Ada Perubahan Belum Tersinkron ke Cloud
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSignOutPendingModal(false)}
+                disabled={isFlushingBeforeSignOut}
+                aria-label="Batal keluar"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-sm text-muted leading-relaxed">
+              Sebagian perubahan profil, gambar, atau data usaha di perangkat ini belum sempat terkirim ke server cloud. Perubahan tersebut tetap aman di perangkat ini dan akan otomatis dikirim saat Anda masuk lagi dengan akun yang sama, tetapi belum akan muncul di perangkat lain sebelum disinkronkan.
+            </p>
+
+            <div className="space-y-2 pt-1">
+              {isOnline && (
+                <button
+                  type="button"
+                  disabled={isFlushingBeforeSignOut}
+                  onClick={() => {
+                    setShowSignOutPendingModal(false);
+                    void handleGoogleSignOut(false);
+                  }}
+                  className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  {isFlushingBeforeSignOut ? 'Menyinkronkan...' : 'Coba Sinkronkan & Keluar'}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={isFlushingBeforeSignOut}
+                onClick={() => void handleGoogleSignOut(true)}
+                className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                Tetap Keluar (Simpan Antrean di Perangkat Ini)
+              </button>
+              <button
+                type="button"
+                disabled={isFlushingBeforeSignOut}
+                onClick={() => setShowSignOutPendingModal(false)}
+                className="w-full min-h-[40px] rounded-xl text-xs font-semibold text-muted hover:text-ink cursor-pointer"
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <nav
         aria-label={`Menu utama (${activeNav.label})`}

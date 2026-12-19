@@ -104,7 +104,7 @@ interface SettingsPageProps {
         | 'whatsapp'
       >
     >,
-  ) => Promise<void>;
+  ) => Promise<{cloudSynced: boolean; pending: boolean; error?: string} | void>;
   onSelectTheme: (themeId: ThemeId) => Promise<void>;
   onSelectCashierLayout: (layout: CashierLayout) => Promise<void>;
   colorMode?: ColorModePreference;
@@ -200,7 +200,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     text: string;
   } | null>(null);
   const [showSaveToast, setShowSaveToast] = useState(false);
+  const [saveToastText, setSaveToastText] = useState('Pengaturan tersimpan');
   const saveToastTimerRef = useRef<number | null>(null);
+  const isProfileDirtyRef = useRef(false);
+  const [hasUnsavedProfileText, setHasUnsavedProfileText] = useState(false);
 
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
@@ -274,6 +277,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       | 'hapus_akun',
   ) => {
     setActiveSection(section);
+    setStatusMessage(null);
     if (typeof window !== 'undefined') {
       window.scrollTo({top: 0});
     }
@@ -327,12 +331,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   }, [firebaseUser]);
 
   useEffect(() => {
-    setNamaUsaha(settings.namaUsaha);
+    if (!isProfileDirtyRef.current) {
+      setNamaUsaha(settings.namaUsaha);
+      setAlamat(settings.alamat);
+      setWhatsapp(settings.whatsapp);
+      setHasUnsavedProfileText(false);
+    }
     setLogoDataUrl(settings.logoDataUrl);
     setLoginBgDataUrl(settings.loginBgDataUrl ?? null);
     setHeaderBannerDataUrl(settings.headerBannerDataUrl ?? null);
-    setAlamat(settings.alamat);
-    setWhatsapp(settings.whatsapp);
   }, [
     settings.namaUsaha,
     settings.logoDataUrl,
@@ -350,15 +357,49 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     };
   }, []);
 
-  const triggerSavedToast = () => {
+  const triggerSavedToast = (text = 'Pengaturan tersimpan') => {
     if (saveToastTimerRef.current !== null) {
       window.clearTimeout(saveToastTimerRef.current);
     }
+    setSaveToastText(text);
     setShowSaveToast(true);
     saveToastTimerRef.current = window.setTimeout(() => {
       setShowSaveToast(false);
       saveToastTimerRef.current = null;
-    }, 2000);
+    }, 2400);
+  };
+
+  const handleSaveCloudFeedback = (
+    res: {cloudSynced: boolean; pending: boolean; error?: string} | void,
+  ) => {
+    if (res && res.error) {
+      setStatusMessage({
+        type: 'error',
+        text: `Tersimpan di perangkat, tetapi belum tersinkron ke cloud: ${res.error}`,
+      });
+      return;
+    }
+    if (res && res.cloudSynced) {
+      triggerSavedToast('Tersimpan di perangkat & cloud');
+      return;
+    }
+    if (res && res.pending) {
+      triggerSavedToast('Tersimpan di perangkat (menunggu sinkron cloud)');
+      return;
+    }
+    const status = getTrialStatus();
+    const canSyncCloud = Boolean(
+      firebaseUser && (status.isBusinessActive || status.isDeveloper || isAdminUser),
+    );
+    if (!firebaseUser) {
+      triggerSavedToast('Tersimpan sementara di Mode Demo');
+      return;
+    }
+    if (!canSyncCloud) {
+      triggerSavedToast('Tersimpan di perangkat ini (lokal)');
+      return;
+    }
+    triggerSavedToast('Pengaturan tersimpan');
   };
 
   const validateProfileFields = (
@@ -391,9 +432,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       setStatusMessage(null);
       const resized = await resizeLogoFile(file);
-      await onSaveProfile({logoDataUrl: resized});
       setLogoDataUrl(resized);
-      triggerSavedToast();
+      const res = await onSaveProfile({logoDataUrl: resized});
+      handleSaveCloudFeedback(res);
     } catch (err) {
       setStatusMessage({
         type: 'error',
@@ -405,9 +446,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const handleRemoveLogo = async () => {
     setStatusMessage(null);
     try {
-      await onSaveProfile({logoDataUrl: null});
       setLogoDataUrl(null);
-      triggerSavedToast();
+      const res = await onSaveProfile({logoDataUrl: null});
+      handleSaveCloudFeedback(res);
     } catch {
       setStatusMessage({type: 'error', text: 'Gagal menghapus logo.'});
     }
@@ -420,9 +461,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       setStatusMessage(null);
       const resized = await resizeLoginBgFile(file);
-      await onSaveProfile({loginBgDataUrl: resized});
       setLoginBgDataUrl(resized);
-      triggerSavedToast();
+      const res = await onSaveProfile({loginBgDataUrl: resized});
+      handleSaveCloudFeedback(res);
     } catch (err) {
       setStatusMessage({
         type: 'error',
@@ -434,9 +475,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const handleRemoveLoginBg = async () => {
     setStatusMessage(null);
     try {
-      await onSaveProfile({loginBgDataUrl: null});
       setLoginBgDataUrl(null);
-      triggerSavedToast();
+      const res = await onSaveProfile({loginBgDataUrl: null});
+      handleSaveCloudFeedback(res);
     } catch {
       setStatusMessage({type: 'error', text: 'Gagal menghapus background logo.'});
     }
@@ -449,9 +490,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       setStatusMessage(null);
       const resized = await resizeHeaderBannerFile(file);
-      await onSaveProfile({headerBannerDataUrl: resized});
       setHeaderBannerDataUrl(resized);
-      triggerSavedToast();
+      const res = await onSaveProfile({headerBannerDataUrl: resized});
+      handleSaveCloudFeedback(res);
     } catch (err) {
       setStatusMessage({
         type: 'error',
@@ -463,9 +504,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const handleRemoveHeaderBanner = async () => {
     setStatusMessage(null);
     try {
-      await onSaveProfile({headerBannerDataUrl: null});
       setHeaderBannerDataUrl(null);
-      triggerSavedToast();
+      const res = await onSaveProfile({headerBannerDataUrl: null});
+      handleSaveCloudFeedback(res);
     } catch {
       setStatusMessage({type: 'error', text: 'Gagal menghapus header banner.'});
     }
@@ -483,12 +524,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
     setIsSaving(true);
     try {
-      await onSaveProfile({
+      const res = await onSaveProfile({
         namaUsaha: namaUsaha.trim(),
         alamat: alamat.trim(),
         whatsapp: whatsapp.trim(),
       });
-      triggerSavedToast();
+      isProfileDirtyRef.current = false;
+      setHasUnsavedProfileText(false);
+      handleSaveCloudFeedback(res);
     } catch {
       setStatusMessage({type: 'error', text: 'Gagal menyimpan pengaturan ke perangkat.'});
     } finally {
@@ -1109,7 +1152,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-2">
           <h2 className="text-base font-bold tracking-tight text-ink">Profil Usaha</h2>
           <p className="mt-1 text-xs sm:text-sm text-muted leading-relaxed">
-            Data usaha disimpan langsung di perangkatmu.
+            {hasFullAccess
+              ? 'Data usaha disimpan di perangkat ini dan disinkronkan otomatis ke cloud.'
+              : !firebaseUser
+                ? 'Mode Demo: data tersimpan sementara di browser perangkat ini.'
+                : 'Data usaha disimpan lokal di perangkat ini. Buat cadangan JSON berkala agar aman.'}
           </p>
         </div>
 
@@ -1197,6 +1244,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   value={namaUsaha}
                   onChange={(e) => {
                     const nextVal = e.target.value;
+                    isProfileDirtyRef.current = true;
+                    setHasUnsavedProfileText(true);
                     setNamaUsaha(nextVal);
                     setStatusMessage(null);
                     if (fieldErrors.namaUsaha && nextVal.trim()) {
@@ -1241,6 +1290,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   value={alamat}
                   onChange={(e) => {
                     const nextVal = e.target.value;
+                    isProfileDirtyRef.current = true;
+                    setHasUnsavedProfileText(true);
                     setAlamat(nextVal);
                     setStatusMessage(null);
                     if (fieldErrors.alamat && nextVal.trim().length <= 240) {
@@ -1286,6 +1337,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   value={whatsapp}
                   onChange={(e) => {
                     const nextVal = e.target.value;
+                    isProfileDirtyRef.current = true;
+                    setHasUnsavedProfileText(true);
                     setWhatsapp(nextVal);
                     setStatusMessage(null);
                     if (fieldErrors.whatsapp) {
@@ -1328,6 +1381,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               className="rounded-xl px-4 py-2.5 text-sm font-medium border bg-danger-bg text-danger-fg border-danger-line"
             >
               {statusMessage.text}
+            </p>
+          )}
+
+          {hasUnsavedProfileText && (
+            <p
+              role="status"
+              className="rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium border bg-warn-bg text-warn-fg border-warn-line"
+            >
+              Perubahan Nama Usaha, Alamat, atau WhatsApp belum disimpan. Ketuk tombol Simpan Pengaturan di bawah agar tidak hilang.
             </p>
           )}
 
@@ -2302,7 +2364,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-ok-bg border border-ok-line text-ok-fg shadow-lg flex items-center gap-2 text-sm font-bold whitespace-nowrap pointer-events-none animate-pop-in"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Pengaturan tersimpan</span>
+          <span>{saveToastText}</span>
         </div>
       )}
 

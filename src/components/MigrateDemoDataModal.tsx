@@ -53,10 +53,10 @@ export const MigrateDemoDataModal: React.FC<MigrateDemoDataModalProps> = ({
 
         <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2">
           <p className="text-sm font-semibold text-ink leading-relaxed">
-            Anda baru saja masuk menggunakan akun Google <span className="text-accent font-bold">{userEmail}</span>. Terdapat data produk atau transaksi dari mode demo di perangkat ini.
+            Anda baru saja masuk menggunakan akun Google <span className="text-accent font-bold">{userEmail}</span>. Terdapat data produk, transaksi, atau pengaturan profil usaha dari mode demo di perangkat ini.
           </p>
           <p className="text-xs text-muted leading-relaxed">
-            Apakah Anda ingin memasukkan / memindahkan data demo tersebut ke akun ini, atau mulai bersih (mengosongkan data lokal)?
+            Apakah Anda ingin memasukkan / memindahkan data demo tersebut ke akun ini, atau mulai bersih (tetap memakai data akun ini / kosong)?
           </p>
         </div>
 

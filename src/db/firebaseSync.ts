@@ -30,6 +30,8 @@ import {
 import {
   DEFAULT_STORE_SETTINGS,
   exportAllDataSnapshot,
+  hasCustomStoreProfileData,
+  loadStoreSettings,
   mergeCloudSnapshotIntoLocal,
   type AllDatabaseSnapshot,
   type LocalChangeEvent,
@@ -42,8 +44,10 @@ import {
   type TransactionRecord,
 } from './indexedDb';
 
-const OUTBOX_STORAGE_KEY = 'kasir_esefha_cloud_outbox_v1';
-const LAST_SYNC_STORAGE_KEY = 'kasir_esefha_cloud_last_sync_v1';
+const LEGACY_OUTBOX_STORAGE_KEY = 'kasir_esefha_cloud_outbox_v1';
+const LEGACY_LAST_SYNC_STORAGE_KEY = 'kasir_esefha_cloud_last_sync_v1';
+const OUTBOX_STORAGE_PREFIX = 'kasir_esefha_cloud_outbox_v2_';
+const LAST_SYNC_STORAGE_PREFIX = 'kasir_esefha_cloud_last_sync_v2_';
 const VALID_THEME_IDS = new Set<ThemeId>(THEMES.map((t) => t.id));
 const VALID_MOVEMENT_TYPES = new Set<StockMovementType>([
   'masuk',
@@ -104,11 +108,20 @@ function sanitizeSafeId(value: string): string {
   return SAFE_ID_REGEX.test(cleaned) ? cleaned : `id_${Date.now()}`;
 }
 
-function readOutbox(): CloudOutbox {
-  if (typeof window === 'undefined') return {...EMPTY_OUTBOX};
+function getActiveStorageUid(): string | null {
+  if (auth.currentUser?.uid) return auth.currentUser.uid;
+  if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(OUTBOX_STORAGE_KEY);
-    if (!raw) return {...EMPTY_OUTBOX};
+    const uid = window.localStorage.getItem('kasir_esefha_active_uid');
+    return uid && uid !== 'demo' && uid.trim() ? uid.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseOutboxJson(raw: string | null): CloudOutbox {
+  if (!raw) return {...EMPTY_OUTBOX};
+  try {
     const parsed = JSON.parse(raw) as Partial<CloudOutbox>;
     return {
       settingsDirty: Boolean(parsed.settingsDirty),
@@ -142,19 +155,60 @@ function readOutbox(): CloudOutbox {
   }
 }
 
-function writeOutbox(outbox: CloudOutbox): void {
-  if (typeof window === 'undefined') return;
+function readOutbox(uidOverride?: string | null): CloudOutbox {
+  if (typeof window === 'undefined') return {...EMPTY_OUTBOX};
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return {...EMPTY_OUTBOX};
+  const scopedKey = `${OUTBOX_STORAGE_PREFIX}${uid}`;
   try {
-    window.localStorage.setItem(OUTBOX_STORAGE_KEY, JSON.stringify(outbox));
+    const raw = window.localStorage.getItem(scopedKey);
+    if (raw) {
+      return parseOutboxJson(raw);
+    }
+    const legacyRaw = window.localStorage.getItem(LEGACY_OUTBOX_STORAGE_KEY);
+    if (legacyRaw) {
+      const migrated = parseOutboxJson(legacyRaw);
+      window.localStorage.setItem(scopedKey, JSON.stringify(migrated));
+      window.localStorage.removeItem(LEGACY_OUTBOX_STORAGE_KEY);
+      return migrated;
+    }
+    return {...EMPTY_OUTBOX};
+  } catch {
+    return {...EMPTY_OUTBOX};
+  }
+}
+
+function writeOutbox(outbox: CloudOutbox, uidOverride?: string | null): void {
+  if (typeof window === 'undefined') return;
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
+  try {
+    window.localStorage.setItem(`${OUTBOX_STORAGE_PREFIX}${uid}`, JSON.stringify(outbox));
   } catch {
     // ignore storage quota errors
   }
 }
 
-export function getLastCloudSyncAt(): number | null {
-  if (typeof window === 'undefined') return null;
+export function clearCurrentUserOutbox(uidOverride?: string | null): void {
+  if (typeof window === 'undefined') return;
+  const uid = uidOverride ?? getActiveStorageUid();
   try {
-    const raw = window.localStorage.getItem(LAST_SYNC_STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_OUTBOX_STORAGE_KEY);
+    if (uid) {
+      window.localStorage.removeItem(`${OUTBOX_STORAGE_PREFIX}${uid}`);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function getLastCloudSyncAt(uidOverride?: string | null): number | null {
+  if (typeof window === 'undefined') return null;
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return null;
+  try {
+    const scoped = window.localStorage.getItem(`${LAST_SYNC_STORAGE_PREFIX}${uid}`);
+    const raw = scoped ?? window.localStorage.getItem(LEGACY_LAST_SYNC_STORAGE_KEY);
     if (!raw) return null;
     const num = Number(raw);
     return Number.isFinite(num) && num > 0 ? num : null;
@@ -163,17 +217,20 @@ export function getLastCloudSyncAt(): number | null {
   }
 }
 
-function setLastCloudSyncAt(ts: number): void {
+function setLastCloudSyncAt(ts: number, uidOverride?: string | null): void {
   if (typeof window === 'undefined') return;
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
   try {
-    window.localStorage.setItem(LAST_SYNC_STORAGE_KEY, String(ts));
+    window.localStorage.setItem(`${LAST_SYNC_STORAGE_PREFIX}${uid}`, String(ts));
+    window.localStorage.removeItem(LEGACY_LAST_SYNC_STORAGE_KEY);
   } catch {
     // ignore
   }
 }
 
-export function hasPendingCloudChanges(): boolean {
-  const ob = readOutbox();
+export function hasPendingCloudChanges(uidOverride?: string | null): boolean {
+  const ob = readOutbox(uidOverride);
   return (
     ob.settingsDirty ||
     ob.upsertProductIds.length > 0 ||
@@ -198,7 +255,18 @@ const MAX_LOGIN_BG_DATA_URL_LEN = 250000;
 const MAX_HEADER_BANNER_DATA_URL_LEN = 250000;
 
 function isValidImageDataUrl(value: unknown, maxLen: number): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= maxLen;
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= maxLen &&
+    value.startsWith('data:image/')
+  );
+}
+
+function hasConfiguredStoreSettings(settings: StoreSettings): boolean {
+  if (hasCustomStoreProfileData(settings)) return true;
+  if (settings.updatedAt > 0) return true;
+  return false;
 }
 
 function buildStorePayload(uid: string, settings: StoreSettings) {
@@ -228,7 +296,7 @@ function buildStorePayload(uid: string, settings: StoreSettings) {
     whatsapp: (settings.whatsapp || '').slice(0, 30),
     themeId,
     cashierLayout: (settings.cashierLayout === 'kotak' ? 'kotak' : 'daftar') as 'daftar' | 'kotak',
-    clientUpdatedAt: Math.max(0, Math.round(settings.updatedAt || Date.now())),
+    clientUpdatedAt: Math.max(0, Math.round(settings.updatedAt || 0)),
   };
 }
 
@@ -396,7 +464,12 @@ function parseCloudProduct(data: Record<string, unknown>): ProductItem | null {
       ? {stokMinimum: data.stokMinimum}
       : {}),
     createdAt: typeof data.clientCreatedAt === 'number' ? data.clientCreatedAt : Date.now(),
-    updatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : Date.now(),
+    updatedAt:
+      typeof data.clientUpdatedAt === 'number' &&
+      Number.isFinite(data.clientUpdatedAt) &&
+      data.clientUpdatedAt >= 0
+        ? data.clientUpdatedAt
+        : 0,
   };
 }
 
@@ -466,6 +539,8 @@ function parseCloudStoreSettings(
   const hasLogoField = Object.prototype.hasOwnProperty.call(data, 'logoDataUrl');
   const hasLoginBgField = Object.prototype.hasOwnProperty.call(data, 'loginBgDataUrl');
   const hasBannerField = Object.prototype.hasOwnProperty.call(data, 'headerBannerDataUrl');
+  const parseImage = (val: unknown): string | null =>
+    typeof val === 'string' && val.startsWith('data:image/') ? val : null;
 
   return {
     id: 'store_profile',
@@ -473,26 +548,23 @@ function parseCloudStoreSettings(
       typeof data.namaUsaha === 'string' && data.namaUsaha.trim()
         ? data.namaUsaha
         : DEFAULT_STORE_SETTINGS.namaUsaha,
-    logoDataUrl: hasLogoField
-      ? typeof data.logoDataUrl === 'string'
-        ? data.logoDataUrl
-        : null
-      : (localFallback?.logoDataUrl ?? null),
+    logoDataUrl: hasLogoField ? parseImage(data.logoDataUrl) : (localFallback?.logoDataUrl ?? null),
     loginBgDataUrl: hasLoginBgField
-      ? typeof data.loginBgDataUrl === 'string'
-        ? data.loginBgDataUrl
-        : null
+      ? parseImage(data.loginBgDataUrl)
       : (localFallback?.loginBgDataUrl ?? null),
     headerBannerDataUrl: hasBannerField
-      ? typeof data.headerBannerDataUrl === 'string'
-        ? data.headerBannerDataUrl
-        : null
+      ? parseImage(data.headerBannerDataUrl)
       : (localFallback?.headerBannerDataUrl ?? null),
     alamat: typeof data.alamat === 'string' ? data.alamat : '',
     whatsapp: typeof data.whatsapp === 'string' ? data.whatsapp : '',
     themeId: VALID_THEME_IDS.has(rawTheme) ? rawTheme : DEFAULT_STORE_SETTINGS.themeId,
     cashierLayout: data.cashierLayout === 'kotak' ? 'kotak' : 'daftar',
-    updatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : Date.now(),
+    updatedAt:
+      typeof data.clientUpdatedAt === 'number' &&
+      Number.isFinite(data.clientUpdatedAt) &&
+      data.clientUpdatedAt >= 0
+        ? data.clientUpdatedAt
+        : 0,
   };
 }
 
@@ -571,8 +643,9 @@ export function setDeveloperAccessCached(isDev: boolean): void {
 export function clearCloudLocalState(): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(OUTBOX_STORAGE_KEY);
-    window.localStorage.removeItem(LAST_SYNC_STORAGE_KEY);
+    // Pertahankan outbox per-UID agar perubahan offline/belum tersinkron tidak hilang saat logout atau pindah akun.
+    window.localStorage.removeItem(LEGACY_OUTBOX_STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_LAST_SYNC_STORAGE_KEY);
     window.localStorage.removeItem(TRIAL_STARTED_AT_KEY);
     window.localStorage.removeItem(LIFETIME_KEY);
     window.localStorage.removeItem(ACCOUNT_TIER_KEY);
@@ -882,6 +955,14 @@ export async function ensureUserRootDocument(user: User): Promise<TrialStatusInf
     }
   }
 
+  if (user.emailVerified && !isDeveloperCached()) {
+    try {
+      await checkIsAdmin(user.uid);
+    } catch {
+      // keep existing state if admin check cannot complete
+    }
+  }
+
   return getTrialStatus();
 }
 
@@ -919,7 +1000,7 @@ async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Prom
       throw error;
     }
   } else {
-    const existing = snap.data() as Record<string, unknown>;
+  const existing = snap.data() as Record<string, unknown>;
     const nextLogo = logoOversized
       ? (typeof existing.logoDataUrl === 'string' ? existing.logoDataUrl : null)
       : payload.logoDataUrl;
@@ -930,19 +1011,48 @@ async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Prom
       ? (typeof existing.headerBannerDataUrl === 'string' ? existing.headerBannerDataUrl : null)
       : payload.headerBannerDataUrl;
 
+    const allowedKeys = new Set([
+      'ownerId',
+      'namaUsaha',
+      'logoDataUrl',
+      'loginBgDataUrl',
+      'headerBannerDataUrl',
+      'alamat',
+      'whatsapp',
+      'themeId',
+      'cashierLayout',
+      'clientUpdatedAt',
+      'createdAt',
+      'updatedAt',
+    ]);
+    const hasUnexpectedKeys = Object.keys(existing).some((k) => !allowedKeys.has(k));
+    const hasImmutableOwnerAndCreatedAt =
+      existing.ownerId === uid && existing.createdAt instanceof Timestamp;
+
     try {
-      await updateDoc(ref, {
-        namaUsaha: payload.namaUsaha,
-        logoDataUrl: nextLogo,
-        loginBgDataUrl: nextLoginBg,
-        headerBannerDataUrl: nextBanner,
-        alamat: payload.alamat,
-        whatsapp: payload.whatsapp,
-        themeId: payload.themeId,
-        cashierLayout: payload.cashierLayout,
-        clientUpdatedAt: payload.clientUpdatedAt,
-        updatedAt: serverTimestamp(),
-      });
+      if (hasImmutableOwnerAndCreatedAt && !hasUnexpectedKeys) {
+        await updateDoc(ref, {
+          namaUsaha: payload.namaUsaha,
+          logoDataUrl: nextLogo,
+          loginBgDataUrl: nextLoginBg,
+          headerBannerDataUrl: nextBanner,
+          alamat: payload.alamat,
+          whatsapp: payload.whatsapp,
+          themeId: payload.themeId,
+          cashierLayout: payload.cashierLayout,
+          clientUpdatedAt: payload.clientUpdatedAt,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          ...payload,
+          logoDataUrl: nextLogo,
+          loginBgDataUrl: nextLoginBg,
+          headerBannerDataUrl: nextBanner,
+          createdAt: existing.createdAt instanceof Timestamp ? existing.createdAt : serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
     } catch (error) {
       if (isPermissionError(error)) handleFirestoreError(error, OperationType.UPDATE, path);
       throw error;
@@ -1367,117 +1477,141 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
 }
 
 let activeSyncPromise: Promise<CloudSyncSummary> | null = null;
+let activeFlushPromise: Promise<void> | null = null;
 
 export async function flushPendingCloudChanges(): Promise<void> {
-  const user = auth.currentUser;
-  if (!user || !user.emailVerified) return;
-  if (!hasPendingCloudChanges()) return;
-
-  const status = await ensureUserRootDocument(user);
-  // Sinkronisasi data cloud untuk Akun Bisnis aktif dan Developer
-  if (!status.hasFullAccess) {
-    writeOutbox({...EMPTY_OUTBOX});
-    return;
+  while (activeFlushPromise) {
+    await activeFlushPromise;
   }
-  const uid = user.uid;
-  const ob = readOutbox();
 
-  if (ob.pendingResetMode) {
-    await deleteAllCloudDocsInCollection(uid, 'transactions');
-    if (ob.pendingResetMode === 'transactions_and_products') {
-      await deleteAllCloudDocsInCollection(uid, 'products');
-      await deleteAllCloudDocsInCollection(uid, 'stock_movements');
+  activeFlushPromise = (async () => {
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified) return;
+    if (!hasPendingCloudChanges(user.uid)) return;
+
+    const status = await ensureUserRootDocument(user);
+    // Sinkronisasi data cloud hanya untuk Akun Bisnis aktif dan Developer
+    if (!status.hasFullAccess) {
+      return;
     }
-    ob.pendingResetMode = null;
-    writeOutbox(ob);
-  }
+    const uid = user.uid;
 
-  const snapshot = await exportAllDataSnapshot();
+    for (let pass = 0; pass < 2; pass += 1) {
+      if (!hasPendingCloudChanges(uid)) break;
+      const ob = readOutbox(uid);
 
-  if (ob.pendingFullUpload) {
-    await mirrorRestoredSnapshotToCloud(uid, snapshot);
-    writeOutbox({...EMPTY_OUTBOX});
-    setLastCloudSyncAt(Date.now());
-    return;
-  }
-
-  if (ob.settingsDirty) {
-    await upsertStoreProfileDoc(uid, snapshot.settings);
-    ob.settingsDirty = false;
-    writeOutbox(ob);
-  }
-
-  if (ob.deleteProductIds.length > 0) {
-    const toDelete = [...ob.deleteProductIds];
-    for (const id of toDelete) {
-      await deleteProductDoc(uid, id);
-      ob.deleteProductIds = ob.deleteProductIds.filter((d) => d !== id);
-      writeOutbox(ob);
-    }
-  }
-
-  if (ob.upsertProductIds.length > 0) {
-    const productMap = new Map(snapshot.products.map((p) => [p.id, p]));
-    const toUpsert = [...ob.upsertProductIds];
-    for (const id of toUpsert) {
-      const product = productMap.get(id);
-      if (product) {
-        await upsertProductDoc(uid, product);
+      if (ob.pendingResetMode) {
+        await deleteAllCloudDocsInCollection(uid, 'transactions');
+        if (ob.pendingResetMode === 'transactions_and_products') {
+          await deleteAllCloudDocsInCollection(uid, 'products');
+          await deleteAllCloudDocsInCollection(uid, 'stock_movements');
+        }
+        ob.pendingResetMode = null;
+        writeOutbox(ob, uid);
       }
-      ob.upsertProductIds = ob.upsertProductIds.filter((u) => u !== id);
-      writeOutbox(ob);
-    }
-  }
 
-  if (ob.upsertTransactionIds.length > 0) {
-    const txMap = new Map(snapshot.transactions.map((t) => [t.id, t]));
-    const toUpsert = [...ob.upsertTransactionIds];
-    for (const id of toUpsert) {
-      const record = txMap.get(id);
-      if (record) {
-        await upsertTransactionDoc(uid, record);
+      const snapshot = await exportAllDataSnapshot();
+
+      if (ob.pendingFullUpload) {
+        await mirrorRestoredSnapshotToCloud(uid, snapshot);
+        writeOutbox({...EMPTY_OUTBOX}, uid);
+        setLastCloudSyncAt(Date.now(), uid);
+        continue;
       }
-      ob.upsertTransactionIds = ob.upsertTransactionIds.filter((u) => u !== id);
-      writeOutbox(ob);
-    }
-  }
 
-  if (ob.deleteSupplierIds.length > 0) {
-    const toDelete = [...ob.deleteSupplierIds];
-    for (const id of toDelete) {
-      await deleteSupplierDoc(uid, id);
-      ob.deleteSupplierIds = ob.deleteSupplierIds.filter((d) => d !== id);
-      writeOutbox(ob);
-    }
-  }
-
-  if (ob.upsertSupplierIds.length > 0) {
-    const supplierMap = new Map((snapshot.suppliers ?? []).map((s) => [s.id, s]));
-    const toUpsert = [...ob.upsertSupplierIds];
-    for (const id of toUpsert) {
-      const supplier = supplierMap.get(id);
-      if (supplier) {
-        await upsertSupplierDoc(uid, supplier);
+      if (ob.settingsDirty) {
+        await upsertStoreProfileDoc(uid, snapshot.settings);
+        const latestOutbox = readOutbox(uid);
+        latestOutbox.settingsDirty = false;
+        writeOutbox(latestOutbox, uid);
+        ob.settingsDirty = false;
       }
-      ob.upsertSupplierIds = ob.upsertSupplierIds.filter((u) => u !== id);
-      writeOutbox(ob);
-    }
-  }
 
-  if (ob.upsertStockMovementIds.length > 0) {
-    const movementMap = new Map((snapshot.stockMovements ?? []).map((m) => [m.id, m]));
-    const toUpsert = [...ob.upsertStockMovementIds];
-    for (const id of toUpsert) {
-      const movement = movementMap.get(id);
-      if (movement) {
-        await createStockMovementDoc(uid, movement);
+      if (ob.deleteProductIds.length > 0) {
+        const toDelete = [...ob.deleteProductIds];
+        for (const id of toDelete) {
+          await deleteProductDoc(uid, id);
+          const latestOb = readOutbox(uid);
+          latestOb.deleteProductIds = latestOb.deleteProductIds.filter((d) => d !== id);
+          writeOutbox(latestOb, uid);
+        }
       }
-      ob.upsertStockMovementIds = ob.upsertStockMovementIds.filter((u) => u !== id);
-      writeOutbox(ob);
-    }
-  }
 
-  setLastCloudSyncAt(Date.now());
+      if (ob.upsertProductIds.length > 0) {
+        const productMap = new Map(snapshot.products.map((p) => [p.id, p]));
+        const toUpsert = [...ob.upsertProductIds];
+        for (const id of toUpsert) {
+          const product = productMap.get(id);
+          if (product) {
+            await upsertProductDoc(uid, product);
+          }
+          const latestOb = readOutbox(uid);
+          latestOb.upsertProductIds = latestOb.upsertProductIds.filter((u) => u !== id);
+          writeOutbox(latestOb, uid);
+        }
+      }
+
+      if (ob.upsertTransactionIds.length > 0) {
+        const txMap = new Map(snapshot.transactions.map((t) => [t.id, t]));
+        const toUpsert = [...ob.upsertTransactionIds];
+        for (const id of toUpsert) {
+          const record = txMap.get(id);
+          if (record) {
+            await upsertTransactionDoc(uid, record);
+          }
+          const latestOb = readOutbox(uid);
+          latestOb.upsertTransactionIds = latestOb.upsertTransactionIds.filter((u) => u !== id);
+          writeOutbox(latestOb, uid);
+        }
+      }
+
+      if (ob.deleteSupplierIds.length > 0) {
+        const toDelete = [...ob.deleteSupplierIds];
+        for (const id of toDelete) {
+          await deleteSupplierDoc(uid, id);
+          const latestOb = readOutbox(uid);
+          latestOb.deleteSupplierIds = latestOb.deleteSupplierIds.filter((d) => d !== id);
+          writeOutbox(latestOb, uid);
+        }
+      }
+
+      if (ob.upsertSupplierIds.length > 0) {
+        const supplierMap = new Map((snapshot.suppliers ?? []).map((s) => [s.id, s]));
+        const toUpsert = [...ob.upsertSupplierIds];
+        for (const id of toUpsert) {
+          const supplier = supplierMap.get(id);
+          if (supplier) {
+            await upsertSupplierDoc(uid, supplier);
+          }
+          const latestOb = readOutbox(uid);
+          latestOb.upsertSupplierIds = latestOb.upsertSupplierIds.filter((u) => u !== id);
+          writeOutbox(latestOb, uid);
+        }
+      }
+
+      if (ob.upsertStockMovementIds.length > 0) {
+        const movementMap = new Map((snapshot.stockMovements ?? []).map((m) => [m.id, m]));
+        const toUpsert = [...ob.upsertStockMovementIds];
+        for (const id of toUpsert) {
+          const movement = movementMap.get(id);
+          if (movement) {
+            await createStockMovementDoc(uid, movement);
+          }
+          const latestOb = readOutbox(uid);
+          latestOb.upsertStockMovementIds = latestOb.upsertStockMovementIds.filter((u) => u !== id);
+          writeOutbox(latestOb, uid);
+        }
+      }
+
+      setLastCloudSyncAt(Date.now(), uid);
+    }
+  })();
+
+  try {
+    await activeFlushPromise;
+  } finally {
+    activeFlushPromise = null;
+  }
 }
 
 export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
@@ -1494,7 +1628,6 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
 
     const status = await ensureUserRootDocument(user);
     if (!status.hasFullAccess) {
-      writeOutbox({...EMPTY_OUTBOX});
       const localOnly = await exportAllDataSnapshot();
       return {
         syncedAt: Date.now(),
@@ -1525,15 +1658,33 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
     const cloudSupplierMap = await listUserSubcollection(uid, 'suppliers');
     const cloudMovementMap = await listUserSubcollection(uid, 'stock_movements');
 
+    const latestLocalSettings = await loadStoreSettings();
+    const outboxAfterFlush = readOutbox(uid);
     let settingsToApplyLocally: StoreSettings | null = null;
     if (!storeSnap.exists()) {
-      await upsertStoreProfileDoc(uid, localSnapshot.settings);
-    } else {
-      const cloudSettings = parseCloudStoreSettings(storeSnap.data(), localSnapshot.settings);
-      if (localSnapshot.settings.updatedAt === 0 || cloudSettings.updatedAt > localSnapshot.settings.updatedAt) {
+      if (hasConfiguredStoreSettings(latestLocalSettings)) {
+        await upsertStoreProfileDoc(uid, latestLocalSettings);
+      }
+    } else if (!outboxAfterFlush.settingsDirty) {
+      const cloudSettings = parseCloudStoreSettings(storeSnap.data(), latestLocalSettings);
+      const localHasData = hasConfiguredStoreSettings(latestLocalSettings);
+      const cloudHasData = hasConfiguredStoreSettings(cloudSettings);
+      const localHasCustomization = hasCustomStoreProfileData(latestLocalSettings);
+      const cloudHasCustomization = hasCustomStoreProfileData(cloudSettings);
+
+      if (localHasCustomization && !cloudHasCustomization) {
+        await upsertStoreProfileDoc(uid, latestLocalSettings);
+      } else if (!localHasData && cloudHasData) {
         settingsToApplyLocally = cloudSettings;
-      } else if (localSnapshot.settings.updatedAt > cloudSettings.updatedAt) {
-        await upsertStoreProfileDoc(uid, localSnapshot.settings);
+      } else if (localHasData && !cloudHasData) {
+        await upsertStoreProfileDoc(uid, latestLocalSettings);
+      } else if (
+        (latestLocalSettings.updatedAt === 0 && cloudSettings.updatedAt > 0) ||
+        cloudSettings.updatedAt > latestLocalSettings.updatedAt
+      ) {
+        settingsToApplyLocally = cloudSettings;
+      } else if (latestLocalSettings.updatedAt > cloudSettings.updatedAt) {
+        await upsertStoreProfileDoc(uid, latestLocalSettings);
       }
     }
 
@@ -1636,6 +1787,13 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
       if (!localMovementById.has(cloudId)) {
         const parsed = parseCloudStockMovement(cloudRaw);
         if (parsed) movementsToDownload.push(parsed);
+      }
+    }
+
+    if (settingsToApplyLocally) {
+      const freshLocalSettings = await loadStoreSettings();
+      if (freshLocalSettings.updatedAt > latestLocalSettings.updatedAt) {
+        settingsToApplyLocally = null;
       }
     }
 
@@ -1811,7 +1969,14 @@ export async function processLocalChangeForCloud(event: LocalChangeEvent): Promi
   if (!uid) return false;
 
   // Data cloud aktif untuk Akun Bisnis dan Developer
-  const status = getTrialStatus();
+  let status = getTrialStatus();
+  if (!status.hasFullAccess && typeof navigator !== 'undefined' && navigator.onLine && auth.currentUser) {
+    try {
+      status = await ensureUserRootDocument(auth.currentUser);
+    } catch {
+      status = getTrialStatus();
+    }
+  }
   if (!status.hasFullAccess) {
     return false;
   }
@@ -1828,6 +1993,83 @@ export async function processLocalChangeForCloud(event: LocalChangeEvent): Promi
   } catch {
     // Tetap simpan dalam antrean outbox untuk dicoba ulang saat koneksi stabil
     return false;
+  }
+}
+
+export async function enqueueMigratedDemoDataForCloud(
+  migrated: {
+    appliedSettings: StoreSettings | null;
+    migratedProducts: ProductItem[];
+    migratedTransactions: TransactionRecord[];
+    migratedSuppliers: SupplierItem[];
+    migratedMovements: StockMovementItem[];
+  },
+): Promise<void> {
+  const uid = getAuthenticatedUid();
+  if (!uid) return;
+  const ob = readOutbox(uid);
+  if (migrated.appliedSettings) {
+    ob.settingsDirty = true;
+  }
+  for (const p of migrated.migratedProducts) {
+    ob.deleteProductIds = ob.deleteProductIds.filter((d) => d !== p.id);
+    if (!ob.upsertProductIds.includes(p.id)) ob.upsertProductIds.push(p.id);
+  }
+  for (const tx of migrated.migratedTransactions) {
+    if (!ob.upsertTransactionIds.includes(tx.id)) ob.upsertTransactionIds.push(tx.id);
+  }
+  for (const s of migrated.migratedSuppliers) {
+    ob.deleteSupplierIds = ob.deleteSupplierIds.filter((d) => d !== s.id);
+    if (!ob.upsertSupplierIds.includes(s.id)) ob.upsertSupplierIds.push(s.id);
+  }
+  for (const m of migrated.migratedMovements) {
+    if (!ob.upsertStockMovementIds.includes(m.id)) ob.upsertStockMovementIds.push(m.id);
+  }
+  writeOutbox(ob, uid);
+}
+
+export async function pushStoreSettingsToCloudNow(): Promise<{
+  synced: boolean;
+  pending: boolean;
+  error?: string;
+}> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    return {synced: false, pending: false};
+  }
+
+  let status = getTrialStatus();
+  if (!status.hasFullAccess && typeof navigator !== 'undefined' && navigator.onLine) {
+    try {
+      status = await ensureUserRootDocument(user);
+    } catch {
+      status = getTrialStatus();
+    }
+  }
+  if (!status.hasFullAccess) {
+    return {synced: false, pending: false};
+  }
+
+  enqueueLocalEvent({type: 'settings', settings: await loadStoreSettings()});
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {synced: false, pending: true};
+  }
+
+  try {
+    await flushPendingCloudChanges();
+    const stillSettingsDirty = readOutbox(user.uid).settingsDirty;
+    return {
+      synced: !stillSettingsDirty,
+      pending: hasPendingCloudChanges(user.uid),
+      ...(stillSettingsDirty ? {error: 'Perubahan belum sempat terkirim ke cloud.'} : {}),
+    };
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message.trim()
+        ? error.message.trim()
+        : 'Gagal menyinkronkan profil usaha ke cloud.';
+    return {synced: false, pending: true, error: message};
   }
 }
 
@@ -1975,9 +2217,12 @@ export async function checkIsAdmin(uid: string | null | undefined): Promise<bool
     const allowed = snap.exists();
     setDeveloperAccessCached(allowed);
     return allowed;
-  } catch {
-    setDeveloperAccessCached(false);
-    return false;
+  } catch (error) {
+    if (isPermissionError(error)) {
+      setDeveloperAccessCached(false);
+      return false;
+    }
+    return isDeveloperCached();
   }
 }
 

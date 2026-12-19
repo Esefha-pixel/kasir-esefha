@@ -321,41 +321,52 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
+function normalizeStoreRecord(record?: Partial<StoreSettings>): StoreSettings {
+  if (!record) {
+    return {...DEFAULT_STORE_SETTINGS};
+  }
+  return {
+    id: 'store_profile',
+    namaUsaha:
+      typeof record.namaUsaha === 'string' && record.namaUsaha.trim().length > 0
+        ? record.namaUsaha
+        : DEFAULT_STORE_SETTINGS.namaUsaha,
+    logoDataUrl: typeof record.logoDataUrl === 'string' ? record.logoDataUrl : null,
+    loginBgDataUrl: typeof record.loginBgDataUrl === 'string' ? record.loginBgDataUrl : null,
+    headerBannerDataUrl:
+      typeof record.headerBannerDataUrl === 'string' ? record.headerBannerDataUrl : null,
+    alamat: typeof record.alamat === 'string' ? record.alamat : '',
+    whatsapp: typeof record.whatsapp === 'string' ? record.whatsapp : '',
+    themeId: record.themeId ?? DEFAULT_STORE_SETTINGS.themeId,
+    cashierLayout: record.cashierLayout === 'kotak' ? 'kotak' : 'daftar',
+    updatedAt: typeof record.updatedAt === 'number' ? record.updatedAt : Date.now(),
+  };
+}
+
+async function readStoreSettingsStrict(): Promise<StoreSettings> {
+  const db = await openDatabase();
+  return await new Promise<StoreSettings>((resolve, reject) => {
+    const tx = db.transaction(STORE_SETTINGS, 'readonly');
+    const store = tx.objectStore(STORE_SETTINGS);
+    const req = store.get(SETTINGS_KEY);
+
+    let resolved: StoreSettings = {...DEFAULT_STORE_SETTINGS};
+    req.onsuccess = () => {
+      resolved = normalizeStoreRecord(req.result as Partial<StoreSettings> | undefined);
+    };
+    req.onerror = () => reject(req.error ?? new Error('Gagal membaca pengaturan'));
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal membaca pengaturan'));
+    tx.onabort = () => reject(new Error('Pembacaan pengaturan dibatalkan'));
+    tx.oncomplete = () => {
+      db.close();
+      resolve(resolved);
+    };
+  });
+}
+
 export async function loadStoreSettings(): Promise<StoreSettings> {
   try {
-    const db = await openDatabase();
-    return await new Promise<StoreSettings>((resolve, reject) => {
-      const tx = db.transaction(STORE_SETTINGS, 'readonly');
-      const store = tx.objectStore(STORE_SETTINGS);
-      const req = store.get(SETTINGS_KEY);
-
-      req.onsuccess = () => {
-        const record = req.result as Partial<StoreSettings> | undefined;
-        if (!record) {
-          resolve({...DEFAULT_STORE_SETTINGS});
-          return;
-        }
-        resolve({
-          id: 'store_profile',
-          namaUsaha:
-            typeof record.namaUsaha === 'string' && record.namaUsaha.trim().length > 0
-              ? record.namaUsaha
-              : DEFAULT_STORE_SETTINGS.namaUsaha,
-          logoDataUrl: typeof record.logoDataUrl === 'string' ? record.logoDataUrl : null,
-          loginBgDataUrl: typeof record.loginBgDataUrl === 'string' ? record.loginBgDataUrl : null,
-          headerBannerDataUrl:
-            typeof record.headerBannerDataUrl === 'string' ? record.headerBannerDataUrl : null,
-          alamat: typeof record.alamat === 'string' ? record.alamat : '',
-          whatsapp: typeof record.whatsapp === 'string' ? record.whatsapp : '',
-          themeId: record.themeId ?? DEFAULT_STORE_SETTINGS.themeId,
-          cashierLayout: record.cashierLayout === 'kotak' ? 'kotak' : 'daftar',
-          updatedAt: typeof record.updatedAt === 'number' ? record.updatedAt : Date.now(),
-        });
-      };
-
-      req.onerror = () => reject(req.error ?? new Error('Gagal membaca pengaturan'));
-      tx.oncomplete = () => db.close();
-    });
+    return await readStoreSettingsStrict();
   } catch {
     return {...DEFAULT_STORE_SETTINGS};
   }
@@ -364,7 +375,7 @@ export async function loadStoreSettings(): Promise<StoreSettings> {
 export async function saveStoreSettings(
   partial: Partial<Omit<StoreSettings, 'id'>>,
 ): Promise<StoreSettings> {
-  const current = await loadStoreSettings();
+  const current = await readStoreSettingsStrict();
   const next: StoreSettings = {
     ...current,
     ...partial,
@@ -380,14 +391,35 @@ export async function saveStoreSettings(
   return await new Promise<StoreSettings>((resolve, reject) => {
     const tx = db.transaction(STORE_SETTINGS, 'readwrite');
     const store = tx.objectStore(STORE_SETTINGS);
-    const req = store.put(next);
+    let settled = false;
 
-    req.onsuccess = () => {
-      emitLocalChange({type: 'settings', settings: next});
-      resolve(next);
+    const req = store.put(next);
+    req.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(req.error ?? new Error('Gagal menyimpan pengaturan'));
+      }
     };
-    req.onerror = () => reject(req.error ?? new Error('Gagal menyimpan pengaturan'));
-    tx.oncomplete = () => db.close();
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error ?? new Error('Gagal menyimpan pengaturan'));
+      }
+    };
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Penyimpanan pengaturan dibatalkan'));
+      }
+    };
+    tx.oncomplete = () => {
+      db.close();
+      if (!settled) {
+        settled = true;
+        emitLocalChange({type: 'settings', settings: next});
+        resolve(next);
+      }
+    };
   });
 }
 
@@ -1552,33 +1584,7 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
     tx.onabort = () => reject(new Error('Pembacaan data backup dibatalkan.'));
     tx.oncomplete = () => {
       db.close();
-      const normalizedSettings: StoreSettings = {
-        id: 'store_profile',
-        namaUsaha:
-          settingsResult &&
-          typeof settingsResult.namaUsaha === 'string' &&
-          settingsResult.namaUsaha.trim().length > 0
-            ? settingsResult.namaUsaha
-            : DEFAULT_STORE_SETTINGS.namaUsaha,
-        logoDataUrl:
-          settingsResult && typeof settingsResult.logoDataUrl === 'string'
-            ? settingsResult.logoDataUrl
-            : null,
-        alamat:
-          settingsResult && typeof settingsResult.alamat === 'string'
-            ? settingsResult.alamat
-            : '',
-        whatsapp:
-          settingsResult && typeof settingsResult.whatsapp === 'string'
-            ? settingsResult.whatsapp
-            : '',
-        themeId: settingsResult?.themeId ?? DEFAULT_STORE_SETTINGS.themeId,
-        cashierLayout: settingsResult?.cashierLayout === 'kotak' ? 'kotak' : 'daftar',
-        updatedAt:
-          settingsResult && typeof settingsResult.updatedAt === 'number'
-            ? settingsResult.updatedAt
-            : Date.now(),
-      };
+      const normalizedSettings = normalizeStoreRecord(settingsResult);
 
       resolve({
         settings: normalizedSettings,
@@ -1820,8 +1826,126 @@ export async function mergeCloudSnapshotIntoLocal(
   });
 }
 
-export async function clearAllLocalDataForAccountSwitch(): Promise<StoreSettings> {
-  const db = await openDatabase();
+function openDatabaseByName(dbName: string): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('Browser tidak mendukung IndexedDB'));
+      return;
+    }
+
+    const request = indexedDB.open(dbName, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_SETTINGS)) {
+        db.createObjectStore(STORE_SETTINGS, {keyPath: 'id'});
+      }
+      if (!db.objectStoreNames.contains(STORE_PRODUCTS)) {
+        const productStore = db.createObjectStore(STORE_PRODUCTS, {keyPath: 'id'});
+        productStore.createIndex('updatedAt', 'updatedAt', {unique: false});
+      }
+      if (!db.objectStoreNames.contains(STORE_TRANSACTIONS)) {
+        const txStore = db.createObjectStore(STORE_TRANSACTIONS, {keyPath: 'id'});
+        txStore.createIndex('createdAt', 'createdAt', {unique: false});
+      }
+      if (!db.objectStoreNames.contains(STORE_SUPPLIERS)) {
+        const supplierStore = db.createObjectStore(STORE_SUPPLIERS, {keyPath: 'id'});
+        supplierStore.createIndex('updatedAt', 'updatedAt', {unique: false});
+      }
+      if (!db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS)) {
+        const movementStore = db.createObjectStore(STORE_STOCK_MOVEMENTS, {keyPath: 'id'});
+        movementStore.createIndex('createdAt', 'createdAt', {unique: false});
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Gagal membuka IndexedDB'));
+  });
+}
+
+export function hasCustomStoreProfileData(settings: StoreSettings): boolean {
+  const trimmedName = settings.namaUsaha.trim();
+  const isCustomName =
+    trimmedName.length > 0 &&
+    trimmedName !== DEFAULT_STORE_SETTINGS.namaUsaha &&
+    trimmedName !== 'Kasir Esefha';
+  return (
+    isCustomName ||
+    Boolean(settings.logoDataUrl) ||
+    Boolean(settings.loginBgDataUrl) ||
+    Boolean(settings.headerBannerDataUrl) ||
+    settings.alamat.trim().length > 0 ||
+    settings.whatsapp.trim().length > 0 ||
+    settings.themeId !== DEFAULT_STORE_SETTINGS.themeId ||
+    (settings.cashierLayout ?? DEFAULT_STORE_SETTINGS.cashierLayout) !==
+      DEFAULT_STORE_SETTINGS.cashierLayout
+  );
+}
+
+export interface DemoMigrationSummary {
+  snapshot: AllDatabaseSnapshot;
+  productCount: number;
+  transactionCount: number;
+  supplierCount: number;
+  hasConfiguredProfile: boolean;
+}
+
+export async function getDemoMigrationSummary(): Promise<DemoMigrationSummary> {
+  const db = await openDatabaseByName('kasir_esefha_db_demo');
+  const snapshot = await new Promise<AllDatabaseSnapshot>((resolve, reject) => {
+    const tx = db.transaction(
+      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS, STORE_SUPPLIERS, STORE_STOCK_MOVEMENTS],
+      'readonly',
+    );
+    let settingsResult: Partial<StoreSettings> | undefined;
+    let productsResult: ProductItem[] = [];
+    let transactionsResult: TransactionRecord[] = [];
+    let suppliersResult: SupplierItem[] = [];
+    let movementsResult: StockMovementItem[] = [];
+
+    tx.objectStore(STORE_SETTINGS).get(SETTINGS_KEY).onsuccess = (ev) => {
+      settingsResult = (ev.target as IDBRequest).result as Partial<StoreSettings> | undefined;
+    };
+    tx.objectStore(STORE_PRODUCTS).getAll().onsuccess = (ev) => {
+      const res = (ev.target as IDBRequest).result;
+      productsResult = Array.isArray(res) ? (res as ProductItem[]) : [];
+    };
+    tx.objectStore(STORE_TRANSACTIONS).getAll().onsuccess = (ev) => {
+      const res = (ev.target as IDBRequest).result;
+      transactionsResult = Array.isArray(res) ? (res as TransactionRecord[]) : [];
+    };
+    tx.objectStore(STORE_SUPPLIERS).getAll().onsuccess = (ev) => {
+      const res = (ev.target as IDBRequest).result;
+      suppliersResult = Array.isArray(res) ? (res as SupplierItem[]) : [];
+    };
+    tx.objectStore(STORE_STOCK_MOVEMENTS).getAll().onsuccess = (ev) => {
+      const res = (ev.target as IDBRequest).result;
+      movementsResult = Array.isArray(res) ? (res as StockMovementItem[]) : [];
+    };
+
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal membaca data demo.'));
+    tx.onabort = () => reject(new Error('Pembacaan data demo dibatalkan.'));
+    tx.oncomplete = () => {
+      db.close();
+      resolve({
+        settings: normalizeStoreRecord(settingsResult),
+        products: productsResult,
+        transactions: transactionsResult,
+        suppliers: suppliersResult,
+        stockMovements: movementsResult,
+      });
+    };
+  });
+
+  return {
+    snapshot,
+    productCount: snapshot.products.length,
+    transactionCount: snapshot.transactions.length,
+    supplierCount: snapshot.suppliers?.length ?? 0,
+    hasConfiguredProfile: hasCustomStoreProfileData(snapshot.settings),
+  };
+}
+
+export async function clearDemoDatabase(): Promise<StoreSettings> {
+  const db = await openDatabaseByName('kasir_esefha_db_demo');
   return await new Promise<StoreSettings>((resolve, reject) => {
     const tx = db.transaction(
       [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS, STORE_SUPPLIERS, STORE_STOCK_MOVEMENTS],
@@ -1832,20 +1956,19 @@ export async function clearAllLocalDataForAccountSwitch(): Promise<StoreSettings
     tx.onerror = () => {
       if (!settled) {
         settled = true;
-        reject(tx.error ?? new Error('Gagal mereset data lokal akun.'));
+        reject(tx.error ?? new Error('Gagal mereset data lokal demo.'));
       }
     };
     tx.onabort = () => {
       if (!settled) {
         settled = true;
-        reject(new Error('Reset data lokal dibatalkan.'));
+        reject(new Error('Reset data demo dibatalkan.'));
       }
     };
     tx.oncomplete = () => {
       db.close();
       if (!settled) {
         settled = true;
-        // Jangan memancarkan event 'reset' ke cloud saat berpindah akun
         resolve({...DEFAULT_STORE_SETTINGS});
       }
     };
@@ -1865,8 +1988,53 @@ export async function clearAllLocalDataForAccountSwitch(): Promise<StoreSettings
         } catch {
           // ignore
         }
-        reject(new Error('Gagal membersihkan data lokal perangkat.'));
+        reject(new Error('Gagal membersihkan data demo perangkat.'));
       }
     }
   });
+}
+
+export async function mergeDemoDataIntoCurrentDatabase(
+  demoSnapshot: AllDatabaseSnapshot,
+): Promise<{
+  appliedSettings: StoreSettings | null;
+  migratedProducts: ProductItem[];
+  migratedTransactions: TransactionRecord[];
+  migratedSuppliers: SupplierItem[];
+  migratedMovements: StockMovementItem[];
+}> {
+  const currentSettings = await loadStoreSettings();
+  const shouldApplyDemoSettings =
+    hasCustomStoreProfileData(demoSnapshot.settings) &&
+    (!hasCustomStoreProfileData(currentSettings) ||
+      demoSnapshot.settings.updatedAt > currentSettings.updatedAt);
+  const appliedSettings = shouldApplyDemoSettings
+    ? {
+        ...demoSnapshot.settings,
+        id: 'store_profile' as const,
+        updatedAt: Math.max(demoSnapshot.settings.updatedAt, Date.now()),
+      }
+    : null;
+
+  await mergeCloudSnapshotIntoLocal(
+    appliedSettings,
+    demoSnapshot.products,
+    demoSnapshot.transactions,
+    demoSnapshot.suppliers ?? [],
+    demoSnapshot.stockMovements ?? [],
+  );
+
+  await clearDemoDatabase();
+
+  return {
+    appliedSettings,
+    migratedProducts: demoSnapshot.products,
+    migratedTransactions: demoSnapshot.transactions,
+    migratedSuppliers: demoSnapshot.suppliers ?? [],
+    migratedMovements: demoSnapshot.stockMovements ?? [],
+  };
+}
+
+export async function clearAllLocalDataForAccountSwitch(): Promise<StoreSettings> {
+  return clearDemoDatabase();
 }
