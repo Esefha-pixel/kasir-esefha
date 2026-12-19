@@ -36,13 +36,28 @@ export const EsefhaIcon: React.FC<EsefhaIconProps> = ({
   const definition = ESEFHA_ICON_REGISTRY[name];
   const layers = definition.variants[variant];
 
+  const isActive = variant === 'active';
+  const resolvedPrimaryColor =
+    color !== 'currentColor'
+      ? color
+      : isActive
+        ? 'var(--color-accent)'
+        : 'currentColor';
+
+  const resolvedSecondaryColor =
+    secondaryColor !== undefined
+      ? secondaryColor
+      : isActive
+        ? 'var(--color-accent-secondary)'
+        : undefined;
+
   const isExplicitlyLabeled =
     Boolean(ariaLabel) && ariaHidden !== true && ariaHidden !== 'true';
 
   const resolveLayerPaint = (layer: EsefhaSvgLayer) => {
     const isSecondary = layer.role === 'secondary';
-    const hasExplicitSecondary = Boolean(secondaryColor);
-    const resolvedTone = isSecondary && secondaryColor ? secondaryColor : color;
+    const hasExplicitSecondary = Boolean(resolvedSecondaryColor);
+    const resolvedTone = isSecondary && hasExplicitSecondary ? resolvedSecondaryColor! : resolvedPrimaryColor;
     const opacity =
       isSecondary && !hasExplicitSecondary ? layer.fallbackOpacity : undefined;
 

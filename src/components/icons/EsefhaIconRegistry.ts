@@ -5,6 +5,36 @@ export const ESEFHA_ICON_COLORS = {
   success: '#0F9F83',
 } as const;
 
+export const ESEFHA_ICON_SIGNATURE_COLORS: Record<EsefhaIconName, {primary: string; secondary: string}> = {
+  beranda: {primary: '#0284C7', secondary: '#38BDF8'},
+  kasir: {primary: '#D97706', secondary: '#FBBF24'},
+  produk: {primary: '#059669', secondary: '#34D399'},
+  riwayat: {primary: '#7C3AED', secondary: '#A78BFA'},
+  laporan: {primary: '#4F46E5', secondary: '#818CF8'},
+  pengaturan: {primary: '#475569', secondary: '#94A3B8'},
+  shift: {primary: '#0D9488', secondary: '#2DD4BF'},
+  pelanggan: {primary: '#DB2777', secondary: '#F472B6'},
+  tambah_produk: {primary: '#2563EB', secondary: '#60A5FA'},
+  barang_masuk: {primary: '#16A34A', secondary: '#4ADE80'},
+  barang_keluar: {primary: '#DC2626', secondary: '#F87171'},
+  opname: {primary: '#0891B2', secondary: '#22D3EE'},
+  mutasi: {primary: '#9333EA', secondary: '#C084FC'},
+  supplier: {primary: '#B45309', secondary: '#F59E0B'},
+  lisensi: {primary: '#D97706', secondary: '#FCD34D'},
+  monitoring: {primary: '#2563EB', secondary: '#93C5FD'},
+  akun: {primary: '#0284C7', secondary: '#7DD3FC'},
+  profil: {primary: '#4F46E5', secondary: '#A5B4FC'},
+  tema: {primary: '#EA580C', secondary: '#FB923C'},
+  gaya: {primary: '#0D9488', secondary: '#5EEAD4'},
+  tampilan_kasir: {primary: '#CA8A04', secondary: '#FDE047'},
+  struk: {primary: '#475569', secondary: '#CBD5E1'},
+  cadangan: {primary: '#16A34A', secondary: '#86EFAC'},
+  keamanan: {primary: '#DC2626', secondary: '#FCA5A5'},
+  kebijakan: {primary: '#6366F1', secondary: '#C7D2FE'},
+  bantuan: {primary: '#0284C7', secondary: '#BAE6FD'},
+  branding: {primary: '#9333EA', secondary: '#E879F9'},
+};
+
 export type EsefhaIconName =
   | 'beranda'
   | 'kasir'
