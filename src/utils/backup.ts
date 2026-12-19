@@ -141,6 +141,15 @@ function normalizeSettings(raw: unknown): StoreSettings {
       typeof raw.logoDataUrl === 'string' && raw.logoDataUrl.startsWith('data:image/')
         ? raw.logoDataUrl
         : null,
+    loginBgDataUrl:
+      typeof raw.loginBgDataUrl === 'string' && raw.loginBgDataUrl.startsWith('data:image/')
+        ? raw.loginBgDataUrl
+        : null,
+    headerBannerDataUrl:
+      typeof raw.headerBannerDataUrl === 'string' &&
+      raw.headerBannerDataUrl.startsWith('data:image/')
+        ? raw.headerBannerDataUrl
+        : null,
     alamat: typeof raw.alamat === 'string' ? raw.alamat.slice(0, 240) : '',
     whatsapp: typeof raw.whatsapp === 'string' ? raw.whatsapp.slice(0, 30) : '',
     themeId,
@@ -369,6 +378,14 @@ function normalizeTransaction(raw: unknown): TransactionRecord {
       ? raw.cancelReason.trim()
       : null;
   const stockRestored = raw.stockRestored === true || status === 'dibatalkan';
+  const staffId =
+    typeof raw.staffId === 'string' && raw.staffId.trim().length > 0
+      ? raw.staffId.trim().slice(0, 128)
+      : null;
+  const staffName =
+    typeof raw.staffName === 'string' && raw.staffName.trim().length > 0
+      ? raw.staffName.trim().slice(0, 80)
+      : null;
 
   return {
     id: raw.id,
@@ -384,6 +401,8 @@ function normalizeTransaction(raw: unknown): TransactionRecord {
     canceledAt,
     cancelReason,
     stockRestored,
+    staffId,
+    staffName,
   };
 }
 
