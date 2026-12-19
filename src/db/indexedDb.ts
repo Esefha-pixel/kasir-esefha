@@ -247,6 +247,7 @@ export type LocalChangeEvent =
   | {type: 'supplier_upsert'; supplier: SupplierItem}
   | {type: 'supplier_delete'; supplierId: string}
   | {type: 'stock_batch'; updatedProducts: ProductItem[]; stockMovements: StockMovementItem[]}
+  | {type: 'products_batch'; products: ProductItem[]}
   | {type: 'restore'; snapshot: AllDatabaseSnapshot}
   | {type: 'reset'; mode: ResetMode};
 
@@ -1675,6 +1676,69 @@ export async function restoreAllDataSnapshot(
     } catch {
       fail(new Error('Terjadi kesalahan saat menulis data backup. Data lama tetap utuh.'));
     }
+  });
+}
+
+export async function appendProductsSnapshot(
+  products: ProductItem[],
+): Promise<{added: number; updated: number; total: number}> {
+  if (products.length === 0) {
+    return {added: 0, updated: 0, total: 0};
+  }
+  const db = await openDatabase();
+  return await new Promise<{added: number; updated: number; total: number}>((resolve, reject) => {
+    const tx = db.transaction(STORE_PRODUCTS, 'readwrite');
+    const store = tx.objectStore(STORE_PRODUCTS);
+
+    let added = 0;
+    let updated = 0;
+    const savedProducts: ProductItem[] = [];
+    const now = Date.now();
+
+    const existingReq = store.getAllKeys();
+    existingReq.onsuccess = () => {
+      const existingKeys = new Set<string>(
+        (existingReq.result ?? []).map((key) => String(key)),
+      );
+      try {
+        for (const item of products) {
+          const normalized: ProductItem = {
+            ...item,
+            createdAt:
+              typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+                ? item.createdAt
+                : now,
+            updatedAt: now,
+          };
+          if (existingKeys.has(normalized.id)) {
+            updated += 1;
+          } else {
+            added += 1;
+            existingKeys.add(normalized.id);
+          }
+          store.put(normalized);
+          savedProducts.push(normalized);
+        }
+      } catch {
+        try {
+          tx.abort();
+        } catch {
+          // ignore
+        }
+        reject(new Error('Gagal menambahkan daftar produk ke penyimpanan lokal.'));
+      }
+    };
+    existingReq.onerror = () =>
+      reject(existingReq.error ?? new Error('Gagal memeriksa daftar produk saat ini.'));
+    tx.onerror = () =>
+      reject(tx.error ?? new Error('Gagal menyimpan daftar produk ke penyimpanan lokal.'));
+    tx.oncomplete = () => {
+      db.close();
+      if (savedProducts.length > 0) {
+        emitLocalChange({type: 'products_batch', products: savedProducts});
+      }
+      resolve({added, updated, total: savedProducts.length});
+    };
   });
 }
 

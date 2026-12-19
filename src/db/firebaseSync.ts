@@ -1439,6 +1439,13 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
       }
       break;
     }
+    case 'products_batch': {
+      for (const p of event.products) {
+        ob.deleteProductIds = ob.deleteProductIds.filter((d) => d !== p.id);
+        if (!ob.upsertProductIds.includes(p.id)) ob.upsertProductIds.push(p.id);
+      }
+      break;
+    }
     case 'transaction_create':
     case 'transaction_cancel': {
       const txId = event.transaction.id;

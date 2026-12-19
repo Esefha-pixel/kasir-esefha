@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 import {
+  appendProductsSnapshot,
   exportAllDataSnapshot,
   getDataCounts,
   resetStoreData,
@@ -564,6 +565,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
   };
 
+  const isAuthorizedForRestrictedImport = (restrictedEmail: string | null): boolean => {
+    if (!restrictedEmail) return true;
+    if (!firebaseUser || !firebaseUser.emailVerified) return false;
+    return (firebaseUser.email ?? '').trim().toLowerCase() === restrictedEmail.toLowerCase();
+  };
+
   const handleRestoreFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -573,6 +580,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       const rawText = await file.text();
       const preview = parseAndValidateBackup(rawText);
+      if (!isAuthorizedForRestrictedImport(preview.restrictedEmail)) {
+        setBackupStatus({
+          type: 'error',
+          text: `File ini dikunci khusus untuk akun ${preview.restrictedEmail}. Masuk dengan akun Google tersebut terlebih dahulu untuk mengimpor.`,
+        });
+        return;
+      }
       setPendingRestore(preview);
     } catch (err) {
       setBackupStatus({
@@ -587,10 +601,30 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const handleConfirmRestore = async () => {
     if (!pendingRestore || isRestoring) return;
+    if (!isAuthorizedForRestrictedImport(pendingRestore.restrictedEmail)) {
+      const targetEmail = pendingRestore.restrictedEmail;
+      setPendingRestore(null);
+      setBackupStatus({
+        type: 'error',
+        text: `File ini dikunci khusus untuk akun ${targetEmail}. Masuk dengan akun Google tersebut terlebih dahulu untuk mengimpor.`,
+      });
+      return;
+    }
+
     setIsRestoring(true);
     setBackupStatus(null);
 
     try {
+      if (pendingRestore.importMode === 'append_products') {
+        const res = await appendProductsSnapshot(pendingRestore.snapshot.products);
+        setPendingRestore(null);
+        setBackupStatus({
+          type: 'ok',
+          text: `${res.added.toLocaleString('id-ID')} produk baru ditambahkan dan ${res.updated.toLocaleString('id-ID')} produk diperbarui tanpa menghapus data lain.`,
+        });
+        return;
+      }
+
       // Buat backup otomatis dari data saat ini sebelum mengganti
       const currentSnapshot = await exportAllDataSnapshot();
       const autoBackupPayload = buildBackupPayload(currentSnapshot);
@@ -2381,12 +2415,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         >
           <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-surface border border-line text-ink p-5 space-y-4 shadow-xl">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  pendingRestore.importMode === 'append_products'
+                    ? 'bg-accent-soft text-accent-soft-fg'
+                    : 'bg-danger-bg text-danger-fg'
+                }`}
+              >
+                {pendingRestore.importMode === 'append_products' ? (
+                  <Package className="w-5 h-5" aria-hidden="true" />
+                ) : (
+                  <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+                )}
               </div>
               <div className="min-w-0">
                 <h3 id="restore-confirm-title" className="text-base font-bold text-ink">
-                  Konfirmasi Pulihkan Data
+                  {pendingRestore.importMode === 'append_products'
+                    ? 'Konfirmasi Tambah Produk'
+                    : 'Konfirmasi Pulihkan Data'}
                 </h3>
                 <p className="mt-1 font-kasir-num text-xs text-muted">
                   Versi backup {pendingRestore.version}
@@ -2398,28 +2444,51 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
 
             <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">Nama Usaha</span>
-                <span className="font-bold text-ink truncate">{pendingRestore.namaUsaha}</span>
-              </div>
+              {pendingRestore.importMode !== 'append_products' && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">Nama Usaha</span>
+                  <span className="font-bold text-ink truncate">{pendingRestore.namaUsaha}</span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted">Jumlah Produk / Jasa</span>
                 <span className="font-kasir-num text-right font-bold text-ink">
                   {pendingRestore.productCount.toLocaleString('id-ID')} item
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">Jumlah Transaksi</span>
-                <span className="font-kasir-num text-right font-bold text-ink">
-                  {pendingRestore.transactionCount.toLocaleString('id-ID')} transaksi
-                </span>
-              </div>
+              {pendingRestore.importMode !== 'append_products' && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">Jumlah Transaksi</span>
+                  <span className="font-kasir-num text-right font-bold text-ink">
+                    {pendingRestore.transactionCount.toLocaleString('id-ID')} transaksi
+                  </span>
+                </div>
+              )}
+              {pendingRestore.restrictedEmail && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">Khusus Akun</span>
+                  <span className="font-mono text-xs font-bold text-accent truncate">
+                    {pendingRestore.restrictedEmail}
+                  </span>
+                </div>
+              )}
             </div>
 
             <p className="text-sm leading-relaxed text-muted">
-              Semua data saat ini (pengaturan, logo, tema, produk, dan transaksi) akan{' '}
-              <strong className="text-ink">diganti seluruhnya</strong> dengan isi file backup ini.
-              Sebelum mengganti, aplikasi akan mengunduh backup otomatis dari datamu sekarang.
+              {pendingRestore.importMode === 'append_products' ? (
+                <>
+                  Daftar produk dari file ini akan{' '}
+                  <strong className="text-ink">ditambahkan ke daftar produk</strong> tanpa menghapus
+                  profil usaha, logo, tema, maupun riwayat transaksi yang sudah ada.
+                </>
+              ) : (
+                <>
+                  Semua data saat ini (pengaturan, logo, tema, produk, dan transaksi) akan{' '}
+                  <strong className="text-ink">diganti seluruhnya</strong> dengan isi file backup
+                  ini. Sebelum mengganti, aplikasi akan mengunduh backup otomatis dari datamu
+                  sekarang.
+                </>
+              )}
             </p>
 
             <div className="flex items-center gap-2.5 pt-1 pb-safe">
@@ -2437,7 +2506,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 disabled={isRestoring}
                 className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
               >
-                {isRestoring ? 'Memulihkan...' : 'Ya, Pulihkan'}
+                {isRestoring
+                  ? pendingRestore.importMode === 'append_products'
+                    ? 'Menambahkan...'
+                    : 'Memulihkan...'
+                  : pendingRestore.importMode === 'append_products'
+                    ? 'Ya, Tambahkan'
+                    : 'Ya, Pulihkan'}
               </button>
             </div>
           </div>

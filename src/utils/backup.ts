@@ -26,10 +26,14 @@ import {
 export const BACKUP_APP_ID = 'kasir-esefha';
 export const BACKUP_SCHEMA_VERSION = 1;
 
+export type BackupImportMode = 'replace' | 'append_products';
+
 export interface KasirBackupFile {
   app: typeof BACKUP_APP_ID;
   version: number;
   exportedAt: number;
+  restrictedEmail?: string;
+  importMode?: BackupImportMode;
   data: AllDatabaseSnapshot;
   receiptSettings?: ReceiptSettings;
   displayStyle?: DisplayStylePreference;
@@ -38,6 +42,8 @@ export interface KasirBackupFile {
 export interface ValidatedBackupPreview {
   version: number;
   exportedAt: number | null;
+  restrictedEmail: string | null;
+  importMode: BackupImportMode;
   namaUsaha: string;
   productCount: number;
   transactionCount: number;
@@ -436,17 +442,48 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
     );
   }
 
+  let restrictedEmail: string | null = null;
+  if (parsed.restrictedEmail !== undefined && parsed.restrictedEmail !== null) {
+    if (typeof parsed.restrictedEmail !== 'string') {
+      throw new Error('Aturan akun pengimpor pada file backup tidak valid.');
+    }
+    const normalizedEmail = parsed.restrictedEmail.trim().toLowerCase();
+    if (normalizedEmail) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        throw new Error('Format email akun pengimpor pada file backup tidak valid.');
+      }
+      restrictedEmail = normalizedEmail;
+    }
+  }
+
+  let importMode: BackupImportMode = 'replace';
+  if (parsed.importMode !== undefined && parsed.importMode !== null) {
+    if (parsed.importMode !== 'replace' && parsed.importMode !== 'append_products') {
+      throw new Error('Mode impor file backup tidak dikenali.');
+    }
+    importMode = parsed.importMode;
+  }
+
   if (!isRecord(parsed.data)) {
     throw new Error('Isi data pada file backup tidak ditemukan.');
   }
 
-  if (!Array.isArray(parsed.data.products) || !Array.isArray(parsed.data.transactions)) {
+  if (!Array.isArray(parsed.data.products)) {
+    throw new Error('Daftar produk pada file backup tidak valid.');
+  }
+
+  if (importMode === 'replace' && !Array.isArray(parsed.data.transactions)) {
     throw new Error('Daftar produk atau transaksi pada file backup tidak valid.');
   }
 
-  const settings = normalizeSettings(parsed.data.settings);
+  const settings =
+    importMode === 'append_products' && !isRecord(parsed.data.settings)
+      ? {...DEFAULT_STORE_SETTINGS}
+      : normalizeSettings(parsed.data.settings);
   const products = parsed.data.products.map(normalizeProduct);
-  const transactions = parsed.data.transactions.map(normalizeTransaction);
+  const transactions = Array.isArray(parsed.data.transactions)
+    ? parsed.data.transactions.map(normalizeTransaction)
+    : [];
   const suppliers = Array.isArray(parsed.data.suppliers)
     ? parsed.data.suppliers.map(normalizeSupplier).filter((s): s is SupplierItem => s !== null)
     : [];
@@ -480,6 +517,8 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
       typeof parsed.exportedAt === 'number' && Number.isFinite(parsed.exportedAt)
         ? parsed.exportedAt
         : null,
+    restrictedEmail,
+    importMode,
     namaUsaha: settings.namaUsaha,
     productCount: products.length,
     transactionCount: transactions.length,
