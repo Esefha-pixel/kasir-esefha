@@ -1617,6 +1617,7 @@ export default function App() {
             <p className="text-sm text-muted">Memuat data usaha...</p>
           </div>
         ) : (
+        <div className="flex-1 pb-24 animate-module-transition">
           <>
             {activeTab === 'kasir' && (
               <CashierPage
@@ -1674,6 +1675,7 @@ export default function App() {
 
             {activeTab === 'pengaturan' && (
               <SettingsPage
+                key={`pengaturan-${cloudSyncRevision}`}
                 settings={settings}
                 onSaveProfile={handleSaveProfile}
                 onSelectTheme={handleSelectTheme}
@@ -1714,6 +1716,7 @@ export default function App() {
               />
             )}
           </>
+        </div>
         )}
       </main>
 
