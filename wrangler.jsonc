@@ -13,7 +13,7 @@
     "FIREBASE_PROJECT_ID": "kasir-esefha",
     "FIREBASE_DATABASE_ID": "(default)",
     "MAYAR_BASE_URL": "https://api.mayar.io/hl/v2",
-    "APP_ORIGIN": "",
-    "ALLOWED_ORIGINS": ""
+    "APP_ORIGIN": "https://mejanota.web.id",
+    "ALLOWED_ORIGINS": "https://mejanota.web.id"
   }
 }
