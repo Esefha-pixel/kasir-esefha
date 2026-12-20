@@ -625,50 +625,6 @@ export async function deleteProduct(id: string): Promise<void> {
   });
 }
 
-const TEST_SEED_KEY = 'kasir_esefha_test_1000_seeded_v1';
-const TEST_CLEANED_KEY = 'kasir_esefha_test_1000_cleaned_v1';
-
-export async function removeSeededTestProducts(): Promise<void> {
-  if (typeof window === 'undefined') return;
-  try {
-    if (
-      window.localStorage.getItem(TEST_CLEANED_KEY) === '1' &&
-      window.localStorage.getItem(TEST_SEED_KEY) !== '1'
-    ) {
-      return;
-    }
-
-    const db = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_PRODUCTS, 'readwrite');
-      const store = tx.objectStore(STORE_PRODUCTS);
-      const req = store.openCursor();
-
-      req.onsuccess = () => {
-        const cursor = req.result;
-        if (!cursor) return;
-        const item = cursor.value as Partial<ProductItem> | undefined;
-        if (typeof item?.id === 'string' && item.id.startsWith('prd_uji_')) {
-          cursor.delete();
-        }
-        cursor.continue();
-      };
-
-      req.onerror = () => reject(req.error ?? new Error('Gagal membersihkan data uji coba'));
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => reject(tx.error ?? new Error('Gagal membersihkan data uji coba'));
-    });
-
-    window.localStorage.removeItem(TEST_SEED_KEY);
-    window.localStorage.setItem(TEST_CLEANED_KEY, '1');
-  } catch {
-    // ignore cleanup failure so app still loads
-  }
-}
-
 export async function createTransaction(
   input: CreateTransactionInput,
 ): Promise<TransactionRecord> {

@@ -18,7 +18,6 @@ interface OwnerSecuritySectionProps {
   ownerUid: string;
   isCashierDeviceMode: boolean;
   onToggleCashierDeviceMode: (enabled: boolean) => void;
-  onVerifyOwnerGoogleForPinReset?: () => Promise<{ok: boolean; error?: string}>;
 }
 
 export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({

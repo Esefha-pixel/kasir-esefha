@@ -10,22 +10,40 @@ import {
 import {EsefhaIcon} from './components/icons/EsefhaIcon';
 import type {EsefhaIconName} from './components/icons/EsefhaIconRegistry';
 import {onAuthStateChanged, type User} from 'firebase/auth';
-import {useCallback, useEffect, useRef, useState} from 'react';
-import {AdminPage} from './components/AdminPage';
+import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
 import {BerandaPage} from './components/BerandaPage';
 import {BrandLogo} from './components/BrandLogo';
-import {BusinessMonitoringPage} from './components/BusinessMonitoringPage';
 import {CashierPage} from './components/CashierPage';
 import {DemoLimitModal} from './components/DemoLimitModal';
 import {HelpModal} from './components/HelpModal';
-import {LaporanPage, type LaporanSubTab} from './components/LaporanPage';
+import type {LaporanSubTab} from './components/LaporanPage';
 import {MigrateDemoDataModal} from './components/MigrateDemoDataModal';
 import {OnboardingModal} from './components/OnboardingModal';
 import {ProductsPage} from './components/ProductsPage';
 import {PwaLandingGate} from './components/PwaLandingGate';
 import {PwaLoginPage} from './components/PwaLoginPage';
-import {SettingsPage} from './components/SettingsPage';
 import type {StockSupplierView} from './components/StockSupplierPage';
+
+const AdminPage = lazy(() =>
+  import('./components/AdminPage').then((m) => ({default: m.AdminPage})),
+);
+const BusinessMonitoringPage = lazy(() =>
+  import('./components/BusinessMonitoringPage').then((m) => ({
+    default: m.BusinessMonitoringPage,
+  })),
+);
+const LaporanPage = lazy(() =>
+  import('./components/LaporanPage').then((m) => ({default: m.LaporanPage})),
+);
+const SettingsPage = lazy(() =>
+  import('./components/SettingsPage').then((m) => ({default: m.SettingsPage})),
+);
+
+const LazyPageFallback = () => (
+  <div className="py-16 flex items-center justify-center text-sm text-muted">
+    Memuat halaman...
+  </div>
+);
 import {getKodeAkun} from './config/lisensi';
 import {consumeCheckoutOrderFromUrl} from './utils/paymentApi';
 import {
@@ -53,7 +71,6 @@ import {
   loadStoreSettings,
   mergeDemoDataIntoCurrentDatabase,
   registerLocalChangeListener,
-  removeSeededTestProducts,
   saveStoreSettings,
   type AllDatabaseSnapshot,
   type CashierLayout,
@@ -63,7 +80,6 @@ import {
 import {
   auth,
   getUserFriendlyErrorMessage,
-  reauthenticateOwnerWithGoogle,
   signInWithGoogle,
   signOutFromFirebase,
 } from './firebase';
@@ -498,7 +514,6 @@ export default function App() {
 
     (async () => {
       try {
-        await removeSeededTestProducts();
         const storedUid =
           typeof window !== 'undefined'
             ? window.localStorage.getItem('kasir_esefha_active_uid')
@@ -1262,7 +1277,9 @@ export default function App() {
   if (isAdminRoute) {
     return (
       <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
-        <AdminPage onBack={navigateFromAdmin} />
+        <Suspense fallback={<LazyPageFallback />}>
+          <AdminPage onBack={navigateFromAdmin} />
+        </Suspense>
       </div>
     );
   }
@@ -1305,8 +1322,6 @@ export default function App() {
           ownerUid={firebaseUser?.uid ?? cachedBranding.ownerUid}
           ownerEmail={firebaseUser?.email ?? null}
           isCashierDeviceMode={isCashierDeviceMode}
-          onToggleCashierDeviceMode={handleToggleCashierDeviceMode}
-          onVerifyOwnerGoogleForPinReset={reauthenticateOwnerWithGoogle}
           isSigningIn={isSyncingCloud}
           statusMessage={pwaLoginNotice}
           onOwnerGoogleSignIn={() => void handleGoogleSignIn(false)}
@@ -1702,73 +1717,78 @@ export default function App() {
             )}
 
             {activeTab === 'laporan' && (
-              <LaporanPage
-                key={`laporan-${cloudSyncRevision}`}
-                settings={settings}
-                displayStyle={displayStyle}
-                activeCashier={activeCashier}
-                subTabRequest={laporanSubTabRequest}
-                onConsumeSubTabRequest={() => setLaporanSubTabRequest(null)}
-              />
+              <Suspense fallback={<LazyPageFallback />}>
+                <LaporanPage
+                  key={`laporan-${cloudSyncRevision}`}
+                  settings={settings}
+                  displayStyle={displayStyle}
+                  activeCashier={activeCashier}
+                  subTabRequest={laporanSubTabRequest}
+                  onConsumeSubTabRequest={() => setLaporanSubTabRequest(null)}
+                />
+              </Suspense>
             )}
 
             {activeTab === 'monitoring' && canAccessBusinessMonitoring && firebaseUser && (
-              <BusinessMonitoringPage
-                key={`monitoring-${cloudSyncRevision}`}
-                ownerUid={firebaseUser.uid}
-                namaUsaha={settings.namaUsaha}
-                isOnline={isOnline}
-                initialSection={monitoringSection}
-                onStaffListUpdated={setStaffList}
-                onSyncTransactions={() => void runCloudSync(true)}
-                isSyncingCloud={isSyncingCloud}
-              />
+              <Suspense fallback={<LazyPageFallback />}>
+                <BusinessMonitoringPage
+                  key={`monitoring-${cloudSyncRevision}`}
+                  ownerUid={firebaseUser.uid}
+                  namaUsaha={settings.namaUsaha}
+                  isOnline={isOnline}
+                  initialSection={monitoringSection}
+                  onStaffListUpdated={setStaffList}
+                  onSyncTransactions={() => void runCloudSync(true)}
+                  isSyncingCloud={isSyncingCloud}
+                />
+              </Suspense>
             )}
 
             {activeTab === 'pengaturan' && (
-              <SettingsPage
-                key={`pengaturan-${cloudSyncRevision}`}
-                settings={settings}
-                onSaveProfile={handleSaveProfile}
-                onSelectTheme={handleSelectTheme}
-                onSelectCashierLayout={handleSelectCashierLayout}
-                colorMode={colorMode}
-                onSelectColorMode={handleSelectColorMode}
-                fontSize={fontSize}
-                isFontSizeManual={isFontSizeManual}
-                onSelectFontSize={handleSelectFontSize}
-                onResetFontSizeOverride={handleResetFontSizeOverride}
-                displayStyle={displayStyle}
-                onSelectDisplayStyle={handleSelectDisplayStyle}
-                onResetDisplayStyle={handleResetDisplayStyle}
-                onRestoreComplete={handleRestoreComplete}
-                onBackupCompleted={handleBackupCompleted}
-                onOpenHelp={() => setIsHelpOpen(true)}
-                firebaseUser={firebaseUser}
-                authReady={authReady}
-                isSyncingCloud={isSyncingCloud}
-                lastCloudSyncAt={lastCloudSyncAt}
-                hasPendingCloud={hasPendingCloud}
-                cloudSyncStatus={cloudSyncStatus}
-                onGoogleSignIn={() => void handleGoogleSignIn(false)}
-                onGoogleSignOut={() => void handleGoogleSignOut()}
-                onSyncCloudNow={() => void runCloudSync(true)}
-                onOpenAdmin={navigateToAdmin}
-                openLicenseNonce={openLicenseNonce}
-                onConsumeLicenseNonce={() => setOpenLicenseNonce(0)}
-                focusLoginNonce={focusLoginNonce}
-                onConsumeFocusLoginNonce={() => setFocusLoginNonce(0)}
-                activeCashier={activeCashier}
-                onSwitchCashier={isStandaloneMode ? handleSwitchCashier : undefined}
-                onOpenMonitoring={canAccessBusinessMonitoring ? handleOpenMonitoring : undefined}
-                isCashierDeviceMode={isCashierDeviceMode}
-                onToggleCashierDeviceMode={handleToggleCashierDeviceMode}
-                onVerifyOwnerGoogleForPinReset={reauthenticateOwnerWithGoogle}
-                onRefreshEntitlement={handleRefreshEntitlement}
-                stockViewRequest={stockViewRequest}
-                onConsumeStockViewRequest={() => setStockViewRequest(null)}
-                onReturnToBeranda={() => setActiveTab('beranda')}
-              />
+              <Suspense fallback={<LazyPageFallback />}>
+                <SettingsPage
+                  key={`pengaturan-${cloudSyncRevision}`}
+                  settings={settings}
+                  onSaveProfile={handleSaveProfile}
+                  onSelectTheme={handleSelectTheme}
+                  onSelectCashierLayout={handleSelectCashierLayout}
+                  colorMode={colorMode}
+                  onSelectColorMode={handleSelectColorMode}
+                  fontSize={fontSize}
+                  isFontSizeManual={isFontSizeManual}
+                  onSelectFontSize={handleSelectFontSize}
+                  onResetFontSizeOverride={handleResetFontSizeOverride}
+                  displayStyle={displayStyle}
+                  onSelectDisplayStyle={handleSelectDisplayStyle}
+                  onResetDisplayStyle={handleResetDisplayStyle}
+                  onRestoreComplete={handleRestoreComplete}
+                  onBackupCompleted={handleBackupCompleted}
+                  onOpenHelp={() => setIsHelpOpen(true)}
+                  firebaseUser={firebaseUser}
+                  authReady={authReady}
+                  isSyncingCloud={isSyncingCloud}
+                  lastCloudSyncAt={lastCloudSyncAt}
+                  hasPendingCloud={hasPendingCloud}
+                  cloudSyncStatus={cloudSyncStatus}
+                  onGoogleSignIn={() => void handleGoogleSignIn(false)}
+                  onGoogleSignOut={() => void handleGoogleSignOut()}
+                  onSyncCloudNow={() => void runCloudSync(true)}
+                  onOpenAdmin={navigateToAdmin}
+                  openLicenseNonce={openLicenseNonce}
+                  onConsumeLicenseNonce={() => setOpenLicenseNonce(0)}
+                  focusLoginNonce={focusLoginNonce}
+                  onConsumeFocusLoginNonce={() => setFocusLoginNonce(0)}
+                  activeCashier={activeCashier}
+                  onSwitchCashier={isStandaloneMode ? handleSwitchCashier : undefined}
+                  onOpenMonitoring={canAccessBusinessMonitoring ? handleOpenMonitoring : undefined}
+                  isCashierDeviceMode={isCashierDeviceMode}
+                  onToggleCashierDeviceMode={handleToggleCashierDeviceMode}
+                  onRefreshEntitlement={handleRefreshEntitlement}
+                  stockViewRequest={stockViewRequest}
+                  onConsumeStockViewRequest={() => setStockViewRequest(null)}
+                  onReturnToBeranda={() => setActiveTab('beranda')}
+                />
+              </Suspense>
             )}
           </>
         </div>

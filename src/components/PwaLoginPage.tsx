@@ -42,8 +42,6 @@ interface PwaLoginPageProps {
   ownerUid?: string | null;
   ownerEmail?: string | null;
   isCashierDeviceMode?: boolean;
-  onToggleCashierDeviceMode?: (enabled: boolean) => void;
-  onVerifyOwnerGoogleForPinReset?: () => Promise<{ok: boolean; error?: string}>;
   isSigningIn?: boolean;
   statusMessage?: string | null;
   onOwnerGoogleSignIn: () => void;
@@ -118,7 +116,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   const [confirmOwnerPin, setConfirmOwnerPin] = useState('');
 
   // State login staff
-  const [storeCode, setStoreCode] = useState(branding.kodeAkun || '');
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
   const [staffError, setStaffError] = useState<string | null>(null);
@@ -151,12 +148,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     return () => window.clearInterval(timer);
   }, [lockoutSeconds, recoveryLockoutSeconds, effectiveOwnerUid]);
 
-  useEffect(() => {
-    if (branding.kodeAkun && !storeCode) {
-      setStoreCode(branding.kodeAkun);
-    }
-  }, [branding.kodeAkun, storeCode]);
-
   const canCustomLogo =
     branding.accountTier === 'reguler' ||
     branding.accountTier === 'bisnis' ||
@@ -173,7 +164,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     e.preventDefault();
     setStaffError(null);
 
-    const cleanCode = storeCode.trim().toUpperCase();
     const cleanUsername = username.trim().toLowerCase();
     const cleanPin = pin.trim();
 
@@ -181,11 +171,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       setStaffError(
         'Perangkat ini belum terhubung ke akun Owner Akun Bisnis. Minta Owner masuk sekali terlebih dahulu.',
       );
-      return;
-    }
-
-    if (cleanCode && branding.kodeAkun && cleanCode !== branding.kodeAkun.toUpperCase()) {
-      setStaffError('Kode akun pemilik usaha tidak cocok dengan perangkat ini.');
       return;
     }
 
@@ -945,21 +930,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                   </div>
                 ) : (
                   <>
-                    <div className="space-y-1">
-                      <label htmlFor="staff-store-code" className="text-xs font-bold text-ink">
-                        Kode Akun Pemilik Usaha
-                      </label>
-                      <input
-                        id="staff-store-code"
-                        type="text"
-                        value={storeCode}
-                        onChange={(e) => setStoreCode(e.target.value.toUpperCase())}
-                        placeholder="6 karakter kode toko"
-                        maxLength={12}
-                        className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm font-mono uppercase text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
-                      />
-                    </div>
-
                     {activeStaff.length > 0 && (
                       <div className="space-y-1">
                         <p className="text-[11px] font-semibold text-muted">Pilih Cepat Staff:</p>

@@ -87,16 +87,6 @@ export async function saveOwnerPin(
   return record;
 }
 
-export function clearOwnerPin(ownerUid: string | null | undefined): void {
-  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return;
-  try {
-    window.localStorage.removeItem(`${OWNER_PIN_PREFIX}${ownerUid}`);
-  } catch {
-    // ignore
-  }
-  resetOwnerPinLockout(ownerUid);
-}
-
 function loadAttemptState(ownerUid: string | null | undefined): OwnerPinAttemptState {
   const empty: OwnerPinAttemptState = {failedCount: 0, lockedUntil: null};
   if (typeof window === 'undefined' || !isValidUid(ownerUid)) return empty;

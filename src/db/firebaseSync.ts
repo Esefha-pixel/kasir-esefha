@@ -44,8 +44,6 @@ import {
   type TransactionRecord,
 } from './indexedDb';
 
-const LEGACY_OUTBOX_STORAGE_KEY = 'kasir_esefha_cloud_outbox_v1';
-const LEGACY_LAST_SYNC_STORAGE_KEY = 'kasir_esefha_cloud_last_sync_v1';
 const OUTBOX_STORAGE_PREFIX = 'kasir_esefha_cloud_outbox_v2_';
 const LAST_SYNC_STORAGE_PREFIX = 'kasir_esefha_cloud_last_sync_v2_';
 const VALID_THEME_IDS = new Set<ThemeId>(THEMES.map((t) => t.id));
@@ -165,13 +163,6 @@ function readOutbox(uidOverride?: string | null): CloudOutbox {
     if (raw) {
       return parseOutboxJson(raw);
     }
-    const legacyRaw = window.localStorage.getItem(LEGACY_OUTBOX_STORAGE_KEY);
-    if (legacyRaw) {
-      const migrated = parseOutboxJson(legacyRaw);
-      window.localStorage.setItem(scopedKey, JSON.stringify(migrated));
-      window.localStorage.removeItem(LEGACY_OUTBOX_STORAGE_KEY);
-      return migrated;
-    }
     return {...EMPTY_OUTBOX};
   } catch {
     return {...EMPTY_OUTBOX};
@@ -193,7 +184,6 @@ export function clearCurrentUserOutbox(uidOverride?: string | null): void {
   if (typeof window === 'undefined') return;
   const uid = uidOverride ?? getActiveStorageUid();
   try {
-    window.localStorage.removeItem(LEGACY_OUTBOX_STORAGE_KEY);
     if (uid) {
       window.localStorage.removeItem(`${OUTBOX_STORAGE_PREFIX}${uid}`);
     }
@@ -207,8 +197,7 @@ export function getLastCloudSyncAt(uidOverride?: string | null): number | null {
   const uid = uidOverride ?? getActiveStorageUid();
   if (!uid) return null;
   try {
-    const scoped = window.localStorage.getItem(`${LAST_SYNC_STORAGE_PREFIX}${uid}`);
-    const raw = scoped ?? window.localStorage.getItem(LEGACY_LAST_SYNC_STORAGE_KEY);
+    const raw = window.localStorage.getItem(`${LAST_SYNC_STORAGE_PREFIX}${uid}`);
     if (!raw) return null;
     const num = Number(raw);
     return Number.isFinite(num) && num > 0 ? num : null;
@@ -223,7 +212,6 @@ function setLastCloudSyncAt(ts: number, uidOverride?: string | null): void {
   if (!uid) return;
   try {
     window.localStorage.setItem(`${LAST_SYNC_STORAGE_PREFIX}${uid}`, String(ts));
-    window.localStorage.removeItem(LEGACY_LAST_SYNC_STORAGE_KEY);
   } catch {
     // ignore
   }
@@ -644,8 +632,6 @@ export function clearCloudLocalState(): void {
   if (typeof window === 'undefined') return;
   try {
     // Pertahankan outbox per-UID agar perubahan offline/belum tersinkron tidak hilang saat logout atau pindah akun.
-    window.localStorage.removeItem(LEGACY_OUTBOX_STORAGE_KEY);
-    window.localStorage.removeItem(LEGACY_LAST_SYNC_STORAGE_KEY);
     window.localStorage.removeItem(TRIAL_STARTED_AT_KEY);
     window.localStorage.removeItem(LIFETIME_KEY);
     window.localStorage.removeItem(ACCOUNT_TIER_KEY);

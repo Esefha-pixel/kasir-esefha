@@ -621,13 +621,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
             Catat dan berikan detail login ini kepada staff sekarang. Demi keamanan, PIN hanya
             ditampilkan satu kali dan disimpan dalam bentuk terenkripsi (hash).
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-mono">
-            <div className="rounded-xl bg-surface text-ink border border-ok-line/60 px-3 py-2">
-              <span className="block text-[10px] font-sans font-semibold text-muted uppercase">
-                Kode Akun Pemilik
-              </span>
-              <span className="font-bold text-sm">{kodeAkun}</span>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
             <div className="rounded-xl bg-surface text-ink border border-ok-line/60 px-3 py-2">
               <span className="block text-[10px] font-sans font-semibold text-muted uppercase">
                 Username
@@ -646,7 +640,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
             onClick={() =>
               void copyText(
                 'cred',
-                `Login Staff MejaNota - ${namaUsaha}\nKode Akun: ${kodeAkun}\nUsername: ${issuedCredential.username}\nPIN: ${issuedCredential.pin}`,
+                `Login Staff MejaNota - ${namaUsaha}\nUsername: ${issuedCredential.username}\nPIN: ${issuedCredential.pin}`,
               )
             }
             className="min-h-[40px] px-3.5 rounded-xl bg-surface text-ink border border-ok-line text-xs font-bold inline-flex items-center gap-1.5 hover:bg-surface-subtle cursor-pointer"
@@ -881,7 +875,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
               </p>
               <p className="text-2xl font-bold font-mono tracking-wider text-ink">{kodeAkun}</p>
               <p className="text-xs text-muted">
-                Staff memasukkan kode ini bersama username dan PIN di halaman login PWA.
+                Kode identitas toko untuk keperluan dukungan atau konfirmasi lisensi. Login staff cukup memakai username dan PIN.
               </p>
             </div>
             <button

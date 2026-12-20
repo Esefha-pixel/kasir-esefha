@@ -81,7 +81,6 @@ import {ReceiptSettingsPage} from './ReceiptSettingsPage';
 import {ShiftModal} from './ShiftModal';
 import {StockSupplierPage, type StockSupplierView} from './StockSupplierPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
-import {EsefhaIconPreview} from './icons/EsefhaIconPreview';
 import type {EsefhaIconName} from './icons/EsefhaIconRegistry';
 import {OwnerSecuritySection} from './OwnerSecuritySection';
 import {saveReceiptSettings} from '../utils/receiptSettings';
@@ -134,7 +133,6 @@ interface SettingsPageProps {
   onOpenMonitoring?: (initialSection?: 'monitoring' | 'staff') => void;
   isCashierDeviceMode?: boolean;
   onToggleCashierDeviceMode?: (enabled: boolean) => void;
-  onVerifyOwnerGoogleForPinReset?: () => Promise<{ok: boolean; error?: string}>;
   onRefreshEntitlement?: () => Promise<void>;
   stockViewRequest?: {
     view: StockSupplierView;
@@ -181,7 +179,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onOpenMonitoring,
   isCashierDeviceMode = false,
   onToggleCashierDeviceMode,
-  onVerifyOwnerGoogleForPinReset,
   onRefreshEntitlement,
   stockViewRequest = null,
   onConsumeStockViewRequest,
@@ -252,7 +249,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [returnToBerandaOnStockBack, setReturnToBerandaOnStockBack] = useState(false);
   const [showCustomersModal, setShowCustomersModal] = useState(false);
   const [showShiftModal, setShowShiftModal] = useState(false);
-  const [showIconPreviewPage, setShowIconPreviewPage] = useState(false);
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocType | null>(null);
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
 
@@ -297,7 +293,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setActiveLegalDoc(null);
       setShowReceiptSettingsPage(false);
       setActiveStockView(null);
-      setShowIconPreviewPage(false);
       setActiveSection(null);
       setShowLicensePage(true);
       onConsumeLicenseNonce?.();
@@ -309,7 +304,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setShowLicensePage(false);
       setShowReceiptSettingsPage(false);
       setActiveStockView(null);
-      setShowIconPreviewPage(false);
       setActiveLegalDoc(null);
       setActiveSection('akun');
       onConsumeFocusLoginNonce?.();
@@ -323,7 +317,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     if (stockViewRequest && stockViewRequest.nonce > 0) {
       setShowLicensePage(false);
       setShowReceiptSettingsPage(false);
-      setShowIconPreviewPage(false);
       setActiveLegalDoc(null);
       setActiveSection(null);
       setActiveStockView(stockViewRequest.view);
@@ -837,14 +830,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     );
   }
 
-  if (showIconPreviewPage) {
-    return (
-      <div className="font-kasir animate-module-transition">
-        <EsefhaIconPreview onBack={() => setShowIconPreviewPage(false)} />
-      </div>
-    );
-  }
-
   const currentTrialStatus = getTrialStatus();
   const currentTrialDays = getTrialDaysRemaining();
   const isDeveloper = currentTrialStatus.isDeveloper || isAdminUser;
@@ -1173,7 +1158,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {!isStaffSession &&
                 firebaseUser &&
                 onToggleCashierDeviceMode &&
-                onVerifyOwnerGoogleForPinReset &&
                 renderMenuRow({
                   key: 'owner_security',
                   label: 'Keamanan Owner & Kasir',
@@ -2017,25 +2001,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               })}
             </div>
           </div>
-
-          <div className="border-t border-line pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wide text-muted">
-                Esefha Icon System
-              </p>
-              <p className="mt-0.5 text-xs text-muted">
-                Lihat pratinjau ikon navigasi dalam mode aktif/nonaktif serta latar terang &amp; gelap.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowIconPreviewPage(true)}
-              className="min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2 text-xs font-bold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              <EsefhaIcon name="kasir" variant="active" size={16} className="w-4 h-4 shrink-0" />
-              <span>Pratinjau Ikon Navigasi</span>
-            </button>
-          </div>
         </div>
       </section>
       )}
@@ -2353,13 +2318,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <>
           {activeSection === 'owner_security' &&
             firebaseUser &&
-            onToggleCashierDeviceMode &&
-            onVerifyOwnerGoogleForPinReset && (
+            onToggleCashierDeviceMode && (
               <OwnerSecuritySection
                 ownerUid={firebaseUser.uid}
                 isCashierDeviceMode={isCashierDeviceMode}
                 onToggleCashierDeviceMode={onToggleCashierDeviceMode}
-                onVerifyOwnerGoogleForPinReset={onVerifyOwnerGoogleForPinReset}
               />
             )}
           {activeSection === 'reset' && (
