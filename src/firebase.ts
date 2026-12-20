@@ -13,7 +13,16 @@ import firebaseConfig from '../firebase-applet-config.json';
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const FIREBASE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
 
-const app = initializeApp(firebaseConfig);
+const CUSTOM_AUTH_DOMAINS = new Set(['mejanota.web.id']);
+const resolvedFirebaseConfig = {
+  ...firebaseConfig,
+  authDomain:
+    typeof window !== 'undefined' && CUSTOM_AUTH_DOMAINS.has(window.location.hostname)
+      ? window.location.hostname
+      : firebaseConfig.authDomain,
+};
+
+const app = initializeApp(resolvedFirebaseConfig);
 export const db =
   firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
     ? getFirestore(app, firebaseConfig.firestoreDatabaseId)

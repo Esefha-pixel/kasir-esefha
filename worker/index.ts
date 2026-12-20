@@ -159,9 +159,73 @@ function generateOrderId(): string {
   return `MN-${hex.toUpperCase()}`;
 }
 
+function isFirebaseAuthProxyPath(pathname: string): boolean {
+  return pathname.startsWith('/__/auth/') || pathname === '/__/firebase/init.json';
+}
+
+async function proxyFirebaseAuth(request: Request, url: URL, projectId: string): Promise<Response> {
+  if (!/^[a-z0-9-]+$/.test(projectId)) {
+    return new Response('Konfigurasi proyek tidak valid.', {status: 500});
+  }
+
+  const upstreamOrigin = `https://${projectId}.firebaseapp.com`;
+  const upstreamUrl = `${upstreamOrigin}${url.pathname}${url.search}`;
+
+  const forwardHeaders = new Headers();
+  const allowedRequestHeaders = [
+    'accept',
+    'accept-language',
+    'content-type',
+    'cookie',
+    'origin',
+    'referer',
+    'user-agent',
+  ];
+  for (const name of allowedRequestHeaders) {
+    const value = request.headers.get(name);
+    if (value) {
+      forwardHeaders.set(name, value);
+    }
+  }
+
+  const method = request.method.toUpperCase();
+  const canHaveBody = method !== 'GET' && method !== 'HEAD';
+
+  const upstreamResponse = await fetch(upstreamUrl, {
+    method,
+    headers: forwardHeaders,
+    body: canHaveBody ? request.body : undefined,
+    redirect: 'manual',
+  });
+
+  const responseHeaders = new Headers(upstreamResponse.headers);
+  responseHeaders.delete('content-encoding');
+  responseHeaders.delete('content-length');
+  responseHeaders.delete('transfer-encoding');
+  responseHeaders.delete('connection');
+
+  const location = responseHeaders.get('location');
+  if (location && location.startsWith(upstreamOrigin)) {
+    responseHeaders.set('location', `${url.origin}${location.slice(upstreamOrigin.length)}`);
+  }
+
+  return new Response(upstreamResponse.body, {
+    status: upstreamResponse.status,
+    statusText: upstreamResponse.statusText,
+    headers: responseHeaders,
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const projectId = env.FIREBASE_PROJECT_ID || 'kasir-esefha';
+    const databaseId = env.FIREBASE_DATABASE_ID || '(default)';
+
+    if (isFirebaseAuthProxyPath(url.pathname)) {
+      return proxyFirebaseAuth(request, url, projectId);
+    }
+
     if (!url.pathname.startsWith('/api/')) {
       return env.ASSETS.fetch(request);
     }
@@ -170,9 +234,6 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, {status: 204, headers: cors});
     }
-
-    const projectId = env.FIREBASE_PROJECT_ID || 'kasir-esefha';
-    const databaseId = env.FIREBASE_DATABASE_ID || '(default)';
 
     try {
       // 1) POST /api/checkout
