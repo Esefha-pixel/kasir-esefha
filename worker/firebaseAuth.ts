@@ -32,8 +32,8 @@ function decodeJwtPart<T>(part: string): T {
   return JSON.parse(text) as T;
 }
 
-async function getGoogleJwks(): Promise<JwkKey[]> {
-  if (cachedJwks && Date.now() < cachedJwks.expiresAt) {
+async function getGoogleJwks(forceRefresh = false): Promise<JwkKey[]> {
+  if (!forceRefresh && cachedJwks && Date.now() < cachedJwks.expiresAt) {
     return cachedJwks.keys;
   }
   const res = await fetch(GOOGLE_JWKS_URL);
@@ -107,8 +107,12 @@ export async function verifyFirebaseIdToken(
     throw new AuthVerificationError('Sesi tidak valid atau sudah kedaluwarsa.');
   }
 
-  const keys = await getGoogleJwks();
-  const jwk = keys.find((item) => item.kid === header.kid);
+  let keys = await getGoogleJwks(false);
+  let jwk = keys.find((item) => item.kid === header.kid);
+  if (!jwk) {
+    keys = await getGoogleJwks(true);
+    jwk = keys.find((item) => item.kid === header.kid);
+  }
   if (!jwk) {
     throw new AuthVerificationError('Kunci verifikasi token tidak ditemukan.');
   }

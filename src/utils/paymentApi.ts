@@ -98,16 +98,41 @@ async function getVerifiedIdToken(forceRefresh = false): Promise<string> {
   return user.getIdToken(forceRefresh);
 }
 
+const SAFE_ERROR_CODE_REGEX = /^[A-Z0-9_]{2,40}$/;
+
+function isHtmlResponse(res: Response): boolean {
+  const ct = (res.headers.get('content-type') ?? '').toLowerCase();
+  return ct.includes('text/html');
+}
+
 async function readApiError(res: Response, fallback: string): Promise<string> {
-  try {
-    const data = (await res.json()) as {error?: unknown};
-    if (typeof data.error === 'string' && data.error.trim()) {
-      return data.error.trim();
-    }
-  } catch {
-    // ignore parse failure
+  if (isHtmlResponse(res)) {
+    return `${fallback} Pastikan Anda mengakses https://mejanota.web.id (bukan halaman preview). [API_ENDPOINT_MISSING]`;
   }
-  return fallback;
+  try {
+    const data = (await res.json()) as {error?: unknown; code?: unknown};
+    const msg = typeof data.error === 'string' && data.error.trim() ? data.error.trim() : fallback;
+    const code =
+      typeof data.code === 'string' && SAFE_ERROR_CODE_REGEX.test(data.code.trim())
+        ? data.code.trim()
+        : '';
+    return code ? `${msg} [${code}]` : msg;
+  } catch {
+    return res.status ? `${fallback} [HTTP_${res.status}]` : fallback;
+  }
+}
+
+async function parseJsonResponse<T>(res: Response, fallback: string): Promise<T> {
+  if (isHtmlResponse(res)) {
+    throw new Error(
+      `${fallback} Endpoint API tidak aktif di alamat ini. Pastikan Anda membuka https://mejanota.web.id (bukan halaman preview). [API_ENDPOINT_MISSING]`,
+    );
+  }
+  const ct = (res.headers.get('content-type') ?? '').toLowerCase();
+  if (!ct.includes('application/json')) {
+    throw new Error(`${fallback} Respons server bukan JSON. [INVALID_CONTENT_TYPE]`);
+  }
+  return (await res.json()) as T;
 }
 
 export async function createMayarCheckout(plan: CheckoutPlanCode): Promise<CheckoutResponse> {
@@ -123,7 +148,10 @@ export async function createMayarCheckout(plan: CheckoutPlanCode): Promise<Check
   if (!res.ok) {
     throw new Error(await readApiError(res, 'Gagal memulai pembayaran otomatis.'));
   }
-  const data = (await res.json()) as Partial<CheckoutResponse>;
+  const data = await parseJsonResponse<Partial<CheckoutResponse>>(
+    res,
+    'Respons pembayaran dari server tidak valid.',
+  );
   if (
     typeof data.orderId !== 'string' ||
     !ORDER_ID_REGEX.test(data.orderId) ||
@@ -155,7 +183,10 @@ export async function checkMayarPaymentStatus(
   if (!res.ok) {
     throw new Error(await readApiError(res, 'Gagal memeriksa status pembayaran.'));
   }
-  return (await res.json()) as PaymentStatusResponse;
+  return parseJsonResponse<PaymentStatusResponse>(
+    res,
+    'Respons status pembayaran tidak valid.',
+  );
 }
 
 export async function updateEntitlementAsAdmin(
@@ -166,21 +197,28 @@ export async function updateEntitlementAsAdmin(
   is_lifetime_licensed: boolean;
   business_expires_at: string | null;
 }> {
-  const token = await getVerifiedIdToken(false);
-  const res = await fetch('/api/admin/entitlement', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({targetUid, action}),
-  });
+  const sendRequest = async (forceRefresh: boolean): Promise<Response> => {
+    const token = await getVerifiedIdToken(forceRefresh);
+    return fetch('/api/admin/entitlement', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({targetUid, action}),
+    });
+  };
+
+  let res = await sendRequest(false);
+  if (res.status === 401) {
+    res = await sendRequest(true);
+  }
   if (!res.ok) {
     throw new Error(await readApiError(res, 'Gagal memperbarui status lisensi pelanggan.'));
   }
-  return (await res.json()) as {
+  return parseJsonResponse<{
     account_tier: string;
     is_lifetime_licensed: boolean;
     business_expires_at: string | null;
-  };
+  }>(res, 'Gagal membaca respons pembaruan lisensi.');
 }

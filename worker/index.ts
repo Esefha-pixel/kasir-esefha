@@ -99,6 +99,91 @@ function jsonResponse(body: unknown, status: number, corsHeaders: Record<string,
   });
 }
 
+async function readFirestoreErrorStatus(res: Response): Promise<string> {
+  try {
+    const payload = (await res.json()) as {error?: {status?: unknown}};
+    const status = typeof payload.error?.status === 'string' ? payload.error.status.trim() : '';
+    if (/^[A-Z0-9_]{2,32}$/.test(status)) {
+      return status;
+    }
+  } catch {
+    // ignore parse failure
+  }
+  return `HTTP_${res.status}`;
+}
+
+function classifyWorkerError(error: unknown): {code: string; message: string; status: number} {
+  const msg = error instanceof Error ? error.message : '';
+  if (msg === 'FIREBASE_SERVICE_ACCOUNT_MISSING') {
+    return {
+      code: 'SA_MISSING',
+      status: 503,
+      message: 'Backend admin belum dikonfigurasi (secret FIREBASE_SERVICE_ACCOUNT_JSON kosong).',
+    };
+  }
+  if (msg === 'FIREBASE_SERVICE_ACCOUNT_INVALID_JSON') {
+    return {
+      code: 'SA_INVALID_JSON',
+      status: 500,
+      message: 'Format secret FIREBASE_SERVICE_ACCOUNT_JSON tidak valid (bukan JSON utuh).',
+    };
+  }
+  if (msg === 'FIREBASE_SERVICE_ACCOUNT_INCOMPLETE') {
+    return {
+      code: 'SA_INCOMPLETE',
+      status: 500,
+      message: 'Secret FIREBASE_SERVICE_ACCOUNT_JSON tidak lengkap (client_email atau private_key kosong).',
+    };
+  }
+  if (msg === 'FIREBASE_SERVICE_ACCOUNT_KEY_INVALID') {
+    return {
+      code: 'SA_KEY_INVALID',
+      status: 500,
+      message: 'Kunci privat pada secret FIREBASE_SERVICE_ACCOUNT_JSON tidak bisa dibaca.',
+    };
+  }
+  const oauthMatch = msg.match(/^GOOGLE_TOKEN_EXCHANGE_FAILED_(\d{3})$/);
+  if (oauthMatch) {
+    return {
+      code: `OAUTH_${oauthMatch[1]}`,
+      status: 502,
+      message: 'Gagal menukar token akses Google untuk Service Account.',
+    };
+  }
+  const fsGetMatch = msg.match(/^FIRESTORE_GET_FAILED_(\d{3})$/);
+  if (fsGetMatch) {
+    const httpCode = fsGetMatch[1];
+    const detail =
+      httpCode === '403'
+        ? 'Izin baca database ditolak untuk Service Account (beri peran Cloud Datastore User).'
+        : 'Gagal membaca data dari database.';
+    return {
+      code: `FS_GET_${httpCode}`,
+      status: 502,
+      message: detail,
+    };
+  }
+  if (msg === 'AUTH_JWKS_UNAVAILABLE' || msg === 'AUTH_JWKS_EMPTY') {
+    return {
+      code: 'AUTH_JWKS',
+      status: 502,
+      message: 'Layanan verifikasi login sedang tidak dapat dijangkau.',
+    };
+  }
+  if (msg === 'INVALID_MAYAR_BASE_URL') {
+    return {
+      code: 'MAYAR_URL_INVALID',
+      status: 500,
+      message: 'Konfigurasi alamat API Mayar tidak valid.',
+    };
+  }
+  return {
+    code: 'INTERNAL_ERROR',
+    status: 500,
+    message: 'Terjadi kendala saat memproses permintaan.',
+  };
+}
+
 function resolveAppOrigin(request: Request, env: Env): string {
   const candidate = (env.APP_ORIGIN ?? '').trim().replace(/\/+$/, '');
   if (candidate.startsWith('https://') || candidate.startsWith('http://')) {
@@ -644,7 +729,14 @@ export default {
       // 4) POST /api/admin/entitlement (aktivasi manual terproteksi untuk AdminPage)
       if (url.pathname === '/api/admin/entitlement' && request.method === 'POST') {
         if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-          return jsonResponse({error: 'Backend admin belum dikonfigurasi.'}, 503, cors);
+          return jsonResponse(
+            {
+              error: 'Backend admin belum dikonfigurasi (secret FIREBASE_SERVICE_ACCOUNT_JSON belum dipasang).',
+              code: 'SA_MISSING',
+            },
+            503,
+            cors,
+          );
         }
 
         const caller = await verifyFirebaseIdToken(request.headers.get('Authorization'), projectId);
@@ -655,7 +747,7 @@ export default {
           `admins/${caller.uid}`,
         );
         if (!adminDoc) {
-          return jsonResponse({error: 'Akses admin ditolak.'}, 403, cors);
+          return jsonResponse({error: 'Akses admin ditolak.', code: 'ADMIN_DENIED'}, 403, cors);
         }
 
         const body = (await request.json().catch(() => ({}))) as {
@@ -739,7 +831,13 @@ export default {
         );
 
         if (!commitRes.ok) {
-          return jsonResponse({error: 'Gagal memperbarui entitlement.'}, 500, cors);
+          const fsStatus = await readFirestoreErrorStatus(commitRes);
+          console.error('Admin entitlement commit failed:', commitRes.status, fsStatus);
+          const message =
+            commitRes.status === 403
+              ? 'Service Account belum punya izin menulis database (beri peran Cloud Datastore User).'
+              : 'Gagal menyimpan perubahan paket ke database.';
+          return jsonResponse({error: message, code: `FS_COMMIT_${commitRes.status}`}, 500, cors);
         }
 
         return jsonResponse(
@@ -754,13 +852,14 @@ export default {
         );
       }
 
-      return jsonResponse({error: 'Endpoint tidak ditemukan.'}, 404, cors);
+      return jsonResponse({error: 'Endpoint tidak ditemukan.', code: 'NOT_FOUND'}, 404, cors);
     } catch (error) {
       if (error instanceof AuthVerificationError) {
-        return jsonResponse({error: error.message}, 401, cors);
+        return jsonResponse({error: error.message, code: 'AUTH_INVALID'}, 401, cors);
       }
-      console.error('Worker API error:', error instanceof Error ? error.message : 'unknown');
-      return jsonResponse({error: 'Terjadi kendala saat memproses permintaan.'}, 500, cors);
+      const classified = classifyWorkerError(error);
+      console.error('Worker API error:', classified.code);
+      return jsonResponse({error: classified.message, code: classified.code}, classified.status, cors);
     }
   },
 };

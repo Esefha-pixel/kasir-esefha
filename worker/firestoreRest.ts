@@ -45,16 +45,17 @@ function pemToArrayBuffer(pem: string): ArrayBuffer {
 }
 
 async function getGoogleAccessToken(rawServiceAccountJson: string): Promise<string> {
-  if (!rawServiceAccountJson) {
+  const cleaned = rawServiceAccountJson.replace(/^\uFEFF/, '').trim();
+  if (!cleaned) {
     throw new Error('FIREBASE_SERVICE_ACCOUNT_MISSING');
   }
   let sa: ServiceAccountJson;
   try {
-    sa = JSON.parse(rawServiceAccountJson) as ServiceAccountJson;
+    sa = JSON.parse(cleaned) as ServiceAccountJson;
   } catch {
     throw new Error('FIREBASE_SERVICE_ACCOUNT_INVALID_JSON');
   }
-  if (!sa.client_email || !sa.private_key) {
+  if (!sa || typeof sa !== 'object' || !sa.client_email || !sa.private_key) {
     throw new Error('FIREBASE_SERVICE_ACCOUNT_INCOMPLETE');
   }
 
@@ -82,13 +83,18 @@ async function getGoogleAccessToken(rawServiceAccountJson: string): Promise<stri
     ),
   );
 
-  const signingKey = await crypto.subtle.importKey(
-    'pkcs8',
-    pemToArrayBuffer(sa.private_key),
-    {name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256'},
-    false,
-    ['sign'],
-  );
+  let signingKey: CryptoKey;
+  try {
+    signingKey = await crypto.subtle.importKey(
+      'pkcs8',
+      pemToArrayBuffer(sa.private_key),
+      {name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256'},
+      false,
+      ['sign'],
+    );
+  } catch {
+    throw new Error('FIREBASE_SERVICE_ACCOUNT_KEY_INVALID');
+  }
 
   const signature = await crypto.subtle.sign(
     'RSASSA-PKCS1-v1_5',
