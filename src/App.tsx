@@ -1253,7 +1253,8 @@ export default function App() {
     activeTab === 'monitoring'
       ? 'max-w-6xl'
       : 'max-w-4xl';
-  const isDemoMode = !firebaseUser;
+  const hasRememberedGoogleSession = hasPreviousGoogleLogin();
+  const isDemoMode = !firebaseUser && !hasRememberedGoogleSession;
   const isStaffSession = activeCashier.role === 'staff';
   const canAccessBusinessMonitoring =
     Boolean(firebaseUser) && (trialStatus.hasFullAccess || isAdminUser) && !isStaffSession;
@@ -1268,9 +1269,9 @@ export default function App() {
     );
   }
 
-  // Gate 1: Semua browser (Windows, Android, iOS non-standalone) hanya bisa membuka Landing Page
-  // kecuali akun Google terverifikasi dengan Akun Bisnis aktif (atau Admin).
-  if (!isStandaloneMode && !authReady && hasPreviousGoogleLogin()) {
+  // Tunggu Firebase Auth memulihkan sesi (baik di browser maupun PWA standalone)
+  // agar banner "Mode Demo" atau tombol demo tidak sempat berkedip saat refresh.
+  if (!authReady && hasRememberedGoogleSession) {
     return (
       <div className="font-kasir min-h-dvh flex flex-col items-center justify-center bg-canvas text-ink p-4">
         <BrandLogo className="h-12 w-auto object-contain mb-3" />
@@ -1279,6 +1280,8 @@ export default function App() {
     );
   }
 
+  // Gate 1: Semua browser (Windows, Android, iOS non-standalone) hanya bisa membuka Landing Page
+  // kecuali akun Google terverifikasi dengan Akun Bisnis aktif (atau Admin).
   const canUseBrowserWeb = Boolean(firebaseUser) && (trialStatus.hasFullAccess || isAdminUser);
   if (!isStandaloneMode && !canUseBrowserWeb) {
     return (
