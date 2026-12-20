@@ -68,7 +68,6 @@ import {
   signOutFromFirebase,
 } from './firebase';
 import {
-  clearOwnerPin,
   isCashierDeviceModeEnabled,
   setCashierDeviceMode,
 } from './utils/ownerSecurity';
@@ -1079,7 +1078,6 @@ export default function App() {
       await signOutFromFirebase();
       hasRunInitialSyncForUidRef.current = null;
       if (prevUid) {
-        clearOwnerPin(prevUid);
         setCashierDeviceMode(prevUid, false);
       }
       setIsCashierDeviceMode(false);

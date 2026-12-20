@@ -57,7 +57,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   ownerUid = null,
   ownerEmail,
   isCashierDeviceMode = false,
-  onToggleCashierDeviceMode,
   onVerifyOwnerGoogleForPinReset,
   isSigningIn = false,
   statusMessage = null,
@@ -98,12 +97,9 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds,
   );
 
-  // State buat PIN Owner baru (pertama kali atau setelah verifikasi ulang Google)
+  // State buat PIN Owner baru (hanya setelah verifikasi ulang Google saat lupa PIN)
   const [newOwnerPin, setNewOwnerPin] = useState('');
   const [confirmOwnerPin, setConfirmOwnerPin] = useState('');
-  const [enableDeviceModeOnSetup, setEnableDeviceModeOnSetup] = useState(
-    activeStaff.length > 0,
-  );
 
   // State login staff
   const [storeCode, setStoreCode] = useState(branding.kodeAkun || '');
@@ -152,7 +148,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   const displayBg = canCustomLogoBg ? branding.loginBgDataUrl : null;
 
   const isLockedToStaffView = isSignedInOwner && isCashierDeviceMode;
-  const ownerRequiresPin = isSignedInOwner && (ownerHasPin || isBusinessOrDev);
 
   const handleStaffSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,9 +222,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       setConfirmOwnerPin('');
       setOwnerPinInput('');
       setLockoutSeconds(0);
-      if (enableDeviceModeOnSetup && onToggleCashierDeviceMode) {
-        onToggleCashierDeviceMode(true);
-      }
       setIsOwnerModalOpen(false);
       onContinueAsOwner();
     } catch (err) {
@@ -300,6 +292,27 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     }
   };
 
+  const handleVerifyOwnerGoogleToEnter = async () => {
+    if (!onVerifyOwnerGoogleForPinReset) {
+      setOwnerPinError('Verifikasi akun Google Owner belum tersedia di perangkat ini.');
+      return;
+    }
+    setOwnerPinError(null);
+    setOwnerPinNotice(null);
+    setIsResettingViaGoogle(true);
+    try {
+      const res = await onVerifyOwnerGoogleForPinReset();
+      if (res.ok) {
+        setIsOwnerModalOpen(false);
+        onContinueAsOwner();
+      } else if (res.error) {
+        setOwnerPinError(res.error);
+      }
+    } finally {
+      setIsResettingViaGoogle(false);
+    }
+  };
+
   const openOwnerModal = () => {
     setOwnerPinError(null);
     setOwnerPinNotice(null);
@@ -339,7 +352,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       );
     }
 
-    const showSetupForm = ownerResetMode || (!ownerHasPin && isBusinessOrDev);
+    const showSetupForm = ownerResetMode;
 
     if (showSetupForm) {
       return (
@@ -347,13 +360,9 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
           <div className="rounded-xl bg-accent-soft/50 border border-accent/25 px-3.5 py-2.5 flex items-start gap-2.5">
             <ShieldCheck className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
             <div className="text-xs leading-relaxed text-ink">
-              <p className="font-bold">
-                {ownerResetMode ? 'Atur PIN Owner Baru' : 'Lindungi Akses Owner dengan PIN'}
-              </p>
+              <p className="font-bold">Atur PIN Owner Baru</p>
               <p className="text-muted mt-0.5">
-                {ownerResetMode
-                  ? 'Buat PIN baru agar akses Owner dan keluar akun tetap terlindungi.'
-                  : 'Agar staff tidak bisa masuk ke halaman Owner dengan sekali klik, buat PIN khusus Owner (4–6 digit).'}
+                Buat PIN baru agar akses Owner dan keluar akun tetap terlindungi.
               </p>
             </div>
           </div>
@@ -401,20 +410,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
               className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
             />
           </div>
-
-          {onToggleCashierDeviceMode && !ownerResetMode && (
-            <label className="flex items-start gap-2.5 text-xs text-muted cursor-pointer select-none pt-0.5">
-              <input
-                type="checkbox"
-                checked={enableDeviceModeOnSetup}
-                onChange={(e) => setEnableDeviceModeOnSetup(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-accent rounded"
-              />
-              <span>
-                Aktifkan <strong className="text-ink">Mode Perangkat Kasir</strong> (sembunyikan tab Owner &amp; email di layar login).
-              </span>
-            </label>
-          )}
 
           {ownerPinError && (
             <p role="alert" className="text-xs font-semibold text-danger-fg">
@@ -542,6 +537,57 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
             </div>
           )}
         </form>
+      );
+    }
+
+    if (isBusinessOrDev) {
+      return (
+        <div className="space-y-3.5 text-left">
+          <div className="rounded-xl bg-accent-soft/50 border border-accent/25 px-3.5 py-3 flex items-start gap-2.5">
+            <ShieldCheck className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-xs leading-relaxed text-ink">
+              <p className="font-bold">Verifikasi Akun Google Owner</p>
+              <p className="text-muted mt-0.5">
+                PIN Owner belum diatur di perangkat ini. Untuk masuk sebagai Owner, verifikasi akun Google Owner terlebih dahulu. Pengaturan PIN Owner hanya tersedia di menu{' '}
+                <strong className="text-ink">Pengaturan &rarr; Keamanan Owner &amp; Kasir</strong> saat berada di sesi Owner.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 space-y-0.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Toko Terhubung
+            </p>
+            <p className="text-sm font-bold text-ink truncate">{branding.namaUsaha}</p>
+            {branding.kodeAkun && (
+              <p className="text-xs text-muted font-mono">Kode akun: {branding.kodeAkun}</p>
+            )}
+          </div>
+
+          {ownerPinError && (
+            <p role="alert" className="text-xs font-semibold text-danger-fg">
+              {ownerPinError}
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={isResettingViaGoogle || isSigningIn}
+            onClick={() => void handleVerifyOwnerGoogleToEnter()}
+            className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>
+              {isResettingViaGoogle
+                ? 'Memverifikasi dengan Google...'
+                : 'Verifikasi Akun Google Owner'}
+            </span>
+          </button>
+
+          <p className="text-[11px] text-muted text-center leading-relaxed">
+            Demi keamanan, PIN Owner tidak dapat dibuat dari layar login.
+          </p>
+        </div>
       );
     }
 
