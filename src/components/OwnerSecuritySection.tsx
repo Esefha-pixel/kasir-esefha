@@ -1,57 +1,89 @@
-import {CheckCircle2, Lock, ShieldCheck, Smartphone} from 'lucide-react';
+import {CheckCircle2, Copy, KeyRound, Lock, RefreshCw, ShieldCheck, Smartphone} from 'lucide-react';
 import React, {useEffect, useState} from 'react';
 import {
   formatLockoutRemaining,
+  formatOwnerRecoveryKeyInput,
   getOwnerPinLockoutStatus,
+  getOwnerRecoveryLockoutStatus,
   hasOwnerPin,
+  hasOwnerRecoveryKey,
+  issueNewOwnerRecoveryKey,
   isValidOwnerPinFormat,
   saveOwnerPin,
   verifyOwnerPinWithLockout,
+  verifyOwnerRecoveryKeyWithLockout,
 } from '../utils/ownerSecurity';
 
 interface OwnerSecuritySectionProps {
   ownerUid: string;
   isCashierDeviceMode: boolean;
   onToggleCashierDeviceMode: (enabled: boolean) => void;
-  onVerifyOwnerGoogleForPinReset: () => Promise<{ok: boolean; error?: string}>;
+  onVerifyOwnerGoogleForPinReset?: () => Promise<{ok: boolean; error?: string}>;
 }
 
 export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
   ownerUid,
   isCashierDeviceMode,
   onToggleCashierDeviceMode,
-  onVerifyOwnerGoogleForPinReset,
 }) => {
   const [pinConfigured, setPinConfigured] = useState(() => hasOwnerPin(ownerUid));
+  const [recoveryConfigured, setRecoveryConfigured] = useState(() => hasOwnerRecoveryKey(ownerUid));
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
-  const [skipCurrentAfterGoogle, setSkipCurrentAfterGoogle] = useState(false);
+  const [skipCurrentAfterRecovery, setSkipCurrentAfterRecovery] = useState(false);
+  const [showRecoveryResetForm, setShowRecoveryResetForm] = useState(false);
+  const [recoveryInput, setRecoveryInput] = useState('');
+  const [isVerifyingRecovery, setIsVerifyingRecovery] = useState(false);
+  const [generatedRecoveryKey, setGeneratedRecoveryKey] = useState<string | null>(null);
+  const [hasCopiedKey, setHasCopiedKey] = useState(false);
+  const [isRotatingKey, setIsRotatingKey] = useState(false);
+  const [rotatePinInput, setRotatePinInput] = useState('');
+  const [showRotatePrompt, setShowRotatePrompt] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isReauthing, setIsReauthing] = useState(false);
   const [status, setStatus] = useState<{type: 'ok' | 'error'; text: string} | null>(null);
   const [lockoutSeconds, setLockoutSeconds] = useState(
     () => getOwnerPinLockoutStatus(ownerUid).remainingSeconds,
   );
+  const [recoveryLockoutSeconds, setRecoveryLockoutSeconds] = useState(
+    () => getOwnerRecoveryLockoutStatus(ownerUid).remainingSeconds,
+  );
 
   useEffect(() => {
     setPinConfigured(hasOwnerPin(ownerUid));
+    setRecoveryConfigured(hasOwnerRecoveryKey(ownerUid));
     setLockoutSeconds(getOwnerPinLockoutStatus(ownerUid).remainingSeconds);
+    setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(ownerUid).remainingSeconds);
   }, [ownerUid]);
 
   useEffect(() => {
-    if (lockoutSeconds <= 0) return;
+    if (lockoutSeconds <= 0 && recoveryLockoutSeconds <= 0) return;
     const timer = window.setInterval(() => {
       setLockoutSeconds(getOwnerPinLockoutStatus(ownerUid).remainingSeconds);
+      setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(ownerUid).remainingSeconds);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [lockoutSeconds, ownerUid]);
+  }, [lockoutSeconds, recoveryLockoutSeconds, ownerUid]);
+
+  const handleCopyRecoveryKey = async () => {
+    if (!generatedRecoveryKey) return;
+    try {
+      await navigator.clipboard.writeText(generatedRecoveryKey);
+      setHasCopiedKey(true);
+      window.setTimeout(() => setHasCopiedKey(false), 2500);
+    } catch {
+      setStatus({
+        type: 'error',
+        text: 'Tidak dapat menyalin otomatis. Silakan catat kode secara manual.',
+      });
+    }
+  };
 
   const handleSavePin = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatus(null);
 
-    if (pinConfigured && !skipCurrentAfterGoogle) {
+    if (pinConfigured && !skipCurrentAfterRecovery) {
       const check = await verifyOwnerPinWithLockout(ownerUid, currentPin);
       if (!check.ok) {
         setLockoutSeconds(getOwnerPinLockoutStatus(ownerUid).remainingSeconds);
@@ -70,16 +102,33 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
       return;
     }
 
+    const shouldIssueRecoveryKey = !recoveryConfigured || skipCurrentAfterRecovery;
+
     setIsSaving(true);
     try {
       await saveOwnerPin(ownerUid, newPin);
+      let newKey: string | null = null;
+      if (shouldIssueRecoveryKey) {
+        newKey = await issueNewOwnerRecoveryKey(ownerUid);
+        setRecoveryConfigured(true);
+        setGeneratedRecoveryKey(newKey);
+        setHasCopiedKey(false);
+      }
       setPinConfigured(true);
-      setSkipCurrentAfterGoogle(false);
+      setSkipCurrentAfterRecovery(false);
+      setShowRecoveryResetForm(false);
+      setRecoveryInput('');
       setCurrentPin('');
       setNewPin('');
       setConfirmPin('');
       setLockoutSeconds(0);
-      setStatus({type: 'ok', text: 'PIN Owner berhasil disimpan di perangkat ini.'});
+      setRecoveryLockoutSeconds(0);
+      setStatus({
+        type: 'ok',
+        text: newKey
+          ? 'PIN Owner tersimpan. Segera simpan Kode Pemulihan baru di tempat aman.'
+          : 'PIN Owner berhasil diperbarui di perangkat ini.',
+      });
     } catch (err) {
       setStatus({
         type: 'error',
@@ -90,23 +139,60 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
     }
   };
 
-  const handleForgotPin = async () => {
+  const handleVerifyRecoveryKey = async (e: React.FormEvent) => {
+    e.preventDefault();
     setStatus(null);
-    setIsReauthing(true);
+    setIsVerifyingRecovery(true);
     try {
-      const res = await onVerifyOwnerGoogleForPinReset();
+      const res = await verifyOwnerRecoveryKeyWithLockout(ownerUid, recoveryInput);
       if (res.ok) {
-        setSkipCurrentAfterGoogle(true);
+        setSkipCurrentAfterRecovery(true);
+        setShowRecoveryResetForm(false);
         setCurrentPin('');
+        setRecoveryInput('');
+        setRecoveryLockoutSeconds(0);
         setStatus({
           type: 'ok',
-          text: 'Akun Google terverifikasi. Sekarang kamu bisa langsung membuat PIN Owner baru.',
+          text: 'Kode Pemulihan cocok. Buat PIN Owner baru; Kode Pemulihan juga akan diperbarui otomatis.',
         });
-      } else if (res.error) {
-        setStatus({type: 'error', text: res.error});
+      } else {
+        setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(ownerUid).remainingSeconds);
+        setStatus({type: 'error', text: res.error || 'Kode Pemulihan salah.'});
       }
     } finally {
-      setIsReauthing(false);
+      setIsVerifyingRecovery(false);
+    }
+  };
+
+  const handleRotateRecoveryKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatus(null);
+    setIsRotatingKey(true);
+    try {
+      const check = await verifyOwnerPinWithLockout(ownerUid, rotatePinInput);
+      if (!check.ok) {
+        setLockoutSeconds(getOwnerPinLockoutStatus(ownerUid).remainingSeconds);
+        setStatus({type: 'error', text: check.error || 'PIN Owner salah.'});
+        return;
+      }
+      const newKey = await issueNewOwnerRecoveryKey(ownerUid);
+      setRecoveryConfigured(true);
+      setGeneratedRecoveryKey(newKey);
+      setHasCopiedKey(false);
+      setRotatePinInput('');
+      setShowRotatePrompt(false);
+      setLockoutSeconds(0);
+      setStatus({
+        type: 'ok',
+        text: 'Kode Pemulihan baru berhasil dibuat. Kode lama sudah tidak berlaku.',
+      });
+    } catch (err) {
+      setStatus({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal membuat Kode Pemulihan baru.',
+      });
+    } finally {
+      setIsRotatingKey(false);
     }
   };
 
@@ -122,7 +208,8 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
     onToggleCashierDeviceMode(next);
   };
 
-  const isLocked = lockoutSeconds > 0 && pinConfigured && !skipCurrentAfterGoogle;
+  const isLocked = lockoutSeconds > 0 && pinConfigured && !skipCurrentAfterRecovery;
+  const isRecoveryLocked = recoveryLockoutSeconds > 0;
 
   return (
     <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
@@ -134,11 +221,50 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
           </h2>
         </div>
         <p className="mt-1 text-xs text-muted leading-relaxed">
-          Cegah staff masuk ke halaman Owner atau keluar dari akun Google toko tanpa izin.
+          Cegah staff masuk ke halaman Owner atau mereset PIN lewat email Google yang sudah login di perangkat kasir.
         </p>
       </div>
 
       <div className="p-5 space-y-5">
+        {/* Tampilan satu kali Kode Pemulihan yang baru dibuat */}
+        {generatedRecoveryKey && (
+          <div className="rounded-xl border border-accent/40 bg-accent-soft/50 p-4 space-y-3">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wide text-accent">
+                Simpan Kode Pemulihan Owner (Ditampilkan Sekali)
+              </p>
+              <p className="text-xs text-ink leading-relaxed">
+                Catat atau simpan kode ini di <strong>HP pribadi</strong> (jangan disimpan di perangkat kasir). Kode ini wajib dipakai jika kamu lupa PIN Owner dan tidak akan ditampilkan lagi setelah ditutup.
+              </p>
+            </div>
+            <div className="rounded-lg bg-surface border border-line px-3.5 py-3 text-center">
+              <p className="font-mono text-base sm:text-lg font-extrabold tracking-widest text-ink select-all">
+                {generatedRecoveryKey}
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopyRecoveryKey()}
+                className="flex-1 min-h-[42px] rounded-xl bg-surface border border-line text-ink text-xs font-bold flex items-center justify-center gap-1.5 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{hasCopiedKey ? 'Tersalin' : 'Salin Kode'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setGeneratedRecoveryKey(null);
+                  setHasCopiedKey(false);
+                }}
+                className="flex-1 min-h-[42px] rounded-xl bg-accent text-accent-fg text-xs font-bold flex items-center justify-center hover:bg-accent-hover transition-colors cursor-pointer"
+              >
+                Saya Sudah Simpan
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Toggle Mode Perangkat Kasir */}
         <div className="rounded-xl border border-line bg-surface-subtle p-4 flex items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
@@ -169,133 +295,275 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
         </div>
 
         {/* Form PIN Owner */}
-        <form onSubmit={(e) => void handleSavePin(e)} className="space-y-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <Lock className="w-4 h-4 text-ink shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-bold text-ink">
-                {pinConfigured ? 'Ubah PIN Owner' : 'Buat PIN Owner'}
-              </h3>
-            </div>
-            <span
-              className={`text-xs font-semibold inline-flex items-center gap-1 ${
-                pinConfigured ? 'text-ok-fg' : 'text-muted'
-              }`}
-            >
-              {pinConfigured && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-              {pinConfigured ? 'Aktif' : 'Belum diatur'}
-            </span>
-          </div>
-
-          {pinConfigured && !skipCurrentAfterGoogle && (
-            <div className="space-y-1">
-              <label htmlFor="settings-current-owner-pin" className="text-xs font-bold text-ink">
-                PIN Owner Lama
-              </label>
-              <input
-                id="settings-current-owner-pin"
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                disabled={isLocked}
-                value={currentPin}
-                onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ''))}
-                placeholder="Masukkan PIN lama"
-                autoComplete="current-password"
-                className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent disabled:opacity-60"
-              />
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label htmlFor="settings-new-owner-pin" className="text-xs font-bold text-ink">
-                PIN Owner Baru (4–6 digit)
-              </label>
-              <input
-                id="settings-new-owner-pin"
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                disabled={isLocked}
-                value={newPin}
-                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-                placeholder="Contoh: 123456"
-                autoComplete="new-password"
-                className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent disabled:opacity-60"
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="settings-confirm-owner-pin" className="text-xs font-bold text-ink">
-                Ulangi PIN Baru
-              </label>
-              <input
-                id="settings-confirm-owner-pin"
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                disabled={isLocked}
-                value={confirmPin}
-                onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
-                placeholder="Ulangi PIN"
-                autoComplete="new-password"
-                className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent disabled:opacity-60"
-              />
-            </div>
-          </div>
-
-          {isLocked && (
-            <p role="alert" className="text-xs font-semibold text-danger-fg font-kasir-num">
-              Terlalu banyak percobaan salah. Coba lagi dalam {formatLockoutRemaining(lockoutSeconds)}.
-            </p>
-          )}
-
-          {status && (
-            <p
-              role={status.type === 'error' ? 'alert' : 'status'}
-              className={`text-xs font-semibold ${
-                status.type === 'error' ? 'text-danger-fg' : 'text-ok-fg'
-              }`}
-            >
-              {status.text}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={isSaving || isLocked}
-            className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>
-              {isSaving
-                ? 'Menyimpan...'
-                : pinConfigured
-                  ? 'Simpan PIN Owner Baru'
-                  : 'Simpan PIN Owner'}
-            </span>
-          </button>
-
-          {pinConfigured && !skipCurrentAfterGoogle && (
-            <div className="text-center">
+        {showRecoveryResetForm ? (
+          <form onSubmit={(e) => void handleVerifyRecoveryKey(e)} className="space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <KeyRound className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                <h3 className="text-sm font-bold text-ink">Reset PIN dengan Kode Pemulihan</h3>
+              </div>
               <button
                 type="button"
-                disabled={isReauthing}
-                onClick={() => void handleForgotPin()}
-                className="text-xs font-semibold text-accent hover:underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0 disabled:opacity-50"
+                onClick={() => {
+                  setShowRecoveryResetForm(false);
+                  setRecoveryInput('');
+                  setStatus(null);
+                }}
+                className="text-xs font-semibold text-muted hover:text-ink cursor-pointer bg-transparent border-0 p-0"
               >
-                {isReauthing
-                  ? 'Memverifikasi dengan Google...'
-                  : 'Lupa PIN Owner? Verifikasi dengan Google'}
+                Batal
               </button>
             </div>
-          )}
-        </form>
+            <div className="space-y-1">
+              <label htmlFor="settings-recovery-key" className="text-xs font-bold text-ink">
+                Kode Pemulihan Owner
+              </label>
+              <input
+                id="settings-recovery-key"
+                type="text"
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={19}
+                disabled={isRecoveryLocked}
+                value={recoveryInput}
+                onChange={(e) => setRecoveryInput(formatOwnerRecoveryKeyInput(e.target.value))}
+                placeholder="XXXX-XXXX-XXXX-XXXX"
+                className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm font-mono uppercase tracking-wider text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent disabled:opacity-60"
+              />
+            </div>
+
+            {isRecoveryLocked && (
+              <p role="alert" className="text-xs font-semibold text-danger-fg font-kasir-num">
+                Terlalu banyak percobaan salah. Coba lagi dalam {formatLockoutRemaining(recoveryLockoutSeconds)}.
+              </p>
+            )}
+
+            {status && (
+              <p
+                role={status.type === 'error' ? 'alert' : 'status'}
+                className={`text-xs font-semibold ${
+                  status.type === 'error' ? 'text-danger-fg' : 'text-ok-fg'
+                }`}
+              >
+                {status.text}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={isVerifyingRecovery || isRecoveryLocked || !recoveryInput}
+              className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{isVerifyingRecovery ? 'Memeriksa Kode...' : 'Verifikasi Kode Pemulihan'}</span>
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={(e) => void handleSavePin(e)} className="space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Lock className="w-4 h-4 text-ink shrink-0" aria-hidden="true" />
+                <h3 className="text-sm font-bold text-ink">
+                  {pinConfigured ? 'Ubah PIN Owner' : 'Buat PIN Owner'}
+                </h3>
+              </div>
+              <span
+                className={`text-xs font-semibold inline-flex items-center gap-1 ${
+                  pinConfigured ? 'text-ok-fg' : 'text-muted'
+                }`}
+              >
+                {pinConfigured && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                {pinConfigured ? 'Aktif' : 'Belum diatur'}
+              </span>
+            </div>
+
+            {pinConfigured && !skipCurrentAfterRecovery && (
+              <div className="space-y-1">
+                <label htmlFor="settings-current-owner-pin" className="text-xs font-bold text-ink">
+                  PIN Owner Lama
+                </label>
+                <input
+                  id="settings-current-owner-pin"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  disabled={isLocked}
+                  value={currentPin}
+                  onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ''))}
+                  placeholder="Masukkan PIN lama"
+                  autoComplete="current-password"
+                  className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent disabled:opacity-60"
+                />
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label htmlFor="settings-new-owner-pin" className="text-xs font-bold text-ink">
+                  PIN Owner Baru (4–6 digit)
+                </label>
+                <input
+                  id="settings-new-owner-pin"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  disabled={isLocked}
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+                  placeholder="Contoh: 123456"
+                  autoComplete="new-password"
+                  className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent disabled:opacity-60"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="settings-confirm-owner-pin" className="text-xs font-bold text-ink">
+                  Ulangi PIN Baru
+                </label>
+                <input
+                  id="settings-confirm-owner-pin"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  disabled={isLocked}
+                  value={confirmPin}
+                  onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
+                  placeholder="Ulangi PIN"
+                  autoComplete="new-password"
+                  className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent disabled:opacity-60"
+                />
+              </div>
+            </div>
+
+            {isLocked && (
+              <p role="alert" className="text-xs font-semibold text-danger-fg font-kasir-num">
+                Terlalu banyak percobaan salah. Coba lagi dalam {formatLockoutRemaining(lockoutSeconds)}.
+              </p>
+            )}
+
+            {status && (
+              <p
+                role={status.type === 'error' ? 'alert' : 'status'}
+                className={`text-xs font-semibold ${
+                  status.type === 'error' ? 'text-danger-fg' : 'text-ok-fg'
+                }`}
+              >
+                {status.text}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSaving || isLocked}
+              className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {isSaving
+                  ? 'Menyimpan...'
+                  : pinConfigured
+                    ? 'Simpan PIN Owner Baru'
+                    : 'Simpan PIN & Buat Kode Pemulihan'}
+              </span>
+            </button>
+
+            {pinConfigured && !skipCurrentAfterRecovery && recoveryConfigured && (
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRecoveryResetForm(true);
+                    setStatus(null);
+                  }}
+                  className="text-xs font-semibold text-accent hover:underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0"
+                >
+                  Lupa PIN Owner? Gunakan Kode Pemulihan
+                </button>
+              </div>
+            )}
+          </form>
+        )}
+
+        {/* Manajemen Kode Pemulihan */}
+        {pinConfigured && (
+          <div className="rounded-xl border border-line bg-surface-subtle p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <KeyRound className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                <p className="text-sm font-bold text-ink truncate">Kode Pemulihan Owner</p>
+              </div>
+              <span
+                className={`text-xs font-semibold shrink-0 inline-flex items-center gap-1 ${
+                  recoveryConfigured ? 'text-ok-fg' : 'text-warn-fg'
+                }`}
+              >
+                {recoveryConfigured && (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+                {recoveryConfigured ? 'Aktif' : 'Belum dibuat'}
+              </span>
+            </div>
+            <p className="text-xs text-muted leading-relaxed">
+              {recoveryConfigured
+                ? 'Dipakai untuk mereset PIN Owner jika lupa, tanpa mengandalkan login Google di perangkat kasir. Membuat ulang kode akan menonaktifkan kode lama.'
+                : 'Wajib dibuat agar kamu tetap bisa mereset PIN jika lupa, karena verifikasi klik-Google sudah dinonaktifkan demi keamanan.'}
+            </p>
+
+            {showRotatePrompt ? (
+              <form onSubmit={(e) => void handleRotateRecoveryKey(e)} className="space-y-2.5 pt-1">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  disabled={isLocked}
+                  value={rotatePinInput}
+                  onChange={(e) => setRotatePinInput(e.target.value.replace(/\D/g, ''))}
+                  placeholder="Masukkan PIN Owner saat ini"
+                  autoComplete="current-password"
+                  className="w-full min-h-[44px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent disabled:opacity-60"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowRotatePrompt(false);
+                      setRotatePinInput('');
+                    }}
+                    className="flex-1 min-h-[42px] rounded-xl bg-surface border border-line text-xs font-bold text-muted hover:text-ink cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isRotatingKey || isLocked || !rotatePinInput}
+                    className="flex-1 min-h-[42px] rounded-xl bg-accent text-accent-fg text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{isRotatingKey ? 'Membuat...' : 'Buat Kode'}</span>
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRotatePrompt(true);
+                  setStatus(null);
+                }}
+                className="w-full min-h-[42px] rounded-xl bg-surface border border-line text-ink text-xs font-bold flex items-center justify-center gap-1.5 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{recoveryConfigured ? 'Buat Ulang Kode Pemulihan' : 'Buat Kode Pemulihan Sekarang'}</span>
+              </button>
+            )}
+          </div>
+        )}
 
         <p className="text-[11px] text-muted leading-relaxed bg-surface-subtle border border-line rounded-xl p-3">
-          PIN Owner disimpan terenkripsi (hash) di perangkat ini sehingga tetap bekerja saat offline. Untuk keamanan maksimal pada perangkat bersama, hindari memakai akun Google pribadi utama sebagai akun toko.
+          PIN Owner dan Kode Pemulihan disimpan sebagai hash terenkripsi di perangkat ini sehingga tetap aman dan bekerja saat offline. Demi keamanan perangkat kasir bersama, verifikasi reset PIN tidak lagi memakai klik akun Google yang sudah login.
         </p>
       </div>
     </section>
   );
 };
+

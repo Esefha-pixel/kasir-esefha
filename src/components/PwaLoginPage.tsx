@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {
   ArrowRight,
+  Copy,
   KeyRound,
   Lock,
   LogIn,
@@ -15,11 +16,16 @@ import {saveLegalConsent} from '../config/hukum';
 import {verifyStaffPin} from '../utils/pinCrypto';
 import {
   formatLockoutRemaining,
+  formatOwnerRecoveryKeyInput,
   getOwnerPinLockoutStatus,
+  getOwnerRecoveryLockoutStatus,
   hasOwnerPin,
+  hasOwnerRecoveryKey,
+  issueNewOwnerRecoveryKey,
   isValidOwnerPinFormat,
   saveOwnerPin,
   verifyOwnerPinWithLockout,
+  verifyOwnerRecoveryKeyWithLockout,
 } from '../utils/ownerSecurity';
 import {
   type ActiveCashierSession,
@@ -57,7 +63,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   ownerUid = null,
   ownerEmail,
   isCashierDeviceMode = false,
-  onVerifyOwnerGoogleForPinReset,
   isSigningIn = false,
   statusMessage = null,
   onOwnerGoogleSignIn,
@@ -79,6 +84,9 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   const [ownerHasPin, setOwnerHasPin] = useState<boolean>(() =>
     hasOwnerPin(effectiveOwnerUid),
   );
+  const [ownerHasRecovery, setOwnerHasRecovery] = useState<boolean>(() =>
+    hasOwnerRecoveryKey(effectiveOwnerUid),
+  );
   const [activeTab, setActiveTab] = useState<LoginTab>(
     isSignedInOwner && (isCashierDeviceMode || activeStaff.length > 0) ? 'staff' : 'owner',
   );
@@ -90,14 +98,22 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   const [ownerPinError, setOwnerPinError] = useState<string | null>(null);
   const [ownerPinNotice, setOwnerPinNotice] = useState<string | null>(null);
   const [isVerifyingOwnerPin, setIsVerifyingOwnerPin] = useState(false);
-  const [isResettingViaGoogle, setIsResettingViaGoogle] = useState(false);
+  const [ownerRecoveryMode, setOwnerRecoveryMode] = useState(false);
+  const [ownerRecoveryInput, setOwnerRecoveryInput] = useState('');
+  const [isVerifyingRecovery, setIsVerifyingRecovery] = useState(false);
   const [ownerResetMode, setOwnerResetMode] = useState(false);
+  const [newRecoveryKeyOnce, setNewRecoveryKeyOnce] = useState<string | null>(null);
+  const [hasSavedNewKeyAck, setHasSavedNewKeyAck] = useState(false);
+  const [hasCopiedNewKey, setHasCopiedNewKey] = useState(false);
   const [ownerPendingAction, setOwnerPendingAction] = useState<OwnerPendingAction>('enter');
   const [lockoutSeconds, setLockoutSeconds] = useState<number>(() =>
     getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds,
   );
+  const [recoveryLockoutSeconds, setRecoveryLockoutSeconds] = useState<number>(() =>
+    getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds,
+  );
 
-  // State buat PIN Owner baru (hanya setelah verifikasi ulang Google saat lupa PIN)
+  // State buat PIN Owner baru (hanya setelah verifikasi Kode Pemulihan saat lupa PIN)
   const [newOwnerPin, setNewOwnerPin] = useState('');
   const [confirmOwnerPin, setConfirmOwnerPin] = useState('');
 
@@ -110,7 +126,9 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
 
   useEffect(() => {
     setOwnerHasPin(hasOwnerPin(effectiveOwnerUid));
+    setOwnerHasRecovery(hasOwnerRecoveryKey(effectiveOwnerUid));
     setLockoutSeconds(getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds);
+    setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds);
   }, [effectiveOwnerUid]);
 
   useEffect(() => {
@@ -120,16 +138,18 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   }, [isSignedInOwner, isCashierDeviceMode]);
 
   useEffect(() => {
-    if (lockoutSeconds <= 0) return;
+    if (lockoutSeconds <= 0 && recoveryLockoutSeconds <= 0) return;
     const timer = window.setInterval(() => {
-      const next = getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds;
-      setLockoutSeconds(next);
-      if (next <= 0) {
+      const nextPin = getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds;
+      const nextRec = getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds;
+      setLockoutSeconds(nextPin);
+      setRecoveryLockoutSeconds(nextRec);
+      if (nextPin <= 0 && nextRec <= 0) {
         setOwnerPinError(null);
       }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [lockoutSeconds, effectiveOwnerUid]);
+  }, [lockoutSeconds, recoveryLockoutSeconds, effectiveOwnerUid]);
 
   useEffect(() => {
     if (branding.kodeAkun && !storeCode) {
@@ -216,14 +236,20 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     setIsVerifyingOwnerPin(true);
     try {
       await saveOwnerPin(effectiveOwnerUid, newOwnerPin);
+      const rotatedKey = await issueNewOwnerRecoveryKey(effectiveOwnerUid);
       setOwnerHasPin(true);
+      setOwnerHasRecovery(true);
       setOwnerResetMode(false);
+      setOwnerRecoveryMode(false);
       setNewOwnerPin('');
       setConfirmOwnerPin('');
       setOwnerPinInput('');
+      setOwnerRecoveryInput('');
       setLockoutSeconds(0);
-      setIsOwnerModalOpen(false);
-      onContinueAsOwner();
+      setRecoveryLockoutSeconds(0);
+      setNewRecoveryKeyOnce(rotatedKey);
+      setHasSavedNewKeyAck(false);
+      setHasCopiedNewKey(false);
     } catch (err) {
       setOwnerPinError(
         err instanceof Error ? err.message : 'Gagal menyimpan PIN Owner.',
@@ -269,47 +295,41 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     }
   };
 
-  const handleForgotOwnerPin = async () => {
-    if (!onVerifyOwnerGoogleForPinReset) return;
+  const handleVerifyOwnerRecoverySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setOwnerPinError(null);
     setOwnerPinNotice(null);
-    setIsResettingViaGoogle(true);
+    setIsVerifyingRecovery(true);
     try {
-      const res = await onVerifyOwnerGoogleForPinReset();
+      const res = await verifyOwnerRecoveryKeyWithLockout(effectiveOwnerUid, ownerRecoveryInput);
       if (res.ok) {
+        setOwnerRecoveryMode(false);
         setOwnerResetMode(true);
         setOwnerPinInput('');
+        setOwnerRecoveryInput('');
         setNewOwnerPin('');
         setConfirmOwnerPin('');
+        setRecoveryLockoutSeconds(0);
         setOwnerPinNotice(
-          'Akun Google Owner terverifikasi. Silakan buat PIN Owner baru.',
+          'Kode Pemulihan cocok. Buat PIN Owner baru; Kode Pemulihan baru akan dibuat otomatis.',
         );
-      } else if (res.error) {
-        setOwnerPinError(res.error);
+      } else {
+        setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds);
+        setOwnerPinError(res.error || 'Kode Pemulihan salah.');
       }
     } finally {
-      setIsResettingViaGoogle(false);
+      setIsVerifyingRecovery(false);
     }
   };
 
-  const handleVerifyOwnerGoogleToEnter = async () => {
-    if (!onVerifyOwnerGoogleForPinReset) {
-      setOwnerPinError('Verifikasi akun Google Owner belum tersedia di perangkat ini.');
-      return;
-    }
-    setOwnerPinError(null);
-    setOwnerPinNotice(null);
-    setIsResettingViaGoogle(true);
+  const handleCopyNewRecoveryKey = async () => {
+    if (!newRecoveryKeyOnce) return;
     try {
-      const res = await onVerifyOwnerGoogleForPinReset();
-      if (res.ok) {
-        setIsOwnerModalOpen(false);
-        onContinueAsOwner();
-      } else if (res.error) {
-        setOwnerPinError(res.error);
-      }
-    } finally {
-      setIsResettingViaGoogle(false);
+      await navigator.clipboard.writeText(newRecoveryKeyOnce);
+      setHasCopiedNewKey(true);
+      window.setTimeout(() => setHasCopiedNewKey(false), 2500);
+    } catch {
+      setOwnerPinError('Tidak dapat menyalin otomatis. Silakan catat kode secara manual.');
     }
   };
 
@@ -317,9 +337,14 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     setOwnerPinError(null);
     setOwnerPinNotice(null);
     setOwnerPinInput('');
+    setOwnerRecoveryInput('');
     setOwnerPendingAction('enter');
     setOwnerResetMode(false);
+    setOwnerRecoveryMode(false);
+    setNewRecoveryKeyOnce(null);
+    setHasSavedNewKeyAck(false);
     setLockoutSeconds(getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds);
+    setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds);
     setIsOwnerModalOpen(true);
   };
 
@@ -349,6 +374,140 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
             <span>{isSigningIn ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
           </button>
         </div>
+      );
+    }
+
+    if (newRecoveryKeyOnce) {
+      return (
+        <div className="space-y-3.5 text-left">
+          <div className="rounded-xl bg-accent-soft/50 border border-accent/35 px-3.5 py-3 space-y-1">
+            <p className="text-xs font-bold uppercase tracking-wide text-accent">
+              Simpan Kode Pemulihan Baru
+            </p>
+            <p className="text-xs text-ink leading-relaxed">
+              PIN Owner sudah diperbarui. Kode Pemulihan lama sudah nonaktif—simpan kode baru ini di <strong>HP pribadi</strong> (jangan di perangkat kasir). Kode hanya tampil sekali.
+            </p>
+          </div>
+          <div className="rounded-xl bg-surface border border-line px-3.5 py-3 text-center">
+            <p className="font-mono text-base sm:text-lg font-extrabold tracking-widest text-ink select-all">
+              {newRecoveryKeyOnce}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleCopyNewRecoveryKey()}
+            className="w-full min-h-[42px] rounded-xl bg-surface border border-line text-ink text-xs font-bold flex items-center justify-center gap-1.5 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+          >
+            <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{hasCopiedNewKey ? 'Tersalin' : 'Salin Kode Pemulihan'}</span>
+          </button>
+          <label className="flex items-start gap-2 text-xs text-muted cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={hasSavedNewKeyAck}
+              onChange={(e) => setHasSavedNewKeyAck(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-accent rounded"
+            />
+            <span>Saya sudah menyimpan Kode Pemulihan baru di tempat aman.</span>
+          </label>
+          {ownerPinError && (
+            <p role="alert" className="text-xs font-semibold text-danger-fg">
+              {ownerPinError}
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={!hasSavedNewKeyAck}
+            onClick={() => {
+              setNewRecoveryKeyOnce(null);
+              setHasSavedNewKeyAck(false);
+              setIsOwnerModalOpen(false);
+              onContinueAsOwner();
+            }}
+            className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Masuk ke Sesi Owner</span>
+          </button>
+        </div>
+      );
+    }
+
+    if (ownerRecoveryMode) {
+      const isRecoveryLocked = recoveryLockoutSeconds > 0;
+      return (
+        <form
+          onSubmit={(e) => void handleVerifyOwnerRecoverySubmit(e)}
+          className="space-y-3.5 text-left"
+        >
+          <div className="rounded-xl bg-accent-soft/50 border border-accent/25 px-3.5 py-2.5 flex items-start gap-2.5">
+            <KeyRound className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-xs leading-relaxed text-ink">
+              <p className="font-bold">Pemulihan PIN Owner</p>
+              <p className="text-muted mt-0.5">
+                Masukkan Kode Pemulihan 16 karakter yang disimpan di HP pribadi Owner.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor={inModal ? 'modal-owner-recovery' : 'owner-recovery-input'}
+              className="text-xs font-bold text-ink"
+            >
+              Kode Pemulihan Owner
+            </label>
+            <input
+              id={inModal ? 'modal-owner-recovery' : 'owner-recovery-input'}
+              type="text"
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={19}
+              disabled={isRecoveryLocked}
+              value={ownerRecoveryInput}
+              onChange={(e) => {
+                setOwnerRecoveryInput(formatOwnerRecoveryKeyInput(e.target.value));
+                setOwnerPinError(null);
+              }}
+              placeholder="XXXX-XXXX-XXXX-XXXX"
+              className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm font-mono uppercase tracking-wider text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent disabled:opacity-60"
+            />
+          </div>
+
+          {isRecoveryLocked && (
+            <p role="alert" className="text-xs font-semibold text-danger-fg font-kasir-num">
+              Pemulihan dikunci sementara. Coba lagi dalam {formatLockoutRemaining(recoveryLockoutSeconds)}.
+            </p>
+          )}
+
+          {!isRecoveryLocked && ownerPinError && (
+            <p role="alert" className="text-xs font-semibold text-danger-fg">
+              {ownerPinError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={isVerifyingRecovery || isRecoveryLocked || !ownerRecoveryInput}
+            className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{isVerifyingRecovery ? 'Memeriksa Kode...' : 'Verifikasi Kode Pemulihan'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setOwnerRecoveryMode(false);
+              setOwnerRecoveryInput('');
+              setOwnerPinError(null);
+            }}
+            className="w-full text-center text-xs font-semibold text-muted hover:text-ink cursor-pointer bg-transparent border-0 p-0"
+          >
+            Kembali ke PIN Owner
+          </button>
+        </form>
       );
     }
 
@@ -522,34 +681,74 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
             </button>
           )}
 
-          {onVerifyOwnerGoogleForPinReset && (
-            <div className="text-center pt-1">
+          <div className="text-center pt-1">
+            {ownerHasRecovery ? (
               <button
                 type="button"
-                disabled={isResettingViaGoogle}
-                onClick={() => void handleForgotOwnerPin()}
-                className="text-xs font-semibold text-accent hover:underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0 disabled:opacity-50"
+                onClick={() => {
+                  setOwnerRecoveryMode(true);
+                  setOwnerPinError(null);
+                  setOwnerPinNotice(null);
+                  setOwnerRecoveryInput('');
+                  setRecoveryLockoutSeconds(
+                    getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds,
+                  );
+                }}
+                className="text-xs font-semibold text-accent hover:underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0"
               >
-                {isResettingViaGoogle
-                  ? 'Memverifikasi dengan Google...'
-                  : 'Lupa PIN Owner? Verifikasi dengan Google'}
+                Lupa PIN Owner? Gunakan Kode Pemulihan
               </button>
-            </div>
-          )}
+            ) : (
+              <p className="text-[11px] text-muted leading-relaxed">
+                Kode Pemulihan belum dibuat. Masuk dengan PIN Owner Anda lalu buat di{' '}
+                <strong className="text-ink">Pengaturan &rarr; Keamanan Owner &amp; Kasir</strong>.
+              </p>
+            )}
+          </div>
         </form>
       );
     }
 
     if (isBusinessOrDev) {
+      if (ownerHasRecovery) {
+        return (
+          <div className="space-y-3.5 text-left">
+            <div className="rounded-xl bg-accent-soft/50 border border-accent/25 px-3.5 py-3 flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="text-xs leading-relaxed text-ink">
+                <p className="font-bold">Verifikasi dengan Kode Pemulihan</p>
+                <p className="text-muted mt-0.5">
+                  PIN Owner belum aktif di perangkat ini. Masukkan Kode Pemulihan untuk masuk dan mengatur ulang PIN Owner.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setOwnerRecoveryMode(true);
+                setOwnerPinError(null);
+                setOwnerRecoveryInput('');
+                setRecoveryLockoutSeconds(
+                  getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds,
+                );
+              }}
+              className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors cursor-pointer"
+            >
+              <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Masukkan Kode Pemulihan</span>
+            </button>
+          </div>
+        );
+      }
+
       return (
         <div className="space-y-3.5 text-left">
-          <div className="rounded-xl bg-accent-soft/50 border border-accent/25 px-3.5 py-3 flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="text-xs leading-relaxed text-ink">
-              <p className="font-bold">Verifikasi Akun Google Owner</p>
-              <p className="text-muted mt-0.5">
-                PIN Owner belum diatur di perangkat ini. Untuk masuk sebagai Owner, verifikasi akun Google Owner terlebih dahulu. Pengaturan PIN Owner hanya tersedia di menu{' '}
-                <strong className="text-ink">Pengaturan &rarr; Keamanan Owner &amp; Kasir</strong> saat berada di sesi Owner.
+          <div className="rounded-xl bg-warn-bg border border-warn-line px-3.5 py-3 flex items-start gap-2.5">
+            <Lock className="w-4 h-4 text-warn-fg shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-xs leading-relaxed text-warn-fg">
+              <p className="font-bold">Akses Owner Terkunci di Perangkat Ini</p>
+              <p className="mt-1">
+                PIN Owner dan Kode Pemulihan belum diatur di perangkat ini. Demi keamanan, verifikasi klik-Google satu kali di layar login sudah dinonaktifkan agar staff tidak bisa membuka dashboard Owner.
               </p>
             </div>
           </div>
@@ -564,28 +763,8 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
             )}
           </div>
 
-          {ownerPinError && (
-            <p role="alert" className="text-xs font-semibold text-danger-fg">
-              {ownerPinError}
-            </p>
-          )}
-
-          <button
-            type="button"
-            disabled={isResettingViaGoogle || isSigningIn}
-            onClick={() => void handleVerifyOwnerGoogleToEnter()}
-            className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-          >
-            <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>
-              {isResettingViaGoogle
-                ? 'Memverifikasi dengan Google...'
-                : 'Verifikasi Akun Google Owner'}
-            </span>
-          </button>
-
           <p className="text-[11px] text-muted text-center leading-relaxed">
-            Demi keamanan, PIN Owner tidak dapat dibuat dari layar login.
+            Atur PIN &amp; simpan Kode Pemulihan Owner dari menu <strong className="text-ink">Pengaturan &rarr; Keamanan Owner &amp; Kasir</strong> pada perangkat Owner.
           </p>
         </div>
       );
