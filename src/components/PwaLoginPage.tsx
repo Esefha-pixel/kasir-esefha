@@ -22,6 +22,7 @@ import {
   getStaffPinLockoutStatus,
   hasOwnerPin,
   hasOwnerRecoveryKey,
+  isOwnerPinSetupAllowed,
   issueNewOwnerRecoveryKey,
   isValidNewOwnerPinFormat,
   recordStaffPinFailure,
@@ -94,6 +95,9 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   const [ownerHasRecovery, setOwnerHasRecovery] = useState<boolean>(() =>
     hasOwnerRecoveryKey(effectiveOwnerUid),
   );
+  const [ownerPinSetupAllowed, setOwnerPinSetupAllowed] = useState<boolean>(() =>
+    isOwnerPinSetupAllowed(effectiveOwnerUid),
+  );
   const [activeTab, setActiveTab] = useState<LoginTab>(
     isSignedInOwner && (isCashierDeviceMode || activeStaff.length > 0) ? 'staff' : 'owner',
   );
@@ -136,6 +140,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   useEffect(() => {
     setOwnerHasPin(hasOwnerPin(effectiveOwnerUid));
     setOwnerHasRecovery(hasOwnerRecoveryKey(effectiveOwnerUid));
+    setOwnerPinSetupAllowed(isOwnerPinSetupAllowed(effectiveOwnerUid));
     setLockoutSeconds(getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds);
     setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds);
   }, [effectiveOwnerUid, securityRevision]);
@@ -147,6 +152,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       if (!active) return;
       setOwnerHasPin(hasOwnerPin(effectiveOwnerUid));
       setOwnerHasRecovery(hasOwnerRecoveryKey(effectiveOwnerUid));
+      setOwnerPinSetupAllowed(isOwnerPinSetupAllowed(effectiveOwnerUid));
     });
     return () => {
       active = false;
@@ -278,6 +284,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       }
       setOwnerHasPin(true);
       setOwnerHasRecovery(true);
+      setOwnerPinSetupAllowed(false);
       setOwnerResetMode(false);
       setOwnerRecoveryMode(false);
       setNewOwnerPin('');
@@ -389,6 +396,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       void onSyncOwnerSecurity().then(() => {
         setOwnerHasPin(hasOwnerPin(effectiveOwnerUid));
         setOwnerHasRecovery(hasOwnerRecoveryKey(effectiveOwnerUid));
+        setOwnerPinSetupAllowed(isOwnerPinSetupAllowed(effectiveOwnerUid));
       });
     }
   };
@@ -556,7 +564,8 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       );
     }
 
-    const showSetupForm = ownerResetMode;
+    const showSetupForm =
+      ownerResetMode || (isBusinessOrDev && ownerPinSetupAllowed && !ownerHasPin);
 
     if (showSetupForm) {
       return (

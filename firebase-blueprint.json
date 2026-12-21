@@ -675,6 +675,9 @@
         "recoveryUpdatedAt": {
           "type": "number"
         },
+        "allowPinSetup": {
+          "type": "boolean"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

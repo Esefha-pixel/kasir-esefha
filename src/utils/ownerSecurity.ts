@@ -26,6 +26,7 @@ const OWNER_PIN_ATTEMPTS_PREFIX = 'kasir_esefha_owner_pin_attempts_v1_';
 const STAFF_PIN_ATTEMPTS_PREFIX = 'kasir_esefha_staff_pin_attempts_v1_';
 const CASHIER_DEVICE_MODE_PREFIX = 'kasir_esefha_cashier_device_mode_v1_';
 const OWNER_SECURITY_DIRTY_PREFIX = 'kasir_esefha_owner_security_dirty_v1_';
+const OWNER_ALLOW_PIN_SETUP_PREFIX = 'kasir_esefha_allow_pin_setup_v1_';
 
 function isValidUid(ownerUid: string | null | undefined): ownerUid is string {
   return typeof ownerUid === 'string' && ownerUid.trim().length > 0;
@@ -239,9 +240,48 @@ export async function saveOwnerPin(
       throw new Error('Gagal menyimpan PIN Owner di perangkat ini.');
     }
   }
+  setOwnerPinSetupAllowed(ownerUid, false);
   markOwnerSecurityDirty(ownerUid);
   resetOwnerPinLockout(ownerUid);
   return record;
+}
+
+export function isOwnerPinSetupAllowed(ownerUid: string | null | undefined): boolean {
+  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return false;
+  try {
+    return window.localStorage.getItem(`${OWNER_ALLOW_PIN_SETUP_PREFIX}${ownerUid}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setOwnerPinSetupAllowed(
+  ownerUid: string | null | undefined,
+  allowed: boolean,
+): void {
+  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return;
+  try {
+    if (allowed) {
+      window.localStorage.setItem(`${OWNER_ALLOW_PIN_SETUP_PREFIX}${ownerUid}`, '1');
+    } else {
+      window.localStorage.removeItem(`${OWNER_ALLOW_PIN_SETUP_PREFIX}${ownerUid}`);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function clearLocalOwnerSecurity(ownerUid: string | null | undefined): void {
+  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return;
+  try {
+    window.localStorage.removeItem(`${OWNER_PIN_PREFIX}${ownerUid}`);
+    window.localStorage.removeItem(`${OWNER_RECOVERY_PREFIX}${ownerUid}`);
+    window.localStorage.removeItem(`${OWNER_SECURITY_DIRTY_PREFIX}${ownerUid}`);
+  } catch {
+    // ignore
+  }
+  resetOwnerPinLockout(ownerUid);
+  resetOwnerRecoveryLockout(ownerUid);
 }
 
 export function isOwnerSecurityDirty(ownerUid: string | null | undefined): boolean {

@@ -5,6 +5,7 @@ import {
   Clock,
   Download,
   FileQuestion,
+  KeyRound,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -27,7 +28,11 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import {auth, db, getUserFriendlyErrorMessage} from '../firebase';
-import {checkIsAdmin, REGULAR_TRANSFER_COOLDOWN_MS} from '../db/firebaseSync';
+import {
+  checkIsAdmin,
+  REGULAR_TRANSFER_COOLDOWN_MS,
+  resetOwnerSecurityAsAdmin,
+} from '../db/firebaseSync';
 import {
   type AccountTier,
   DEVELOPER_LABEL,
@@ -147,6 +152,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const [confirmResetDevice, setConfirmResetDevice] = useState(false);
   const [isResettingDevice, setIsResettingDevice] = useState(false);
+
+  // Emergency Owner PIN reset modal state (Akun Bisnis)
+  const [resetPinTarget, setResetPinTarget] = useState<AdminUserData | null>(null);
+  const [isResettingPin, setIsResettingPin] = useState(false);
+  const [resetPinError, setResetPinError] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -444,6 +454,26 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       setDeviceError(msg || 'Gagal mereset kunci perangkat.');
     } finally {
       setIsResettingDevice(false);
+    }
+  };
+
+  const handleConfirmResetOwnerPin = async () => {
+    if (!resetPinTarget || isResettingPin) return;
+    setIsResettingPin(true);
+    setResetPinError(null);
+    setStatusNotice(null);
+    try {
+      await resetOwnerSecurityAsAdmin(resetPinTarget.uid);
+      setStatusNotice({
+        type: 'ok',
+        text: `PIN Owner & Kode Pemulihan untuk ${resetPinTarget.email} berhasil direset. Minta pemilik toko membuka aplikasi saat online untuk membuat PIN 6 digit baru.`,
+      });
+      setResetPinTarget(null);
+    } catch (err) {
+      const msg = getUserFriendlyErrorMessage(err);
+      setResetPinError(msg || 'Gagal mereset PIN Owner.');
+    } finally {
+      setIsResettingPin(false);
     }
   };
 
@@ -904,6 +934,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                     </button>
                   )}
 
+                  {!isDevSelf && isBusiness && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setResetPinTarget(userItem);
+                        setResetPinError(null);
+                      }}
+                      className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-warn-line hover:text-warn-fg cursor-pointer disabled:opacity-50"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Reset PIN</span>
+                    </button>
+                  )}
+
                   {!isDevSelf && !isRegular && (
                     <button
                       type="button"
@@ -1153,6 +1198,75 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                   </span>
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Emergency Owner PIN Reset Modal (Akun Bisnis) */}
+      {resetPinTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-reset-pin-title"
+        >
+          <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-surface border border-line p-5 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 id="admin-reset-pin-title" className="text-base font-bold text-ink">
+                  Reset Darurat PIN Owner
+                </h3>
+                <p className="text-xs text-muted truncate">{resetPinTarget.email}</p>
+              </div>
+              <button
+                type="button"
+                disabled={isResettingPin}
+                onClick={() => {
+                  setResetPinTarget(null);
+                  setResetPinError(null);
+                }}
+                aria-label="Tutup"
+                className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer shrink-0 disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-warn-bg border border-warn-line p-3.5 text-xs text-warn-fg leading-relaxed space-y-1.5">
+              <p className="font-bold">Pastikan identitas pemilik toko sudah diverifikasi.</p>
+              <p>
+                Tindakan ini akan mengosongkan PIN Owner dan Kode Pemulihan lama untuk akun ini (admin tetap tidak dapat melihat PIN asli). Saat pemilik toko membuka aplikasi dalam kondisi online, form pembuatan PIN 6 digit baru akan muncul otomatis.
+              </p>
+            </div>
+
+            {resetPinError && (
+              <p role="alert" className="text-xs font-semibold text-danger-fg">
+                {resetPinError}
+              </p>
+            )}
+
+            <div className="flex gap-2 pt-1 pb-safe">
+              <button
+                type="button"
+                disabled={isResettingPin}
+                onClick={() => {
+                  setResetPinTarget(null);
+                  setResetPinError(null);
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={isResettingPin}
+                onClick={() => void handleConfirmResetOwnerPin()}
+                className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line text-xs sm:text-sm font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
+              >
+                <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{isResettingPin ? 'Mereset...' : 'Ya, Reset PIN'}</span>
+              </button>
             </div>
           </div>
         </div>

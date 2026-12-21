@@ -135,10 +135,9 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'pinHash', 'pinSalt', 'pinLength', 'pinUpdatedAt',
           'recoveryHash', 'recoverySalt', 'recoveryUpdatedAt',
-          'createdAt', 'updatedAt'
+          'allowPinSetup', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
-        && data.ownerId == request.auth.uid
         && data.ownerId == userId
         && (
           (data.pinHash == null && data.pinSalt == null && data.pinLength == null)
@@ -157,8 +156,19 @@ service cloud.firestore {
           )
         )
         && data.recoveryUpdatedAt is number && data.recoveryUpdatedAt >= 0
+        && (!('allowPinSetup' in data) || data.allowPinSetup is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isOwnerSecurityResetPayload(data) {
+      return data.pinHash == null
+        && data.pinSalt == null
+        && data.pinLength == null
+        && data.recoveryHash == null
+        && data.recoverySalt == null
+        && ('allowPinSetup' in data)
+        && data.allowPinSetup == true;
     }
 
     function isValidDeviceBinding(data, userId) {
@@ -412,23 +422,38 @@ service cloud.firestore {
       match /owner_security/{docId} {
         allow get: if isOwner(userId) && isValidId(userId) && docId == 'config';
         allow list: if false;
-        allow create: if isOwner(userId) && isValidId(userId) && docId == 'config'
+        allow create: if isValidId(userId) && docId == 'config'
           && isValidOwnerSecurity(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && userExists(userId)
-          && hasFullAccess(userId);
-        allow update: if isOwner(userId) && isValidId(userId) && docId == 'config'
+          && (
+            (isOwner(userId)
+              && incoming().ownerId == request.auth.uid
+              && (!('allowPinSetup' in incoming()) || incoming().allowPinSetup == false)
+              && hasFullAccess(userId))
+            ||
+            (isAdmin() && isOwnerSecurityResetPayload(incoming()))
+          );
+        allow update: if isValidId(userId) && docId == 'config'
           && isValidOwnerSecurity(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'pinHash', 'pinSalt', 'pinLength', 'pinUpdatedAt',
-            'recoveryHash', 'recoverySalt', 'recoveryUpdatedAt', 'updatedAt'
+            'recoveryHash', 'recoverySalt', 'recoveryUpdatedAt',
+            'allowPinSetup', 'updatedAt'
           ])
           && userExists(userId)
-          && hasFullAccess(userId);
+          && (
+            (isOwner(userId)
+              && incoming().ownerId == request.auth.uid
+              && (!('allowPinSetup' in incoming()) || incoming().allowPinSetup == false)
+              && hasFullAccess(userId))
+            ||
+            (isAdmin() && isOwnerSecurityResetPayload(incoming()))
+          );
         allow delete: if false;
       }
 

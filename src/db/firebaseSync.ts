@@ -30,10 +30,12 @@ import {
 import {
   applyCloudOwnerPinRecord,
   applyCloudOwnerRecoveryRecord,
+  clearLocalOwnerSecurity,
   clearOwnerSecurityDirty,
   isOwnerSecurityDirty,
   loadOwnerPinRecord,
   loadOwnerRecoveryRecord,
+  setOwnerPinSetupAllowed,
 } from '../utils/ownerSecurity';
 import {
   cacheRegularBindingOk,
@@ -2322,11 +2324,13 @@ export async function syncOwnerSecurityWithCloud(
       recoveryHash: localRec ? localRec.keyHash : null,
       recoverySalt: localRec ? localRec.keySalt : null,
       recoveryUpdatedAt: localRec ? Math.max(0, Math.round(localRec.updatedAt)) : 0,
+      allowPinSetup: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
     try {
       await setDoc(ref, payload);
+      setOwnerPinSetupAllowed(ownerUid, false);
       clearOwnerSecurityDirty(ownerUid);
       return {synced: true, downloadedPin: false, downloadedRecovery: false, uploaded: true};
     } catch (error) {
@@ -2356,6 +2360,24 @@ export async function syncOwnerSecurityWithCloud(
     typeof data.recoveryUpdatedAt === 'number' && Number.isFinite(data.recoveryUpdatedAt)
       ? Math.max(0, Math.round(data.recoveryUpdatedAt))
       : 0;
+  const cloudAllowPinSetup = data.allowPinSetup === true;
+
+  // Kasus reset darurat oleh admin: hapus PIN & Kode Pemulihan lokal lama dan buka form buat PIN baru.
+  if (cloudAllowPinSetup && !cloudHasPin && !cloudHasRec) {
+    const localPinIsNewer = Boolean(localPin && localPin.updatedAt > cloudPinUpdatedAt);
+    const localRecIsNewer = Boolean(localRec && localRec.updatedAt > cloudRecUpdatedAt);
+    if (!localPinIsNewer && !localRecIsNewer) {
+      const hadLocal = Boolean(localPin || localRec);
+      clearLocalOwnerSecurity(ownerUid);
+      setOwnerPinSetupAllowed(ownerUid, true);
+      return {
+        synced: true,
+        downloadedPin: hadLocal || Boolean(cloudAllowPinSetup),
+        downloadedRecovery: hadLocal,
+        uploaded: false,
+      };
+    }
+  }
 
   let nextPinHash = cloudHasPin ? (data.pinHash as string) : null;
   let nextPinSalt = cloudHasPin ? (data.pinSalt as string) : null;
@@ -2378,6 +2400,7 @@ export async function syncOwnerSecurityWithCloud(
       pinLength: cloudPinLength,
       updatedAt: cloudPinUpdatedAt || Date.now(),
     });
+    setOwnerPinSetupAllowed(ownerUid, false);
     downloadedPin = true;
   } else if (localPin && (!cloudHasPin || localPin.updatedAt > cloudPinUpdatedAt)) {
     nextPinHash = localPin.pinHash;
@@ -2411,8 +2434,10 @@ export async function syncOwnerSecurityWithCloud(
         recoveryHash: nextRecHash,
         recoverySalt: nextRecSalt,
         recoveryUpdatedAt: nextRecUpdatedAt,
+        allowPinSetup: false,
         updatedAt: serverTimestamp(),
       });
+      setOwnerPinSetupAllowed(ownerUid, false);
       clearOwnerSecurityDirty(ownerUid);
       return {synced: true, downloadedPin, downloadedRecovery, uploaded: true};
     } catch (error) {
@@ -2429,8 +2454,58 @@ export async function syncOwnerSecurityWithCloud(
     }
   }
 
+  if (cloudHasPin) {
+    setOwnerPinSetupAllowed(ownerUid, false);
+  }
   clearOwnerSecurityDirty(ownerUid);
   return {synced: true, downloadedPin, downloadedRecovery, uploaded: false};
+}
+
+export async function resetOwnerSecurityAsAdmin(targetUid: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Silakan masuk sebagai admin terlebih dahulu.');
+  }
+  const safeUid = sanitizeSafeId(targetUid);
+  const path = `users/${safeUid}/owner_security/config`;
+  const ref = doc(db, 'users', safeUid, 'owner_security', 'config');
+  const nowMs = Date.now();
+  const resetFields = {
+    pinHash: null,
+    pinSalt: null,
+    pinLength: null,
+    pinUpdatedAt: nowMs,
+    recoveryHash: null,
+    recoverySalt: null,
+    recoveryUpdatedAt: nowMs,
+    allowPinSetup: true,
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await updateDoc(ref, resetFields);
+  } catch (error) {
+    const code = (error as {code?: string})?.code;
+    if (code === 'not-found') {
+      try {
+        await setDoc(ref, {
+          ownerId: safeUid,
+          ...resetFields,
+          createdAt: serverTimestamp(),
+        });
+        return;
+      } catch (createErr) {
+        if (isPermissionError(createErr)) {
+          handleFirestoreError(createErr, OperationType.CREATE, path);
+        }
+        throw createErr;
+      }
+    }
+    if (isPermissionError(error)) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+    throw error;
+  }
 }
 
 export const REGULAR_TRANSFER_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
