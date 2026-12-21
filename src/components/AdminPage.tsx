@@ -8,7 +8,9 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Smartphone,
   StickyNote,
+  Trash2,
   Users,
   UserX,
   X,
@@ -17,13 +19,15 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {onAuthStateChanged, type User} from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
+  getDoc,
   getDocs,
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
 import {auth, db, getUserFriendlyErrorMessage} from '../firebase';
-import {checkIsAdmin} from '../db/firebaseSync';
+import {checkIsAdmin, REGULAR_TRANSFER_COOLDOWN_MS} from '../db/firebaseSync';
 import {
   type AccountTier,
   DEVELOPER_LABEL,
@@ -50,6 +54,29 @@ export interface AdminUserData {
   businessExpiresAtMs: number | null;
   activationNote: string;
   staffCount: number;
+}
+
+interface AdminDeviceBindingInfo {
+  exists: boolean;
+  activeDeviceLabel: string;
+  transferCount: number;
+  boundAtMs: number | null;
+  lastTransferAtMs: number | null;
+  nextTransferAtMs: number | null;
+  canTransfer: boolean;
+}
+
+function readTimestampMs(val: unknown): number | null {
+  if (!val || typeof val !== 'object') return null;
+  const obj = val as {toMillis?: () => number; seconds?: number};
+  if (typeof obj.toMillis === 'function') {
+    const ms = obj.toMillis();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof obj.seconds === 'number' && Number.isFinite(obj.seconds)) {
+    return obj.seconds * 1000;
+  }
+  return null;
 }
 
 type AdminFilterKey =
@@ -112,6 +139,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
   const [noteTarget, setNoteTarget] = useState<AdminUserData | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [isSavingNote, setIsSavingNote] = useState(false);
+
+  // Device binding modal state (Akun Reguler)
+  const [deviceTarget, setDeviceTarget] = useState<AdminUserData | null>(null);
+  const [deviceInfo, setDeviceInfo] = useState<AdminDeviceBindingInfo | null>(null);
+  const [isLoadingDevice, setIsLoadingDevice] = useState(false);
+  const [deviceError, setDeviceError] = useState<string | null>(null);
+  const [confirmResetDevice, setConfirmResetDevice] = useState(false);
+  const [isResettingDevice, setIsResettingDevice] = useState(false);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -340,6 +375,75 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       setStatusNotice({type: 'error', text: msg || 'Gagal menyimpan catatan.'});
     } finally {
       setIsSavingNote(false);
+    }
+  };
+
+  const handleOpenDeviceModal = async (target: AdminUserData) => {
+    setDeviceTarget(target);
+    setDeviceInfo(null);
+    setDeviceError(null);
+    setConfirmResetDevice(false);
+    setIsLoadingDevice(true);
+    try {
+      const snap = await getDoc(doc(db, 'users', target.uid, 'device_binding', 'reguler'));
+      if (!snap.exists()) {
+        setDeviceInfo({
+          exists: false,
+          activeDeviceLabel: '-',
+          transferCount: 0,
+          boundAtMs: null,
+          lastTransferAtMs: null,
+          nextTransferAtMs: null,
+          canTransfer: true,
+        });
+        return;
+      }
+      const d = snap.data() as Record<string, unknown>;
+      const boundAtMs = readTimestampMs(d.boundAt);
+      const lastTransferAtMs = readTimestampMs(d.lastTransferAt);
+      const nextTransferAtMs =
+        lastTransferAtMs !== null ? lastTransferAtMs + REGULAR_TRANSFER_COOLDOWN_MS : null;
+      setDeviceInfo({
+        exists: true,
+        activeDeviceLabel:
+          typeof d.activeDeviceLabel === 'string' && d.activeDeviceLabel.trim()
+            ? d.activeDeviceLabel.trim()
+            : 'Perangkat Tidak Dikenal',
+        transferCount:
+          typeof d.transferCount === 'number' && Number.isFinite(d.transferCount)
+            ? Math.max(0, Math.floor(d.transferCount))
+            : 0,
+        boundAtMs,
+        lastTransferAtMs,
+        nextTransferAtMs,
+        canTransfer: nextTransferAtMs === null || Date.now() >= nextTransferAtMs,
+      });
+    } catch (err) {
+      const msg = getUserFriendlyErrorMessage(err);
+      setDeviceError(msg || 'Gagal memuat info perangkat aktif.');
+    } finally {
+      setIsLoadingDevice(false);
+    }
+  };
+
+  const handleResetDeviceBinding = async () => {
+    if (!deviceTarget || isResettingDevice) return;
+    setIsResettingDevice(true);
+    setDeviceError(null);
+    try {
+      await deleteDoc(doc(db, 'users', deviceTarget.uid, 'device_binding', 'reguler'));
+      setStatusNotice({
+        type: 'ok',
+        text: `Kunci perangkat untuk ${deviceTarget.email} berhasil direset. Pelanggan dapat login di perangkat baru.`,
+      });
+      setDeviceTarget(null);
+      setDeviceInfo(null);
+      setConfirmResetDevice(false);
+    } catch (err) {
+      const msg = getUserFriendlyErrorMessage(err);
+      setDeviceError(msg || 'Gagal mereset kunci perangkat.');
+    } finally {
+      setIsResettingDevice(false);
     }
   };
 
@@ -788,6 +892,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                     <span>Catatan</span>
                   </button>
 
+                  {!isDevSelf && (isRegular || isBusinessExpired) && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleOpenDeviceModal(userItem)}
+                      className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-accent hover:text-accent cursor-pointer disabled:opacity-50"
+                    >
+                      <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Perangkat</span>
+                    </button>
+                  )}
+
                   {!isDevSelf && !isRegular && (
                     <button
                       type="button"
@@ -887,6 +1003,158 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Regular Device Binding Modal */}
+      {deviceTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-device-modal-title"
+        >
+          <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-surface border border-line p-5 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 id="admin-device-modal-title" className="text-base font-bold text-ink">
+                  Perangkat Aktif Akun Reguler
+                </h3>
+                <p className="text-xs text-muted truncate">{deviceTarget.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeviceTarget(null);
+                  setDeviceInfo(null);
+                  setDeviceError(null);
+                  setConfirmResetDevice(false);
+                }}
+                aria-label="Tutup"
+                className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isLoadingDevice ? (
+              <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted">
+                <RefreshCw className="w-4 h-4 animate-spin text-accent" />
+                <span>Memuat info perangkat...</span>
+              </div>
+            ) : deviceInfo && !deviceInfo.exists ? (
+              <div className="rounded-xl bg-surface-subtle border border-line p-4 text-xs text-muted leading-relaxed">
+                Akun ini belum terikat ke perangkat mana pun. Perangkat pertama yang login nanti akan otomatis terdaftar.
+              </div>
+            ) : deviceInfo ? (
+              <div className="space-y-3">
+                <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">Perangkat terikat</span>
+                    <span className="font-bold text-ink text-right">
+                      {deviceInfo.activeDeviceLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">Terdaftar sejak</span>
+                    <span className="font-semibold text-ink font-kasir-num">
+                      {deviceInfo.boundAtMs ? formatDateTimeId(deviceInfo.boundAtMs) : '-'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">Pemindahan terakhir</span>
+                    <span className="font-semibold text-ink font-kasir-num">
+                      {deviceInfo.lastTransferAtMs
+                        ? formatDateTimeId(deviceInfo.lastTransferAtMs)
+                        : 'Belum pernah'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">Total pindah perangkat</span>
+                    <span className="font-semibold text-ink font-kasir-num">
+                      {deviceInfo.transferCount} kali
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-line">
+                    <span className="text-muted">Status kuota 30 hari</span>
+                    <span
+                      className={`font-bold text-right ${
+                        deviceInfo.canTransfer ? 'text-ok-fg' : 'text-warn-fg'
+                      }`}
+                    >
+                      {deviceInfo.canTransfer
+                        ? 'Siap dipindahkan'
+                        : `Tunggu s.d. ${
+                            deviceInfo.nextTransferAtMs
+                              ? formatDateTimeId(deviceInfo.nextTransferAtMs)
+                              : '-'
+                          } (${Math.max(
+                            1,
+                            Math.ceil(
+                              ((deviceInfo.nextTransferAtMs ?? Date.now()) - Date.now()) /
+                                (24 * 60 * 60 * 1000),
+                            ),
+                          )} hari)`}
+                    </span>
+                  </div>
+                </div>
+
+                {confirmResetDevice && (
+                  <div className="rounded-xl bg-danger-bg border border-danger-line p-3 text-xs text-danger-fg leading-relaxed">
+                    Yakin ingin mereset kunci perangkat ini? Masa tunggu 30 hari akan langsung terbuka dan perangkat pertama yang login berikutnya menjadi perangkat aktif baru. Data usaha lokal di perangkat lama tidak ikut terhapus.
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {deviceError && (
+              <p role="alert" className="text-xs font-semibold text-danger-fg">
+                {deviceError}
+              </p>
+            )}
+
+            <div className="flex gap-2 pt-1 pb-safe">
+              <button
+                type="button"
+                disabled={isResettingDevice}
+                onClick={() => {
+                  if (confirmResetDevice) {
+                    setConfirmResetDevice(false);
+                  } else {
+                    setDeviceTarget(null);
+                    setDeviceInfo(null);
+                    setDeviceError(null);
+                  }
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
+              >
+                {confirmResetDevice ? 'Batal' : 'Tutup'}
+              </button>
+              {deviceInfo?.exists && !isLoadingDevice && (
+                <button
+                  type="button"
+                  disabled={isResettingDevice}
+                  onClick={() => {
+                    if (!confirmResetDevice) {
+                      setConfirmResetDevice(true);
+                      return;
+                    }
+                    void handleResetDeviceBinding();
+                  }}
+                  className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line text-xs sm:text-sm font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {isResettingDevice
+                      ? 'Mereset...'
+                      : confirmResetDevice
+                        ? 'Ya, Reset Sekarang'
+                        : 'Reset Kunci'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>
