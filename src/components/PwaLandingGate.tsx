@@ -68,7 +68,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
   return (
     <div className="min-h-[100dvh] bg-[#FAFAF7] text-[#0B1D39] selection:bg-[#1652E5] selection:text-white">
       {/* ==================== DESKTOP (>= 1024px) — Foto penuh 1 layar ==================== */}
-      <div className="hidden lg:flex relative min-h-[100dvh] w-full overflow-x-hidden flex-col">
+      <div className="hidden min-[1024px]:flex relative min-h-[100dvh] w-full overflow-x-hidden flex-col">
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-br from-[#FAFAF7] via-[#EEF4FC] to-[#DBEAFE]"
@@ -250,7 +250,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
       </div>
 
       {/* ==================== SMARTPHONE & TABLET (< 1024px) ==================== */}
-      <div className="lg:hidden min-h-[100dvh] flex flex-col bg-[#FAFAF7]">
+      <div className="min-[1024px]:hidden min-h-[100dvh] flex flex-col bg-[#FAFAF7]">
         <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 flex items-center justify-between gap-2">
           <BrandLogo forceLightSurface className="h-9 sm:h-10 w-auto object-contain shrink-0" />
           <button

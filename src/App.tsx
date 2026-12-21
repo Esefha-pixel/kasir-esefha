@@ -2,6 +2,8 @@ import {
   AlertTriangle,
   Download,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
   Store,
   WifiOff,
@@ -157,6 +159,29 @@ const NAV_ITEMS: Array<{
 ];
 
 const SESSION_ENTERED_KEY = 'kasir_esefha_session_entered_v1';
+const SIDEBAR_COLLAPSED_KEY = 'kasir_esefha_sidebar_collapsed_v1';
+
+function loadSidebarCollapsed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveSidebarCollapsed(value: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (value) {
+      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, '1');
+    } else {
+      window.localStorage.removeItem(SIDEBAR_COLLAPSED_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function loadSessionEntered(): boolean {
   if (typeof window === 'undefined') return false;
@@ -264,9 +289,17 @@ export default function App() {
 
   const [isStandaloneMode, setIsStandaloneMode] = useState<boolean>(() => detectStandaloneMode());
   const [isSessionEntered, setIsSessionEntered] = useState<boolean>(() => loadSessionEntered());
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => loadSidebarCollapsed());
   const setSessionEnteredPersisted = useCallback((value: boolean) => {
     saveSessionEntered(value);
     setIsSessionEntered(value);
+  }, []);
+  const toggleSidebarCollapsed = useCallback(() => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      saveSidebarCollapsed(next);
+      return next;
+    });
   }, []);
   const [activeCashier, setActiveCashier] = useState<ActiveCashierSession>(() =>
     loadActiveCashierSession(),
@@ -1347,12 +1380,11 @@ export default function App() {
         NAV_ITEMS.find((item) => item.key === 'kasir') ??
         NAV_ITEMS[0]);
   const containerWidthClass =
-    activeTab === 'beranda' ||
-    activeTab === 'kasir' ||
-    activeTab === 'laporan' ||
-    activeTab === 'monitoring'
-      ? 'max-w-6xl'
-      : 'max-w-4xl';
+    activeTab === 'kasir'
+      ? 'max-w-6xl min-[1024px]:max-w-[1380px]'
+      : activeTab === 'beranda' || activeTab === 'laporan' || activeTab === 'monitoring'
+        ? 'max-w-6xl'
+        : 'max-w-4xl';
   const hasRememberedGoogleSession = hasPreviousGoogleLogin();
   const isDemoMode = !firebaseUser && !hasRememberedGoogleSession;
   const isStaffSession = activeCashier.role === 'staff';
@@ -1432,7 +1464,104 @@ export default function App() {
   }
 
   return (
-    <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
+    <div className="font-kasir min-h-dvh flex flex-col min-[1024px]:flex-row bg-canvas text-ink">
+      <aside
+        aria-label={`Menu utama (${activeNav.label})`}
+        className={`hidden min-[1024px]:flex flex-col shrink-0 sticky top-0 h-dvh bg-tabbar border-r border-line z-40 transition-colors duration-150 ${
+          isSidebarCollapsed ? 'w-[76px]' : 'w-[240px]'
+        }`}
+      >
+        <div
+          className={`h-[68px] border-b border-line flex items-center shrink-0 ${
+            isSidebarCollapsed ? 'justify-center px-2' : 'px-4 gap-2.5'
+          }`}
+        >
+          {isSidebarCollapsed ? (
+            <div
+              className="w-10 h-10 rounded-xl bg-header-chip border border-header-chip-line text-accent flex items-center justify-center shrink-0 font-extrabold text-base select-none"
+              aria-hidden="true"
+            >
+              M
+            </div>
+          ) : (
+            <BrandLogo className="h-9 w-auto object-contain object-left" />
+          )}
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5" aria-label="Navigasi samping">
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeTab === item.key;
+            const isKasir = item.key === 'kasir';
+
+            const buttonStyleClass = isActive
+              ? isKasir
+                ? 'bg-accent text-accent-fg font-bold shadow-[0_6px_14px_-6px_color-mix(in_srgb,var(--color-accent)_55%,transparent)]'
+                : 'bg-accent-soft text-accent font-bold'
+              : 'text-muted hover:text-ink hover:bg-surface-subtle font-semibold';
+
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setActiveTab(item.key)}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={isSidebarCollapsed ? item.label : undefined}
+                title={isSidebarCollapsed ? item.label : undefined}
+                className={`w-full ui-btn min-h-[46px] rounded-xl flex items-center transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5 text-left'
+                } ${buttonStyleClass}`}
+              >
+                <EsefhaIcon
+                  name={item.iconName}
+                  variant={isActive ? 'active' : 'inactive'}
+                  size={20}
+                  secondaryColor={
+                    isActive && !isKasir ? 'var(--color-accent-secondary)' : undefined
+                  }
+                  className="w-5 h-5 shrink-0"
+                  aria-hidden={true}
+                />
+                {!isSidebarCollapsed && (
+                  <span className="text-sm leading-none whitespace-nowrap truncate">
+                    {item.label}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-2.5 border-t border-line shrink-0 space-y-2">
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            aria-expanded={!isSidebarCollapsed}
+            aria-label={isSidebarCollapsed ? 'Luaskan menu samping' : 'Ciutkan menu samping'}
+            title={isSidebarCollapsed ? 'Luaskan menu samping' : 'Ciutkan menu samping'}
+            className={`w-full min-h-[44px] rounded-xl flex items-center text-muted hover:text-ink hover:bg-surface-subtle transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              isSidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3.5 text-left'
+            }`}
+          >
+            {isSidebarCollapsed ? (
+              <PanelLeftOpen className="w-5 h-5 shrink-0" aria-hidden="true" />
+            ) : (
+              <>
+                <PanelLeftClose className="w-5 h-5 shrink-0" aria-hidden="true" />
+                <span className="text-xs font-semibold whitespace-nowrap truncate">
+                  Ciutkan Menu
+                </span>
+              </>
+            )}
+          </button>
+          {!isSidebarCollapsed && (
+            <p className="px-3.5 pb-1 text-[11px] text-muted truncate">
+              MejaNota &middot; Esefha Labs
+            </p>
+          )}
+        </div>
+      </aside>
+
+      <div className="flex-1 min-w-0 flex flex-col min-h-dvh">
       <header
         className={`relative border-b shadow-[0_1px_2px_rgba(23,43,77,0.03)] transition-colors duration-150 overflow-hidden ${
           hasCustomHeaderBanner
@@ -1618,7 +1747,9 @@ export default function App() {
 
       <main
         className={`flex-1 w-full ${containerWidthClass} mx-auto px-3.5 sm:px-5 ui-stack ${
-          activeTab === 'kasir' ? 'pt-3 pb-40' : 'pt-4 pb-24'
+          activeTab === 'kasir'
+            ? 'pt-3 pb-40 min-[1024px]:pt-5 min-[1024px]:pb-6'
+            : 'pt-4 pb-24 min-[1024px]:pt-5 min-[1024px]:pb-8'
         }`}
       >
         {needRefresh && (
@@ -1755,7 +1886,7 @@ export default function App() {
             <p className="text-sm text-muted">Memuat data usaha...</p>
           </div>
         ) : (
-        <div key={activeTab} className="flex-1 pb-24 animate-module-transition">
+        <div key={activeTab} className="flex-1 pb-24 min-[1024px]:pb-0 animate-module-transition">
           <>
             {activeTab === 'beranda' && (
               <BerandaPage
@@ -2000,9 +2131,11 @@ export default function App() {
         </div>
       )}
 
+      </div>
+
       <nav
         aria-label={`Menu utama (${activeNav.label})`}
-        className="fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line shadow-[0_-2px_10px_rgba(23,43,77,0.04)] pb-safe transition-colors duration-150"
+        className="min-[1024px]:hidden fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line shadow-[0_-2px_10px_rgba(23,43,77,0.04)] pb-safe transition-colors duration-150"
       >
         <div className="max-w-4xl mx-auto grid grid-cols-5 h-16 items-end">
           {NAV_ITEMS.map((item) => {

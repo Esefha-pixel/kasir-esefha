@@ -862,11 +862,11 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   };
 
   return (
-    <div className="font-kasir min-h-[100dvh] bg-canvas text-ink flex flex-col items-center justify-center px-4 py-8">
-      <div className="w-full max-w-md space-y-5">
-        <div className="rounded-2xl border border-line bg-surface overflow-hidden shadow-[0_6px_24px_rgba(23,43,77,0.06)]">
+    <div className="font-kasir min-h-[100dvh] bg-canvas text-ink flex flex-col items-center justify-center px-4 py-8 min-[1024px]:px-8 min-[1024px]:py-10">
+      <div className="w-full max-w-md min-[1024px]:max-w-[920px] space-y-5">
+        <div className="rounded-2xl border border-line bg-surface overflow-hidden shadow-[0_6px_24px_rgba(23,43,77,0.06)] min-[1024px]:grid min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] min-[1024px]:min-h-[500px]">
           {/* Area Branding Logo (Owner Reguler bisa ubah logo, Owner Bisnis bisa ubah logo + background) */}
-          <div className="relative px-6 pt-8 pb-6 flex flex-col items-center justify-center text-center border-b border-line bg-surface-subtle overflow-hidden">
+          <div className="relative px-6 pt-8 pb-6 min-[1024px]:p-10 flex flex-col items-center justify-center text-center border-b min-[1024px]:border-b-0 min-[1024px]:border-r border-line bg-surface-subtle overflow-hidden">
             {displayBg && (
               <>
                 <img
@@ -875,12 +875,12 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                   aria-hidden="true"
                   className="absolute inset-0 w-full h-full object-cover"
                 />
-                <div className="absolute inset-0 bg-black/35" aria-hidden="true" />
+                <div className="absolute inset-0 bg-black/40" aria-hidden="true" />
               </>
             )}
-            <div className="relative z-10 flex flex-col items-center gap-3">
+            <div className="relative z-10 flex flex-col items-center gap-3 min-[1024px]:gap-4 max-w-xs">
               {displayLogo ? (
-                <div className="w-20 h-20 rounded-2xl bg-surface border border-line p-2 flex items-center justify-center shadow-sm">
+                <div className="w-20 h-20 min-[1024px]:w-24 min-[1024px]:h-24 rounded-2xl bg-surface border border-line p-2 flex items-center justify-center shadow-sm">
                   <img
                     src={displayLogo}
                     alt={branding.namaUsaha}
@@ -890,20 +890,20 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
               ) : (
                 <BrandLogo
                   forceDarkSurface={Boolean(displayBg)}
-                  className="h-12 sm:h-14 w-auto object-contain drop-shadow-xs"
+                  className="h-12 sm:h-14 min-[1024px]:h-16 w-auto object-contain drop-shadow-xs"
                 />
               )}
 
-              <div>
+              <div className="space-y-1">
                 <h1
-                  className={`text-lg font-extrabold tracking-tight ${
+                  className={`text-lg min-[1024px]:text-2xl font-extrabold tracking-tight ${
                     displayBg ? 'text-white drop-shadow-sm' : 'text-ink'
                   }`}
                 >
                   {canCustomLogo ? branding.namaUsaha : 'MejaNota'}
                 </h1>
                 <p
-                  className={`text-xs mt-0.5 ${
+                  className={`text-xs min-[1024px]:text-sm mt-0.5 ${
                     displayBg ? 'text-white/90' : 'text-muted'
                   }`}
                 >
@@ -917,11 +917,20 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                           ? 'Akun Reguler'
                           : 'Masuk untuk mulai bertransaksi'}
                 </p>
+                <p
+                  className={`hidden min-[1024px]:block text-xs leading-relaxed pt-2 ${
+                    displayBg ? 'text-white/85' : 'text-muted'
+                  }`}
+                >
+                  {isLockedToStaffView
+                    ? 'Perangkat ini terkunci pada Mode Perangkat Kasir. Gunakan username dan PIN staff untuk mulai melayani transaksi.'
+                    : 'Akses kasir cepat, kelola produk, dan pantau penjualan dari satu tempat.'}
+                </p>
               </div>
             </div>
           </div>
 
-          <div className="p-5 sm:p-6 space-y-5">
+          <div className="p-5 sm:p-6 min-[1024px]:p-8 space-y-5 min-[1024px]:flex min-[1024px]:flex-col min-[1024px]:justify-center">
             {/* Switch Owner vs Staff (disembunyikan pada Mode Perangkat Kasir) */}
             {!isLockedToStaffView && (
               <div
@@ -1115,7 +1124,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
           onClick={() => setIsOwnerModalOpen(false)}
         >
           <div
-            className="w-full max-w-sm bg-surface border border-line rounded-2xl p-5 space-y-4 shadow-xl text-left"
+            className="w-full max-w-sm min-[1024px]:max-w-md bg-surface border border-line rounded-2xl p-5 min-[1024px]:p-6 space-y-4 shadow-xl text-left"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
