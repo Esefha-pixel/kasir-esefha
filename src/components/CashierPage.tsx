@@ -44,10 +44,12 @@ import {ReceiptModal} from './ReceiptModal';
 import {ShiftModal} from './ShiftModal';
 
 interface CashierPageProps {
+  isActive?: boolean;
   settings: StoreSettings;
   displayStyle?: DisplayStylePreference;
   onGoToProducts: () => void;
   onTransactionStateChange?: (hasActiveTransaction: boolean) => void;
+  onCartSummaryChange?: (summary: {itemCount: number; grandTotal: number}) => void;
   isTrialExpired?: boolean;
   isDemoMode?: boolean;
   transactionCount?: number;
@@ -125,10 +127,12 @@ const GRID_ROW_METRICS: Record<
 const OVERSCAN_ROWS = 4;
 
 export const CashierPage: React.FC<CashierPageProps> = ({
+  isActive = true,
   settings,
   displayStyle = 'nyaman',
   onGoToProducts,
   onTransactionStateChange,
+  onCartSummaryChange,
   isTrialExpired = false,
   isDemoMode = false,
   transactionCount = 0,
@@ -189,6 +193,8 @@ export const CashierPage: React.FC<CashierPageProps> = ({
 
   // Pintasan keyboard khusus layar lebar (>= 1024px): "/" fokus ke pencarian produk
   useEffect(() => {
+    if (!isActive) return;
+
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
       if (event.key !== '/') return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -213,7 +219,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, []);
+  }, [isActive]);
 
   const computeSoldCounts = (transactions: TransactionRecord[]): Map<string, number> => {
     const counts = new Map<string, number>();
@@ -255,27 +261,41 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!isActive || isLoading) return;
+    void refreshData();
+  }, [isActive, isLoading, refreshData]);
+
+  useEffect(() => {
+    if (!isActive) return;
     const el = scrollContainerRef.current;
     if (!el) return;
 
     const updateSize = () => {
-      setViewportSize({
-        width: el.clientWidth || 360,
-        height: el.clientHeight || 420,
-      });
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        setViewportSize({
+          width: el.clientWidth,
+          height: el.clientHeight,
+        });
+      }
     };
 
-    updateSize();
+    const raf = window.requestAnimationFrame(updateSize);
 
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(updateSize);
       observer.observe(el);
-      return () => observer.disconnect();
+      return () => {
+        window.cancelAnimationFrame(raf);
+        observer.disconnect();
+      };
     }
 
     window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
-  }, [isLoading, products.length]);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updateSize);
+    };
+  }, [isActive, isLoading, products.length]);
 
   const productMap = useMemo(() => {
     const map = new Map<string, ProductItem>();
@@ -448,6 +468,16 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   }, [subtotal, discountMode, discountInput]);
 
   const grandTotal = Math.max(0, subtotal - discountRupiah);
+
+  useEffect(() => {
+    onCartSummaryChange?.({itemCount: totalItemsCount, grandTotal});
+  }, [totalItemsCount, grandTotal, onCartSummaryChange]);
+
+  useEffect(() => {
+    return () => {
+      onCartSummaryChange?.({itemCount: 0, grandTotal: 0});
+    };
+  }, [onCartSummaryChange]);
 
   const cashReceived = useMemo(() => {
     if (cashInput.trim() === '') return 0;

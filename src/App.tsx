@@ -100,6 +100,7 @@ import {
 import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {usePWAUpdate} from './hooks/usePWAUpdate';
 import {type ThemeId} from './themes';
+import {formatRupiah} from './utils/format';
 import {
   buildBackupPayload,
   createBackupFilename,
@@ -183,6 +184,34 @@ function saveSidebarCollapsed(value: boolean): void {
   }
 }
 
+const NON_KEYBOARD_INPUT_TYPES = new Set([
+  'button',
+  'submit',
+  'reset',
+  'checkbox',
+  'radio',
+  'file',
+  'color',
+  'range',
+  'hidden',
+  'image',
+]);
+
+function isEditableFocusTarget(el: Element | null): boolean {
+  if (!el || !(el instanceof HTMLElement)) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA' || tag === 'SELECT') {
+    return !(el as HTMLTextAreaElement | HTMLSelectElement).disabled;
+  }
+  if (tag === 'INPUT') {
+    const input = el as HTMLInputElement;
+    if (input.disabled || input.readOnly) return false;
+    return !NON_KEYBOARD_INPUT_TYPES.has((input.type || 'text').toLowerCase());
+  }
+  return false;
+}
+
 function loadSessionEntered(): boolean {
   if (typeof window === 'undefined') return false;
   try {
@@ -242,6 +271,12 @@ export default function App() {
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasActiveTransaction, setHasActiveTransaction] = useState(false);
+  const [kasirCartSummary, setKasirCartSummary] = useState<{
+    itemCount: number;
+    grandTotal: number;
+  }>({itemCount: 0, grandTotal: 0});
+  const [hasDomOverlayOpen, setHasDomOverlayOpen] = useState(false);
+  const [isFormInputFocused, setIsFormInputFocused] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [openAddProductNonce, setOpenAddProductNonce] = useState(0);
@@ -359,6 +394,59 @@ export default function App() {
     return () => {
       mql.removeEventListener?.('change', handleDisplayMode);
       window.removeEventListener('resize', handleDisplayMode);
+    };
+  }, []);
+
+  useEffect(() => {
+    const syncOverlayState = () => {
+      const hasVisibleOverlay = Array.from(
+        document.querySelectorAll('[role="dialog"], [aria-modal="true"], [role="menu"]'),
+      ).some((el) => !el.closest('.hidden'));
+      setHasDomOverlayOpen(hasVisibleOverlay);
+    };
+
+    syncOverlayState();
+
+    const observer = new MutationObserver(syncOverlayState);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['role', 'aria-modal', 'class', 'open'],
+    });
+
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    let blurTimer: number | null = null;
+
+    const syncFocusState = () => {
+      if (blurTimer !== null) {
+        window.clearTimeout(blurTimer);
+        blurTimer = null;
+      }
+      setIsFormInputFocused(isEditableFocusTarget(document.activeElement));
+    };
+
+    const handleFocusOut = () => {
+      if (blurTimer !== null) {
+        window.clearTimeout(blurTimer);
+      }
+      blurTimer = window.setTimeout(() => {
+        blurTimer = null;
+        setIsFormInputFocused(isEditableFocusTarget(document.activeElement));
+      }, 40);
+    };
+
+    document.addEventListener('focusin', syncFocusState);
+    document.addEventListener('focusout', handleFocusOut);
+    return () => {
+      if (blurTimer !== null) {
+        window.clearTimeout(blurTimer);
+      }
+      document.removeEventListener('focusin', syncFocusState);
+      document.removeEventListener('focusout', handleFocusOut);
     };
   }, []);
 
@@ -1146,6 +1234,17 @@ export default function App() {
     setHasActiveTransaction(active);
   }, []);
 
+  const handleCartSummaryChange = useCallback(
+    (summary: {itemCount: number; grandTotal: number}) => {
+      setKasirCartSummary((prev) =>
+        prev.itemCount === summary.itemCount && prev.grandTotal === summary.grandTotal
+          ? prev
+          : summary,
+      );
+    },
+    [],
+  );
+
   const handleGoogleSignIn = async (fromBrowserGate = false) => {
     setCloudSyncStatus(null);
     setBrowserAccessNotice(null);
@@ -1392,6 +1491,19 @@ export default function App() {
     Boolean(firebaseUser) && (trialStatus.hasFullAccess || isAdminUser) && !isStaffSession;
   const hasCustomHeaderBanner =
     (trialStatus.hasFullAccess || isAdminUser) && Boolean(settings.headerBannerDataUrl);
+  const hasBlockingOverlay =
+    showOnboarding ||
+    isHelpOpen ||
+    Boolean(deviceConflict) ||
+    demoModal.isOpen ||
+    migrateModal.isOpen ||
+    showSignOutPendingModal ||
+    hasDomOverlayOpen;
+  const isFloatingKasirVisible =
+    isLoaded &&
+    activeTab !== 'kasir' &&
+    !hasBlockingOverlay &&
+    !isFormInputFocused;
 
   if (isAdminRoute) {
     return (
@@ -1749,7 +1861,7 @@ export default function App() {
         className={`flex-1 w-full ${containerWidthClass} mx-auto px-3.5 sm:px-5 ui-stack ${
           activeTab === 'kasir'
             ? 'pt-3 pb-40 min-[1024px]:pt-5 min-[1024px]:pb-6'
-            : 'pt-4 pb-24 min-[1024px]:pt-5 min-[1024px]:pb-8'
+            : 'pt-4 pb-24 min-[1024px]:pt-5 min-[1024px]:pb-24'
         }`}
       >
         {needRefresh && (
@@ -1886,8 +1998,34 @@ export default function App() {
             <p className="text-sm text-muted">Memuat data usaha...</p>
           </div>
         ) : (
-        <div key={activeTab} className="flex-1 pb-24 min-[1024px]:pb-0 animate-module-transition">
-          <>
+        <>
+          <div
+            className={
+              activeTab === 'kasir'
+                ? 'flex-1 pb-24 min-[1024px]:pb-0 animate-module-transition'
+                : 'hidden'
+            }
+            aria-hidden={activeTab !== 'kasir'}
+          >
+            <CashierPage
+              key={`kasir-${loadedProfileUid ?? 'demo'}-${cloudSyncRevision}`}
+              isActive={activeTab === 'kasir'}
+              settings={settings}
+              displayStyle={displayStyle}
+              onGoToProducts={() => setActiveTab('produk')}
+              onTransactionStateChange={handleTransactionStateChange}
+              onCartSummaryChange={handleCartSummaryChange}
+              isTrialExpired={trialStatus.isWriteLocked}
+              isDemoMode={isDemoMode}
+              transactionCount={dataCounts.transactionCount}
+              onOpenDemoLimit={handleOpenDemoLimit}
+              onOpenLicense={handleOpenLicensePage}
+              activeCashier={activeCashier}
+            />
+          </div>
+
+          {activeTab !== 'kasir' && (
+          <div key={activeTab} className="flex-1 pb-24 min-[1024px]:pb-0 animate-module-transition">
             {activeTab === 'beranda' && (
               <BerandaPage
                 key={`beranda-${cloudSyncRevision}`}
@@ -1912,22 +2050,6 @@ export default function App() {
                   setLaporanSubTabRequest({tab: 'riwayat', nonce: Date.now()});
                   setActiveTab('laporan');
                 }}
-              />
-            )}
-
-            {activeTab === 'kasir' && (
-              <CashierPage
-                key={`kasir-${cloudSyncRevision}`}
-                settings={settings}
-                displayStyle={displayStyle}
-                onGoToProducts={() => setActiveTab('produk')}
-                onTransactionStateChange={handleTransactionStateChange}
-                isTrialExpired={trialStatus.isWriteLocked}
-                isDemoMode={isDemoMode}
-                transactionCount={dataCounts.transactionCount}
-                onOpenDemoLimit={handleOpenDemoLimit}
-                onOpenLicense={handleOpenLicensePage}
-                activeCashier={activeCashier}
               />
             )}
 
@@ -2021,8 +2143,9 @@ export default function App() {
                 />
               </Suspense>
             )}
-          </>
-        </div>
+          </div>
+          )}
+        </>
         )}
       </main>
 
@@ -2131,6 +2254,43 @@ export default function App() {
         </div>
       )}
 
+      </div>
+
+      {/* Tombol mengambang "Kasir" di pojok kanan bawah (khusus mode desktop/sidebar >= 1024px, semua tab selain Kasir) */}
+      <div
+        aria-hidden={!isFloatingKasirVisible}
+        className={`hidden min-[1024px]:block fixed z-30 bottom-6 right-6 transition-[opacity,transform] duration-[120ms] ease-out motion-reduce:transition-none motion-reduce:transform-none ${
+          isFloatingKasirVisible
+            ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
+            : 'opacity-0 translate-y-2 scale-95 pointer-events-none'
+        }`}
+      >
+        <button
+          type="button"
+          tabIndex={isFloatingKasirVisible ? 0 : -1}
+          onClick={() => setActiveTab('kasir')}
+          aria-label="Kembali ke Kasir"
+          className="min-h-[48px] min-w-[48px] ui-btn-lg rounded-2xl bg-accent text-accent-fg hover:bg-accent-hover active:scale-[0.98] motion-reduce:active:scale-100 border border-accent-fg/15 px-4 py-2.5 flex items-center gap-2.5 shadow-[0_10px_24px_-6px_color-mix(in_srgb,var(--color-accent)_55%,rgba(15,23,42,0.45))] transition-[background-color,transform] duration-[120ms] motion-reduce:transition-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-w-[calc(100vw-2rem)]"
+        >
+          <EsefhaIcon
+            name="kasir"
+            variant="active"
+            size={20}
+            className="w-5 h-5 shrink-0"
+            aria-hidden={true}
+          />
+          <span className="flex flex-col items-start text-left leading-tight min-w-0">
+            <span className="text-sm font-extrabold tracking-tight whitespace-nowrap">
+              Kasir
+            </span>
+            {kasirCartSummary.itemCount > 0 && (
+              <span className="font-kasir-num text-xs font-semibold text-accent-fg whitespace-nowrap">
+                {kasirCartSummary.itemCount.toLocaleString('id-ID')} item,{' '}
+                {formatRupiah(kasirCartSummary.grandTotal)}
+              </span>
+            )}
+          </span>
+        </button>
       </div>
 
       <nav
