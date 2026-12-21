@@ -696,6 +696,53 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "RegularDeviceBinding": {
+      "title": "RegularDeviceBinding",
+      "description": "Single-device binding record for Akun Reguler accounts with a 30-day cooldown between device transfers (Akun Bisnis is unlimited).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeDeviceId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeDeviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "transferCount": {
+          "type": "number"
+        },
+        "boundAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastTransferAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "activeDeviceId",
+        "activeDeviceLabel",
+        "transferCount",
+        "boundAt",
+        "lastTransferAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -716,6 +763,12 @@
         "$ref": "#/entities/OwnerSecurity"
       },
       "description": "Owner-only synced salted hashes for Owner PIN and Recovery Key (Akun Bisnis)."
+    },
+    "/users/{userId}/device_binding/{docId}": {
+      "schema": {
+        "$ref": "#/entities/RegularDeviceBinding"
+      },
+      "description": "Owner-only single-device binding lock for Akun Reguler with server-enforced 30-day transfer cooldown."
     },
     "/users/{userId}/staff/{staffId}": {
       "schema": {

@@ -22,6 +22,10 @@ import {OnboardingModal} from './components/OnboardingModal';
 import {ProductsPage} from './components/ProductsPage';
 import {PwaLandingGate} from './components/PwaLandingGate';
 import {PwaLoginPage} from './components/PwaLoginPage';
+import {
+  DeviceBindingModal,
+  type RegularDeviceConflictInfo,
+} from './components/DeviceBindingModal';
 import type {StockSupplierView} from './components/StockSupplierPage';
 
 const AdminPage = lazy(() =>
@@ -48,6 +52,7 @@ import {getKodeAkun} from './config/lisensi';
 import {consumeCheckoutOrderFromUrl} from './utils/paymentApi';
 import {
   checkIsAdmin,
+  checkRegularDeviceBinding,
   clearCloudLocalState,
   enqueueMigratedDemoDataForCloud,
   ensureUserRootDocument,
@@ -60,8 +65,10 @@ import {
   pushStoreSettingsToCloudNow,
   syncAllWithCloud,
   syncOwnerSecurityWithCloud,
+  transferRegularDeviceBinding,
   type TrialStatusInfo,
 } from './db/firebaseSync';
+import {clearRegularBindingCache} from './utils/deviceIdentity';
 import {
   clearDemoDatabase,
   DEFAULT_STORE_SETTINGS,
@@ -237,6 +244,9 @@ export default function App() {
   } | null>(null);
   const [browserAccessNotice, setBrowserAccessNotice] = useState<string | null>(null);
   const [pwaLoginNotice, setPwaLoginNotice] = useState<string | null>(null);
+  const [deviceConflict, setDeviceConflict] = useState<RegularDeviceConflictInfo | null>(null);
+  const [isTransferringDevice, setIsTransferringDevice] = useState(false);
+  const [deviceTransferError, setDeviceTransferError] = useState<string | null>(null);
 
   const [dataCounts, setDataCounts] = useState<DataCounts>({productCount: 0, transactionCount: 0});
   const [demoModal, setDemoModal] = useState<{
@@ -626,6 +636,37 @@ export default function App() {
         } else {
           hasRunInitialSyncForUidRef.current = user.uid;
           setHasPendingCloud(false);
+          if (latestStatus.isRegularActive) {
+            const deviceCheck = await checkRegularDeviceBinding(user.uid);
+            if (deviceCheck.status === 'blocked_other_device') {
+              setDeviceTransferError(null);
+              setDeviceConflict({
+                ownerUid: user.uid,
+                boundDeviceLabel: deviceCheck.boundDeviceLabel,
+                boundAtMs: deviceCheck.boundAtMs,
+                lastTransferAtMs: deviceCheck.lastTransferAtMs,
+                nextTransferAtMs: deviceCheck.nextTransferAtMs,
+                canTransfer: deviceCheck.canTransfer,
+                transferCount: deviceCheck.transferCount,
+              });
+              setSessionEnteredPersisted(false);
+              return;
+            }
+            if (deviceCheck.status === 'offline_unverified') {
+              setPwaLoginNotice(
+                'Hubungkan internet sekali untuk memverifikasi perangkat aktif Akun Reguler ini.',
+              );
+              setSessionEnteredPersisted(false);
+              return;
+            }
+            if (deviceCheck.status === 'allowed') {
+              setDeviceConflict(null);
+              setDeviceTransferError(null);
+            }
+          } else {
+            setDeviceConflict(null);
+            setDeviceTransferError(null);
+          }
           if (showFeedback) {
             setCloudSyncStatus({
               type: 'ok',
@@ -679,6 +720,30 @@ export default function App() {
     }
     return {synced: res.synced, error: res.error};
   }, []);
+
+  const handleTransferRegularDevice = useCallback(async () => {
+    const user = auth.currentUser;
+    if (!user || !deviceConflict) return;
+    setIsTransferringDevice(true);
+    setDeviceTransferError(null);
+    try {
+      const res = await transferRegularDeviceBinding(user.uid);
+      if (!res.ok) {
+        setDeviceTransferError(res.error || 'Gagal memindahkan lisensi ke perangkat ini.');
+        return;
+      }
+      setDeviceConflict(null);
+      setDeviceTransferError(null);
+      setPwaLoginNotice(null);
+      setSessionEnteredPersisted(true);
+      setCloudSyncStatus({
+        type: 'ok',
+        text: 'Lisensi Akun Reguler berhasil dipindahkan ke perangkat ini.',
+      });
+    } finally {
+      setIsTransferringDevice(false);
+    }
+  }, [deviceConflict, setSessionEnteredPersisted]);
 
   const handleOpenDemoLimit = useCallback((reason: 'transaction' | 'product') => {
     setDemoModal({isOpen: true, reason});
@@ -1112,8 +1177,11 @@ export default function App() {
       hasRunInitialSyncForUidRef.current = null;
       if (prevUid) {
         setCashierDeviceMode(prevUid, false);
+        clearRegularBindingCache(prevUid);
       }
       setIsCashierDeviceMode(false);
+      setDeviceConflict(null);
+      setDeviceTransferError(null);
       if (typeof window !== 'undefined') {
         window.localStorage.removeItem('kasir_esefha_has_logged_in');
         window.localStorage.removeItem('kasir_esefha_active_uid');
@@ -1180,6 +1248,7 @@ export default function App() {
   };
 
   const handleContinueAsOwner = () => {
+    if (deviceConflict) return;
     const nextCashier: ActiveCashierSession = {
       role: 'owner',
       staffId: null,
@@ -1350,6 +1419,13 @@ export default function App() {
           onContinueAsOwner={handleContinueAsOwner}
           onStaffAuthenticated={handleStaffAuthenticated}
           onEnterDemoMode={handleEnterDemoMode}
+        />
+        <DeviceBindingModal
+          conflict={deviceConflict}
+          isTransferring={isTransferringDevice}
+          errorMessage={deviceTransferError}
+          onTransferToThisDevice={() => void handleTransferRegularDevice()}
+          onSignOut={() => void handleGoogleSignOut(true)}
         />
       </div>
     );
@@ -1832,6 +1908,14 @@ export default function App() {
       )}
 
       {isHelpOpen && <HelpModal onClose={() => setIsHelpOpen(false)} />}
+
+      <DeviceBindingModal
+        conflict={deviceConflict}
+        isTransferring={isTransferringDevice}
+        errorMessage={deviceTransferError}
+        onTransferToThisDevice={() => void handleTransferRegularDevice()}
+        onSignOut={() => void handleGoogleSignOut(true)}
+      />
 
       <DemoLimitModal
         isOpen={demoModal.isOpen}

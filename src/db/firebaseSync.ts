@@ -36,6 +36,13 @@ import {
   loadOwnerRecoveryRecord,
 } from '../utils/ownerSecurity';
 import {
+  cacheRegularBindingOk,
+  clearRegularBindingCache,
+  getCurrentDeviceLabel,
+  getOrCreateDeviceId,
+  isRegularBindingCachedOk,
+} from '../utils/deviceIdentity';
+import {
   DEFAULT_STORE_SETTINGS,
   exportAllDataSnapshot,
   hasCustomStoreProfileData,
@@ -2424,5 +2431,226 @@ export async function syncOwnerSecurityWithCloud(
 
   clearOwnerSecurityDirty(ownerUid);
   return {synced: true, downloadedPin, downloadedRecovery, uploaded: false};
+}
+
+export const REGULAR_TRANSFER_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
+
+export type RegularDeviceCheckResult =
+  | {status: 'unlimited'}
+  | {status: 'not_applicable'}
+  | {status: 'allowed'}
+  | {status: 'offline_unverified'}
+  | {
+      status: 'blocked_other_device';
+      boundDeviceLabel: string;
+      boundAtMs: number | null;
+      lastTransferAtMs: number | null;
+      nextTransferAtMs: number | null;
+      canTransfer: boolean;
+      transferCount: number;
+    }
+  | {status: 'error'; error: string};
+
+function readFirestoreTimestampMs(val: unknown): number | null {
+  if (!val || typeof val !== 'object') return null;
+  const obj = val as {toMillis?: () => number; seconds?: number};
+  if (typeof obj.toMillis === 'function') {
+    const ms = obj.toMillis();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof obj.seconds === 'number' && Number.isFinite(obj.seconds)) {
+    return obj.seconds * 1000;
+  }
+  return null;
+}
+
+export async function checkRegularDeviceBinding(
+  ownerUid: string,
+): Promise<RegularDeviceCheckResult> {
+  const status = getTrialStatus();
+  // Akun Bisnis aktif dan Admin/Developer tidak dibatasi jumlah perangkat.
+  if (status.hasFullAccess || status.isDeveloper) {
+    return {status: 'unlimited'};
+  }
+  if (!status.isRegularActive) {
+    return {status: 'not_applicable'};
+  }
+
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || user.uid !== ownerUid) {
+    return {status: 'not_applicable'};
+  }
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return isRegularBindingCachedOk(ownerUid)
+      ? {status: 'allowed'}
+      : {status: 'offline_unverified'};
+  }
+
+  const deviceId = getOrCreateDeviceId();
+  const deviceLabel = getCurrentDeviceLabel();
+  const path = `users/${ownerUid}/device_binding/reguler`;
+  const ref = doc(db, 'users', ownerUid, 'device_binding', 'reguler');
+
+  let snap;
+  try {
+    snap = await getDoc(ref);
+  } catch (error) {
+    if (isPermissionError(error)) {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+    if (isRegularBindingCachedOk(ownerUid)) {
+      return {status: 'allowed'};
+    }
+    return {
+      status: 'error',
+      error: error instanceof Error ? error.message : 'Gagal memeriksa perangkat aktif.',
+    };
+  }
+
+  if (!snap.exists()) {
+    try {
+      await setDoc(ref, {
+        ownerId: ownerUid,
+        activeDeviceId: deviceId,
+        activeDeviceLabel: deviceLabel,
+        transferCount: 0,
+        boundAt: serverTimestamp(),
+        lastTransferAt: null,
+        updatedAt: serverTimestamp(),
+      });
+      cacheRegularBindingOk(ownerUid);
+      return {status: 'allowed'};
+    } catch (error) {
+      if (isPermissionError(error)) {
+        handleFirestoreError(error, OperationType.CREATE, path);
+      }
+      return {
+        status: 'error',
+        error: error instanceof Error ? error.message : 'Gagal mendaftarkan perangkat ini.',
+      };
+    }
+  }
+
+  const data = snap.data() as Record<string, unknown>;
+  const boundId = typeof data.activeDeviceId === 'string' ? data.activeDeviceId : '';
+  if (boundId === deviceId) {
+    cacheRegularBindingOk(ownerUid);
+    return {status: 'allowed'};
+  }
+
+  clearRegularBindingCache(ownerUid);
+  const boundDeviceLabel =
+    typeof data.activeDeviceLabel === 'string' && data.activeDeviceLabel.trim()
+      ? data.activeDeviceLabel.trim()
+      : 'Perangkat Lain';
+  const boundAtMs = readFirestoreTimestampMs(data.boundAt);
+  const lastTransferAtMs = readFirestoreTimestampMs(data.lastTransferAt);
+  const transferCount =
+    typeof data.transferCount === 'number' && Number.isFinite(data.transferCount)
+      ? Math.max(0, Math.floor(data.transferCount))
+      : 0;
+  const nextTransferAtMs =
+    lastTransferAtMs !== null ? lastTransferAtMs + REGULAR_TRANSFER_COOLDOWN_MS : null;
+  const canTransfer = nextTransferAtMs === null || Date.now() >= nextTransferAtMs;
+
+  return {
+    status: 'blocked_other_device',
+    boundDeviceLabel,
+    boundAtMs,
+    lastTransferAtMs,
+    nextTransferAtMs,
+    canTransfer,
+    transferCount,
+  };
+}
+
+export async function transferRegularDeviceBinding(
+  ownerUid: string,
+): Promise<{ok: boolean; error?: string}> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || user.uid !== ownerUid) {
+    return {ok: false, error: 'Silakan masuk dengan akun Google terlebih dahulu.'};
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {ok: false, error: 'Hubungkan internet untuk memindahkan lisensi ke perangkat ini.'};
+  }
+
+  const path = `users/${ownerUid}/device_binding/reguler`;
+  const ref = doc(db, 'users', ownerUid, 'device_binding', 'reguler');
+  const deviceId = getOrCreateDeviceId();
+  const deviceLabel = getCurrentDeviceLabel();
+
+  let snap;
+  try {
+    snap = await getDoc(ref);
+  } catch (error) {
+    if (isPermissionError(error)) {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Gagal membaca status perangkat aktif.',
+    };
+  }
+
+  if (!snap.exists()) {
+    try {
+      await setDoc(ref, {
+        ownerId: ownerUid,
+        activeDeviceId: deviceId,
+        activeDeviceLabel: deviceLabel,
+        transferCount: 0,
+        boundAt: serverTimestamp(),
+        lastTransferAt: null,
+        updatedAt: serverTimestamp(),
+      });
+      cacheRegularBindingOk(ownerUid);
+      return {ok: true};
+    } catch (error) {
+      if (isPermissionError(error)) {
+        handleFirestoreError(error, OperationType.CREATE, path);
+      }
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Gagal mengaktifkan perangkat ini.',
+      };
+    }
+  }
+
+  const data = snap.data() as Record<string, unknown>;
+  if (data.activeDeviceId === deviceId) {
+    cacheRegularBindingOk(ownerUid);
+    return {ok: true};
+  }
+
+  const currentCount =
+    typeof data.transferCount === 'number' && Number.isFinite(data.transferCount)
+      ? Math.max(0, Math.floor(data.transferCount))
+      : 0;
+
+  try {
+    await updateDoc(ref, {
+      activeDeviceId: deviceId,
+      activeDeviceLabel: deviceLabel,
+      transferCount: currentCount + 1,
+      lastTransferAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    cacheRegularBindingOk(ownerUid);
+    return {ok: true};
+  } catch (error) {
+    if (isPermissionError(error)) {
+      return {
+        ok: false,
+        error:
+          'Pemindahan perangkat belum dapat dilakukan. Batas pindah Akun Reguler adalah 1 kali setiap 30 hari.',
+      };
+    }
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Gagal memindahkan perangkat.',
+    };
+  }
 }
 

@@ -56,6 +56,15 @@ service cloud.firestore {
       return (isOwner(userId) && isAdmin()) || isBusinessActive(userId);
     }
 
+    function isRegularOnly(userId) {
+      let data = get(/databases/$(database)/documents/users/$(userId)).data;
+      return !isBusinessActiveData(data)
+        && (
+          (('account_tier' in data) && data.account_tier == 'reguler')
+          || (('is_lifetime_licensed' in data) && data.is_lifetime_licensed == true)
+        );
+    }
+
     function isValidNewUserDoc(data, userId) {
       return data.keys().hasAll([
           'uid', 'email', 'displayName', 'trial_started_at',
@@ -149,6 +158,31 @@ service cloud.firestore {
         )
         && data.recoveryUpdatedAt is number && data.recoveryUpdatedAt >= 0
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeviceBinding(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'activeDeviceId', 'activeDeviceLabel',
+          'transferCount', 'boundAt', 'lastTransferAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'activeDeviceId', 'activeDeviceLabel',
+          'transferCount', 'boundAt', 'lastTransferAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.activeDeviceId is string
+        && data.activeDeviceId.size() >= 16
+        && data.activeDeviceId.size() <= 128
+        && data.activeDeviceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.activeDeviceLabel is string
+        && data.activeDeviceLabel.size() >= 1
+        && data.activeDeviceLabel.size() <= 80
+        && data.transferCount is int && data.transferCount >= 0
+        && data.boundAt is timestamp
+        && (data.lastTransferAt == null || data.lastTransferAt is timestamp)
         && data.updatedAt is timestamp;
     }
 
@@ -396,6 +430,47 @@ service cloud.firestore {
           && userExists(userId)
           && hasFullAccess(userId);
         allow delete: if false;
+      }
+
+      match /device_binding/{docId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && docId == 'reguler';
+        allow list: if false;
+        allow create: if isOwner(userId) && isValidId(userId) && docId == 'reguler'
+          && isValidDeviceBinding(incoming(), userId)
+          && incoming().transferCount == 0
+          && incoming().lastTransferAt == null
+          && incoming().boundAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId)
+          && isRegularOnly(userId);
+        allow update: if isValidId(userId) && docId == 'reguler' && (
+          (isOwner(userId)
+            && isValidDeviceBinding(incoming(), userId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().boundAt == existing().boundAt
+            && incoming().activeDeviceId != existing().activeDeviceId
+            && incoming().transferCount == existing().transferCount + 1
+            && incoming().lastTransferAt == request.time
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'activeDeviceId', 'activeDeviceLabel', 'transferCount', 'lastTransferAt', 'updatedAt'
+            ])
+            && (
+              existing().lastTransferAt == null
+              || request.time >= existing().lastTransferAt + duration.value(30, 'd')
+            )
+            && userExists(userId)
+            && isRegularOnly(userId))
+          ||
+          (isAdmin()
+            && incoming().ownerId == existing().ownerId
+            && incoming().boundAt == existing().boundAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'activeDeviceId', 'activeDeviceLabel', 'transferCount', 'lastTransferAt', 'updatedAt'
+            ]))
+        );
+        allow delete: if isAdmin() && isValidId(userId) && docId == 'reguler';
       }
 
       match /staff/{staffId} {
