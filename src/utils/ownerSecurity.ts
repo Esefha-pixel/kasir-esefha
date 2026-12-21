@@ -25,6 +25,7 @@ const OWNER_PIN_PREFIX = 'kasir_esefha_owner_pin_v1_';
 const OWNER_PIN_ATTEMPTS_PREFIX = 'kasir_esefha_owner_pin_attempts_v1_';
 const STAFF_PIN_ATTEMPTS_PREFIX = 'kasir_esefha_staff_pin_attempts_v1_';
 const CASHIER_DEVICE_MODE_PREFIX = 'kasir_esefha_cashier_device_mode_v1_';
+const OWNER_SECURITY_DIRTY_PREFIX = 'kasir_esefha_owner_security_dirty_v1_';
 
 function isValidUid(ownerUid: string | null | undefined): ownerUid is string {
   return typeof ownerUid === 'string' && ownerUid.trim().length > 0;
@@ -238,8 +239,58 @@ export async function saveOwnerPin(
       throw new Error('Gagal menyimpan PIN Owner di perangkat ini.');
     }
   }
+  markOwnerSecurityDirty(ownerUid);
   resetOwnerPinLockout(ownerUid);
   return record;
+}
+
+export function isOwnerSecurityDirty(ownerUid: string | null | undefined): boolean {
+  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return false;
+  try {
+    return window.localStorage.getItem(`${OWNER_SECURITY_DIRTY_PREFIX}${ownerUid}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markOwnerSecurityDirty(ownerUid: string | null | undefined): void {
+  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return;
+  try {
+    window.localStorage.setItem(`${OWNER_SECURITY_DIRTY_PREFIX}${ownerUid}`, '1');
+  } catch {
+    // ignore
+  }
+}
+
+export function clearOwnerSecurityDirty(ownerUid: string | null | undefined): void {
+  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return;
+  try {
+    window.localStorage.removeItem(`${OWNER_SECURITY_DIRTY_PREFIX}${ownerUid}`);
+  } catch {
+    // ignore
+  }
+}
+
+export function applyCloudOwnerPinRecord(
+  ownerUid: string | null | undefined,
+  record: OwnerPinRecord,
+): void {
+  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return;
+  if (!record.pinHash || !record.pinSalt) return;
+  try {
+    window.localStorage.setItem(
+      `${OWNER_PIN_PREFIX}${ownerUid}`,
+      JSON.stringify({
+        pinHash: record.pinHash,
+        pinSalt: record.pinSalt,
+        updatedAt: Number.isFinite(record.updatedAt) ? record.updatedAt : Date.now(),
+        ...(typeof record.pinLength === 'number' ? {pinLength: Math.floor(record.pinLength)} : {}),
+      }),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+  resetOwnerPinLockout(ownerUid);
 }
 
 export function resetOwnerPinLockout(ownerUid: string | null | undefined): void {
@@ -506,8 +557,30 @@ export async function saveOwnerRecoveryKey(
       throw new Error('Gagal menyimpan Kode Pemulihan di perangkat ini.');
     }
   }
+  markOwnerSecurityDirty(ownerUid);
   resetOwnerRecoveryLockout(ownerUid);
   return record;
+}
+
+export function applyCloudOwnerRecoveryRecord(
+  ownerUid: string | null | undefined,
+  record: OwnerRecoveryRecord,
+): void {
+  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return;
+  if (!record.keyHash || !record.keySalt) return;
+  try {
+    window.localStorage.setItem(
+      `${OWNER_RECOVERY_PREFIX}${ownerUid}`,
+      JSON.stringify({
+        keyHash: record.keyHash,
+        keySalt: record.keySalt,
+        updatedAt: Number.isFinite(record.updatedAt) ? record.updatedAt : Date.now(),
+      }),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+  resetOwnerRecoveryLockout(ownerUid);
 }
 
 export async function issueNewOwnerRecoveryKey(

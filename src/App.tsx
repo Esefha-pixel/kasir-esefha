@@ -59,6 +59,7 @@ import {
   processLocalChangeForCloud,
   pushStoreSettingsToCloudNow,
   syncAllWithCloud,
+  syncOwnerSecurityWithCloud,
   type TrialStatusInfo,
 } from './db/firebaseSync';
 import {
@@ -229,6 +230,7 @@ export default function App() {
   const [hasPendingCloud, setHasPendingCloud] = useState<boolean>(() => hasPendingCloudChanges());
   const [trialStatus, setTrialStatus] = useState<TrialStatusInfo>(() => getTrialStatus());
   const [cloudSyncRevision, setCloudSyncRevision] = useState(0);
+  const [ownerSecurityRevision, setOwnerSecurityRevision] = useState(0);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<{
     type: 'ok' | 'error';
     text: string;
@@ -591,6 +593,7 @@ export default function App() {
           setLastCloudSyncAt(summary.syncedAt);
           setHasPendingCloud(hasPendingCloudChanges(user.uid));
           setTrialStatus(getTrialStatus());
+          setOwnerSecurityRevision((prev) => prev + 1);
           if (summary.updatedSettings) {
             setSettings(summary.updatedSettings);
             applyDisplayPreferencesToDocument(
@@ -661,6 +664,21 @@ export default function App() {
       await runCloudSync(false);
     }
   }, [runCloudSync]);
+
+  const handleSyncOwnerSecurity = useCallback(async (): Promise<{
+    synced: boolean;
+    error?: string;
+  }> => {
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified) {
+      return {synced: false};
+    }
+    const res = await syncOwnerSecurityWithCloud(user.uid);
+    if (res.downloadedPin || res.downloadedRecovery) {
+      setOwnerSecurityRevision((prev) => prev + 1);
+    }
+    return {synced: res.synced, error: res.error};
+  }, []);
 
   const handleOpenDemoLimit = useCallback((reason: 'transaction' | 'product') => {
     setDemoModal({isOpen: true, reason});
@@ -1322,6 +1340,9 @@ export default function App() {
           ownerUid={firebaseUser?.uid ?? cachedBranding.ownerUid}
           ownerEmail={firebaseUser?.email ?? null}
           isCashierDeviceMode={isCashierDeviceMode}
+          isCloudSyncEnabled={trialStatus.hasFullAccess || isAdminUser}
+          securityRevision={ownerSecurityRevision}
+          onSyncOwnerSecurity={handleSyncOwnerSecurity}
           isSigningIn={isSyncingCloud}
           statusMessage={pwaLoginNotice}
           onOwnerGoogleSignIn={() => void handleGoogleSignIn(false)}
@@ -1783,6 +1804,9 @@ export default function App() {
                   onOpenMonitoring={canAccessBusinessMonitoring ? handleOpenMonitoring : undefined}
                   isCashierDeviceMode={isCashierDeviceMode}
                   onToggleCashierDeviceMode={handleToggleCashierDeviceMode}
+                  isOwnerSecurityCloudEnabled={trialStatus.hasFullAccess || isAdminUser}
+                  ownerSecurityRevision={ownerSecurityRevision}
+                  onSyncOwnerSecurity={handleSyncOwnerSecurity}
                   onRefreshEntitlement={handleRefreshEntitlement}
                   stockViewRequest={stockViewRequest}
                   onConsumeStockViewRequest={() => setStockViewRequest(null)}

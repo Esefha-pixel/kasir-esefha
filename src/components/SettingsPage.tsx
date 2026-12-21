@@ -133,6 +133,9 @@ interface SettingsPageProps {
   onOpenMonitoring?: (initialSection?: 'monitoring' | 'staff') => void;
   isCashierDeviceMode?: boolean;
   onToggleCashierDeviceMode?: (enabled: boolean) => void;
+  isOwnerSecurityCloudEnabled?: boolean;
+  ownerSecurityRevision?: number;
+  onSyncOwnerSecurity?: () => Promise<{synced: boolean; error?: string}>;
   onRefreshEntitlement?: () => Promise<void>;
   stockViewRequest?: {
     view: StockSupplierView;
@@ -179,6 +182,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onOpenMonitoring,
   isCashierDeviceMode = false,
   onToggleCashierDeviceMode,
+  isOwnerSecurityCloudEnabled = false,
+  ownerSecurityRevision = 0,
+  onSyncOwnerSecurity,
   onRefreshEntitlement,
   stockViewRequest = null,
   onConsumeStockViewRequest,
@@ -2322,6 +2328,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <OwnerSecuritySection
                 ownerUid={firebaseUser.uid}
                 isCashierDeviceMode={isCashierDeviceMode}
+                isCloudSyncEnabled={isOwnerSecurityCloudEnabled}
+                securityRevision={ownerSecurityRevision}
+                onSyncOwnerSecurity={onSyncOwnerSecurity}
                 onToggleCashierDeviceMode={onToggleCashierDeviceMode}
               />
             )}

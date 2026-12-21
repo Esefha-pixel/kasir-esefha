@@ -45,6 +45,9 @@ interface PwaLoginPageProps {
   ownerUid?: string | null;
   ownerEmail?: string | null;
   isCashierDeviceMode?: boolean;
+  isCloudSyncEnabled?: boolean;
+  securityRevision?: number;
+  onSyncOwnerSecurity?: () => Promise<{synced: boolean; error?: string}>;
   isSigningIn?: boolean;
   statusMessage?: string | null;
   onOwnerGoogleSignIn: () => void;
@@ -64,6 +67,9 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   ownerUid = null,
   ownerEmail,
   isCashierDeviceMode = false,
+  isCloudSyncEnabled = false,
+  securityRevision = 0,
+  onSyncOwnerSecurity,
   isSigningIn = false,
   statusMessage = null,
   onOwnerGoogleSignIn,
@@ -132,7 +138,20 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     setOwnerHasRecovery(hasOwnerRecoveryKey(effectiveOwnerUid));
     setLockoutSeconds(getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds);
     setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds);
-  }, [effectiveOwnerUid]);
+  }, [effectiveOwnerUid, securityRevision]);
+
+  useEffect(() => {
+    if (!isSignedInOwner || !isCloudSyncEnabled || !onSyncOwnerSecurity) return;
+    let active = true;
+    void onSyncOwnerSecurity().then(() => {
+      if (!active) return;
+      setOwnerHasPin(hasOwnerPin(effectiveOwnerUid));
+      setOwnerHasRecovery(hasOwnerRecoveryKey(effectiveOwnerUid));
+    });
+    return () => {
+      active = false;
+    };
+  }, [isSignedInOwner, isCloudSyncEnabled, onSyncOwnerSecurity, effectiveOwnerUid]);
 
   useEffect(() => {
     setStaffLockoutSeconds(getStaffPinLockoutStatus(effectiveOwnerUid, username).remainingSeconds);
@@ -254,6 +273,9 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     try {
       await saveOwnerPin(effectiveOwnerUid, newOwnerPin);
       const rotatedKey = await issueNewOwnerRecoveryKey(effectiveOwnerUid);
+      if (isCloudSyncEnabled && onSyncOwnerSecurity) {
+        await onSyncOwnerSecurity();
+      }
       setOwnerHasPin(true);
       setOwnerHasRecovery(true);
       setOwnerResetMode(false);
@@ -363,6 +385,12 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     setLockoutSeconds(getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds);
     setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds);
     setIsOwnerModalOpen(true);
+    if (isSignedInOwner && isCloudSyncEnabled && onSyncOwnerSecurity) {
+      void onSyncOwnerSecurity().then(() => {
+        setOwnerHasPin(hasOwnerPin(effectiveOwnerUid));
+        setOwnerHasRecovery(hasOwnerRecoveryKey(effectiveOwnerUid));
+      });
+    }
   };
 
   const renderOwnerProtectedContent = (inModal = false) => {

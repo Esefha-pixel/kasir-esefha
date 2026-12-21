@@ -117,6 +117,41 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidOwnerSecurity(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'pinHash', 'pinSalt', 'pinLength', 'pinUpdatedAt',
+          'recoveryHash', 'recoverySalt', 'recoveryUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'pinHash', 'pinSalt', 'pinLength', 'pinUpdatedAt',
+          'recoveryHash', 'recoverySalt', 'recoveryUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && (
+          (data.pinHash == null && data.pinSalt == null && data.pinLength == null)
+          || (
+            data.pinHash is string && data.pinHash.size() >= 32 && data.pinHash.size() <= 128
+            && data.pinSalt is string && data.pinSalt.size() >= 16 && data.pinSalt.size() <= 64
+            && data.pinLength is int && data.pinLength >= 4 && data.pinLength <= 6
+          )
+        )
+        && data.pinUpdatedAt is number && data.pinUpdatedAt >= 0
+        && (
+          (data.recoveryHash == null && data.recoverySalt == null)
+          || (
+            data.recoveryHash is string && data.recoveryHash.size() >= 32 && data.recoveryHash.size() <= 128
+            && data.recoverySalt is string && data.recoverySalt.size() >= 16 && data.recoverySalt.size() <= 64
+          )
+        )
+        && data.recoveryUpdatedAt is number && data.recoveryUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidStaffMember(data, userId, staffId) {
       return data.keys().hasAll([
           'id', 'ownerId', 'username', 'displayName', 'pinHash', 'pinSalt',
@@ -335,6 +370,29 @@ service cloud.firestore {
           && (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId)
           && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
           && incoming().updatedAt == request.time
+          && userExists(userId)
+          && hasFullAccess(userId);
+        allow delete: if false;
+      }
+
+      match /owner_security/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'config';
+        allow list: if false;
+        allow create: if isOwner(userId) && isValidId(userId) && docId == 'config'
+          && isValidOwnerSecurity(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId)
+          && hasFullAccess(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && docId == 'config'
+          && isValidOwnerSecurity(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'pinHash', 'pinSalt', 'pinLength', 'pinUpdatedAt',
+            'recoveryHash', 'recoverySalt', 'recoveryUpdatedAt', 'updatedAt'
+          ])
           && userExists(userId)
           && hasFullAccess(userId);
         allow delete: if false;

@@ -635,6 +635,67 @@
         }
       },
       "required": ["orderId", "mayarTxId", "amount", "receivedAt"]
+    },
+    "OwnerSecurity": {
+      "title": "OwnerSecurity",
+      "description": "Synced salted SHA-256 hashes for Akun Bisnis Owner PIN and Recovery Key across devices (never stores plaintext PIN or key).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pinHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128
+        },
+        "pinSalt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "pinLength": {
+          "type": "number"
+        },
+        "pinUpdatedAt": {
+          "type": "number"
+        },
+        "recoveryHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128
+        },
+        "recoverySalt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "recoveryUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "pinHash",
+        "pinSalt",
+        "pinLength",
+        "pinUpdatedAt",
+        "recoveryHash",
+        "recoverySalt",
+        "recoveryUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -649,6 +710,12 @@
         "$ref": "#/entities/StoreProfile"
       },
       "description": "Owner-only store profile document including Akun Bisnis custom header banner and login background."
+    },
+    "/users/{userId}/owner_security/{docId}": {
+      "schema": {
+        "$ref": "#/entities/OwnerSecurity"
+      },
+      "description": "Owner-only synced salted hashes for Owner PIN and Recovery Key (Akun Bisnis)."
     },
     "/users/{userId}/staff/{staffId}": {
       "schema": {

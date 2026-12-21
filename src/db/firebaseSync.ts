@@ -28,6 +28,14 @@ import {
   type StaffMemberRecord,
 } from '../utils/staffAndBranding';
 import {
+  applyCloudOwnerPinRecord,
+  applyCloudOwnerRecoveryRecord,
+  clearOwnerSecurityDirty,
+  isOwnerSecurityDirty,
+  loadOwnerPinRecord,
+  loadOwnerRecoveryRecord,
+} from '../utils/ownerSecurity';
+import {
   DEFAULT_STORE_SETTINGS,
   exportAllDataSnapshot,
   hasCustomStoreProfileData,
@@ -1596,6 +1604,14 @@ export async function flushPendingCloudChanges(): Promise<void> {
         }
       }
 
+      if (isOwnerSecurityDirty(uid)) {
+        try {
+          await syncOwnerSecurityWithCloud(uid);
+        } catch {
+          // Keep dirty flag so next sync retries
+        }
+      }
+
       setLastCloudSyncAt(Date.now(), uid);
     }
   })();
@@ -1679,6 +1695,12 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
       } else if (latestLocalSettings.updatedAt > cloudSettings.updatedAt) {
         await upsertStoreProfileDoc(uid, latestLocalSettings);
       }
+    }
+
+    try {
+      await syncOwnerSecurityWithCloud(uid);
+    } catch {
+      // Non-blocking: local cache remains authoritative offline
     }
 
     const productsToDownload: ProductItem[] = [];
@@ -2217,5 +2239,190 @@ export async function checkIsAdmin(uid: string | null | undefined): Promise<bool
     }
     return isDeveloperCached();
   }
+}
+
+export interface OwnerSecuritySyncResult {
+  synced: boolean;
+  downloadedPin: boolean;
+  downloadedRecovery: boolean;
+  uploaded: boolean;
+  error?: string;
+}
+
+function isValidHashStr(val: unknown): val is string {
+  return typeof val === 'string' && val.length >= 32 && val.length <= 128;
+}
+
+function isValidSaltStr(val: unknown): val is string {
+  return typeof val === 'string' && val.length >= 16 && val.length <= 64;
+}
+
+function clampPinLen(val: unknown): number {
+  if (typeof val === 'number' && Number.isInteger(val) && val >= 4 && val <= 6) {
+    return val;
+  }
+  return 6;
+}
+
+export async function syncOwnerSecurityWithCloud(
+  ownerUid: string,
+): Promise<OwnerSecuritySyncResult> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || user.uid !== ownerUid) {
+    return {synced: false, downloadedPin: false, downloadedRecovery: false, uploaded: false};
+  }
+  const status = getTrialStatus();
+  if (!status.hasFullAccess) {
+    return {synced: false, downloadedPin: false, downloadedRecovery: false, uploaded: false};
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {synced: false, downloadedPin: false, downloadedRecovery: false, uploaded: false};
+  }
+
+  const path = `users/${ownerUid}/owner_security/config`;
+  const ref = doc(db, 'users', ownerUid, 'owner_security', 'config');
+
+  let snap;
+  try {
+    snap = await getDoc(ref);
+  } catch (error) {
+    if (isPermissionError(error)) {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+    return {
+      synced: false,
+      downloadedPin: false,
+      downloadedRecovery: false,
+      uploaded: false,
+      error: error instanceof Error ? error.message : 'Gagal membaca keamanan Owner dari cloud.',
+    };
+  }
+
+  const localPin = loadOwnerPinRecord(ownerUid);
+  const localRec = loadOwnerRecoveryRecord(ownerUid);
+
+  if (!snap.exists()) {
+    if (!localPin && !localRec) {
+      clearOwnerSecurityDirty(ownerUid);
+      return {synced: true, downloadedPin: false, downloadedRecovery: false, uploaded: false};
+    }
+    const payload = {
+      ownerId: ownerUid,
+      pinHash: localPin ? localPin.pinHash : null,
+      pinSalt: localPin ? localPin.pinSalt : null,
+      pinLength: localPin ? clampPinLen(localPin.pinLength) : null,
+      pinUpdatedAt: localPin ? Math.max(0, Math.round(localPin.updatedAt)) : 0,
+      recoveryHash: localRec ? localRec.keyHash : null,
+      recoverySalt: localRec ? localRec.keySalt : null,
+      recoveryUpdatedAt: localRec ? Math.max(0, Math.round(localRec.updatedAt)) : 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      await setDoc(ref, payload);
+      clearOwnerSecurityDirty(ownerUid);
+      return {synced: true, downloadedPin: false, downloadedRecovery: false, uploaded: true};
+    } catch (error) {
+      if (isPermissionError(error)) {
+        handleFirestoreError(error, OperationType.CREATE, path);
+      }
+      return {
+        synced: false,
+        downloadedPin: false,
+        downloadedRecovery: false,
+        uploaded: false,
+        error: error instanceof Error ? error.message : 'Gagal menyimpan keamanan Owner ke cloud.',
+      };
+    }
+  }
+
+  const data = snap.data() as Record<string, unknown>;
+  const cloudHasPin = isValidHashStr(data.pinHash) && isValidSaltStr(data.pinSalt);
+  const cloudPinUpdatedAt =
+    typeof data.pinUpdatedAt === 'number' && Number.isFinite(data.pinUpdatedAt)
+      ? Math.max(0, Math.round(data.pinUpdatedAt))
+      : 0;
+  const cloudPinLength = clampPinLen(data.pinLength);
+
+  const cloudHasRec = isValidHashStr(data.recoveryHash) && isValidSaltStr(data.recoverySalt);
+  const cloudRecUpdatedAt =
+    typeof data.recoveryUpdatedAt === 'number' && Number.isFinite(data.recoveryUpdatedAt)
+      ? Math.max(0, Math.round(data.recoveryUpdatedAt))
+      : 0;
+
+  let nextPinHash = cloudHasPin ? (data.pinHash as string) : null;
+  let nextPinSalt = cloudHasPin ? (data.pinSalt as string) : null;
+  let nextPinLength: number | null = cloudHasPin ? cloudPinLength : null;
+  let nextPinUpdatedAt = cloudHasPin ? cloudPinUpdatedAt : 0;
+
+  let nextRecHash = cloudHasRec ? (data.recoveryHash as string) : null;
+  let nextRecSalt = cloudHasRec ? (data.recoverySalt as string) : null;
+  let nextRecUpdatedAt = cloudHasRec ? cloudRecUpdatedAt : 0;
+
+  let downloadedPin = false;
+  let downloadedRecovery = false;
+  let needsUpload = false;
+
+  // Aturan konflik: never wipe cloud from empty local; jika keduanya ada, updatedAt terbaru menang.
+  if (cloudHasPin && (!localPin || cloudPinUpdatedAt > localPin.updatedAt)) {
+    applyCloudOwnerPinRecord(ownerUid, {
+      pinHash: data.pinHash as string,
+      pinSalt: data.pinSalt as string,
+      pinLength: cloudPinLength,
+      updatedAt: cloudPinUpdatedAt || Date.now(),
+    });
+    downloadedPin = true;
+  } else if (localPin && (!cloudHasPin || localPin.updatedAt > cloudPinUpdatedAt)) {
+    nextPinHash = localPin.pinHash;
+    nextPinSalt = localPin.pinSalt;
+    nextPinLength = clampPinLen(localPin.pinLength);
+    nextPinUpdatedAt = Math.max(0, Math.round(localPin.updatedAt));
+    needsUpload = true;
+  }
+
+  if (cloudHasRec && (!localRec || cloudRecUpdatedAt > localRec.updatedAt)) {
+    applyCloudOwnerRecoveryRecord(ownerUid, {
+      keyHash: data.recoveryHash as string,
+      keySalt: data.recoverySalt as string,
+      updatedAt: cloudRecUpdatedAt || Date.now(),
+    });
+    downloadedRecovery = true;
+  } else if (localRec && (!cloudHasRec || localRec.updatedAt > cloudRecUpdatedAt)) {
+    nextRecHash = localRec.keyHash;
+    nextRecSalt = localRec.keySalt;
+    nextRecUpdatedAt = Math.max(0, Math.round(localRec.updatedAt));
+    needsUpload = true;
+  }
+
+  if (needsUpload) {
+    try {
+      await updateDoc(ref, {
+        pinHash: nextPinHash,
+        pinSalt: nextPinSalt,
+        pinLength: nextPinLength,
+        pinUpdatedAt: nextPinUpdatedAt,
+        recoveryHash: nextRecHash,
+        recoverySalt: nextRecSalt,
+        recoveryUpdatedAt: nextRecUpdatedAt,
+        updatedAt: serverTimestamp(),
+      });
+      clearOwnerSecurityDirty(ownerUid);
+      return {synced: true, downloadedPin, downloadedRecovery, uploaded: true};
+    } catch (error) {
+      if (isPermissionError(error)) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+      return {
+        synced: false,
+        downloadedPin,
+        downloadedRecovery,
+        uploaded: false,
+        error: error instanceof Error ? error.message : 'Gagal menyinkronkan keamanan Owner ke cloud.',
+      };
+    }
+  }
+
+  clearOwnerSecurityDirty(ownerUid);
+  return {synced: true, downloadedPin, downloadedRecovery, uploaded: false};
 }
 

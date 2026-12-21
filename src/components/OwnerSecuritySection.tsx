@@ -18,12 +18,18 @@ import {
 interface OwnerSecuritySectionProps {
   ownerUid: string;
   isCashierDeviceMode: boolean;
+  isCloudSyncEnabled?: boolean;
+  securityRevision?: number;
+  onSyncOwnerSecurity?: () => Promise<{synced: boolean; error?: string}>;
   onToggleCashierDeviceMode: (enabled: boolean) => void;
 }
 
 export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
   ownerUid,
   isCashierDeviceMode,
+  isCloudSyncEnabled = false,
+  securityRevision = 0,
+  onSyncOwnerSecurity,
   onToggleCashierDeviceMode,
 }) => {
   const [pinConfigured, setPinConfigured] = useState(() => hasOwnerPin(ownerUid));
@@ -56,7 +62,21 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
     setRecoveryConfigured(hasOwnerRecoveryKey(ownerUid));
     setLockoutSeconds(getOwnerPinLockoutStatus(ownerUid).remainingSeconds);
     setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(ownerUid).remainingSeconds);
-  }, [ownerUid]);
+  }, [ownerUid, securityRevision]);
+
+  useEffect(() => {
+    if (!isCloudSyncEnabled || !onSyncOwnerSecurity) return;
+    let active = true;
+    void onSyncOwnerSecurity().then(() => {
+      if (!active) return;
+      setPinConfigured(hasOwnerPin(ownerUid));
+      setNeedsPinUpgrade(shouldUpgradeOwnerPin(ownerUid));
+      setRecoveryConfigured(hasOwnerRecoveryKey(ownerUid));
+    });
+    return () => {
+      active = false;
+    };
+  }, [ownerUid, isCloudSyncEnabled, onSyncOwnerSecurity]);
 
   useEffect(() => {
     if (lockoutSeconds <= 0 && recoveryLockoutSeconds <= 0) return;
@@ -127,11 +147,18 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
       setConfirmPin('');
       setLockoutSeconds(0);
       setRecoveryLockoutSeconds(0);
+      let cloudNote = 'di perangkat ini.';
+      if (isCloudSyncEnabled && onSyncOwnerSecurity) {
+        const syncRes = await onSyncOwnerSecurity();
+        cloudNote = syncRes.synced
+          ? 'dan disinkronkan ke cloud.'
+          : 'di perangkat ini (menunggu sinkron cloud).';
+      }
       setStatus({
         type: 'ok',
         text: newKey
-          ? 'PIN Owner tersimpan. Segera simpan Kode Pemulihan baru di tempat aman.'
-          : 'PIN Owner berhasil diperbarui di perangkat ini.',
+          ? `PIN Owner tersimpan ${cloudNote} Segera simpan Kode Pemulihan baru di tempat aman.`
+          : `PIN Owner berhasil diperbarui ${cloudNote}`,
       });
     } catch (err) {
       setStatus({
@@ -187,9 +214,16 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
       setRotatePinInput('');
       setShowRotatePrompt(false);
       setLockoutSeconds(0);
+      let cloudNote = 'Kode lama sudah tidak berlaku.';
+      if (isCloudSyncEnabled && onSyncOwnerSecurity) {
+        const syncRes = await onSyncOwnerSecurity();
+        cloudNote = syncRes.synced
+          ? 'Kode lama sudah tidak berlaku dan sudah disinkronkan ke cloud.'
+          : 'Kode lama sudah tidak berlaku (menunggu sinkron cloud).';
+      }
       setStatus({
         type: 'ok',
-        text: 'Kode Pemulihan baru berhasil dibuat. Kode lama sudah tidak berlaku.',
+        text: `Kode Pemulihan baru berhasil dibuat. ${cloudNote}`,
       });
     } catch (err) {
       setStatus({
@@ -279,6 +313,9 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
             </div>
             <p className="text-xs text-muted leading-relaxed">
               Sembunyikan tab Owner, email Google, dan tombol mode demo di layar login. Staff langsung masuk ke form kasir, sementara akses Owner dibuka lewat tombol gembok + PIN.
+            </p>
+            <p className="text-[11px] font-semibold text-accent">
+              Khusus perangkat ini — mengaktifkan mode ini di tablet/PC toko tidak mengunci HP pribadi Owner.
             </p>
           </div>
           <button
@@ -577,7 +614,9 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
         )}
 
         <p className="text-[11px] text-muted leading-relaxed bg-surface-subtle border border-line rounded-xl p-3">
-          PIN Owner dan Kode Pemulihan disimpan sebagai hash terenkripsi di perangkat ini sehingga tetap aman dan bekerja saat offline. Demi keamanan perangkat kasir bersama, verifikasi reset PIN tidak lagi memakai klik akun Google yang sudah login.
+          {isCloudSyncEnabled
+            ? 'PIN Owner dan Kode Pemulihan disimpan sebagai hash terenkripsi dan disinkronkan otomatis ke cloud sehingga berlaku di semua perangkat yang login dengan akun ini (tetap bekerja saat offline). Demi keamanan perangkat kasir bersama, verifikasi reset PIN tidak lagi memakai klik akun Google yang sudah login.'
+            : 'PIN Owner dan Kode Pemulihan disimpan sebagai hash terenkripsi khusus di perangkat ini (tidak disinkronkan ke cloud untuk akun ini). Demi keamanan perangkat kasir bersama, verifikasi reset PIN tidak lagi memakai klik akun Google yang sudah login.'}
         </p>
       </div>
     </section>
