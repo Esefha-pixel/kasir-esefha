@@ -22,7 +22,7 @@ interface PwaLandingGateProps {
   onDismissNotice?: () => void;
 }
 
-const HERO_PHOTO_SRC = '/assets/aistudio/Modern_Warung_Checkout_Moment_9259a27e.png';
+const HERO_PHOTO_SRC = '/assets/brand/Modern_Warung_Checkout_Moment_9259a27e.png';
 
 const GoogleMark: React.FC<{className?: string}> = ({className = 'w-5 h-5 shrink-0'}) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
