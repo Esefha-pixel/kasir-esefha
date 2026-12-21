@@ -320,6 +320,7 @@ export default {
       return new Response(null, {status: 204, headers: cors});
     }
 
+    let isVerifiedAdminCaller = false;
     try {
       // 1) POST /api/checkout
       if (url.pathname === '/api/checkout' && request.method === 'POST') {
@@ -729,14 +730,8 @@ export default {
       // 4) POST /api/admin/entitlement (aktivasi manual terproteksi untuk AdminPage)
       if (url.pathname === '/api/admin/entitlement' && request.method === 'POST') {
         if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-          return jsonResponse(
-            {
-              error: 'Backend admin belum dikonfigurasi (secret FIREBASE_SERVICE_ACCOUNT_JSON belum dipasang).',
-              code: 'SA_MISSING',
-            },
-            503,
-            cors,
-          );
+          console.error('Worker API error:', 'SA_MISSING');
+          return jsonResponse({error: 'Terjadi kendala saat memproses permintaan.'}, 503, cors);
         }
 
         const caller = await verifyFirebaseIdToken(request.headers.get('Authorization'), projectId);
@@ -747,8 +742,9 @@ export default {
           `admins/${caller.uid}`,
         );
         if (!adminDoc) {
-          return jsonResponse({error: 'Akses admin ditolak.', code: 'ADMIN_DENIED'}, 403, cors);
+          return jsonResponse({error: 'Akses admin ditolak.'}, 403, cors);
         }
+        isVerifiedAdminCaller = true;
 
         const body = (await request.json().catch(() => ({}))) as {
           targetUid?: unknown;
@@ -852,13 +848,20 @@ export default {
         );
       }
 
-      return jsonResponse({error: 'Endpoint tidak ditemukan.', code: 'NOT_FOUND'}, 404, cors);
+      return jsonResponse({error: 'Endpoint tidak ditemukan.'}, 404, cors);
     } catch (error) {
       if (error instanceof AuthVerificationError) {
-        return jsonResponse({error: error.message, code: 'AUTH_INVALID'}, 401, cors);
+        return jsonResponse({error: 'Sesi tidak valid atau sudah kedaluwarsa.'}, 401, cors);
       }
       const classified = classifyWorkerError(error);
       console.error('Worker API error:', classified.code);
+      if (!isVerifiedAdminCaller) {
+        return jsonResponse(
+          {error: 'Terjadi kendala saat memproses permintaan.'},
+          500,
+          cors,
+        );
+      }
       return jsonResponse({error: classified.message, code: classified.code}, classified.status, cors);
     }
   },

@@ -23,6 +23,7 @@ import {
 import {loadTransactions, type TransactionRecord} from '../db/indexedDb';
 import {getUserFriendlyErrorMessage} from '../firebase';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
+import {resetStaffPinLockout} from '../utils/ownerSecurity';
 import {
   generatePinSalt,
   generateRandomPin,
@@ -109,7 +110,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
   const [showAddForm, setShowAddForm] = useState(false);
   const [newDisplayName, setNewDisplayName] = useState('');
   const [newUsername, setNewUsername] = useState('');
-  const [newPin, setNewPin] = useState(() => generateRandomPin(4));
+  const [newPin, setNewPin] = useState(() => generateRandomPin(6));
   const [isSavingStaff, setIsSavingStaff] = useState(false);
 
   // Reset PIN modal
@@ -280,7 +281,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
     setNotice(null);
     setNewDisplayName('');
     setNewUsername('');
-    setNewPin(generateRandomPin(4));
+    setNewPin(generateRandomPin(6));
     setShowAddForm(true);
   };
 
@@ -332,8 +333,8 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
       setNotice({type: 'error', text: 'Username sudah dipakai staff lain.'});
       return;
     }
-    if (cleanPin.length < 4 || cleanPin.length > 6) {
-      setNotice({type: 'error', text: 'PIN harus terdiri dari 4 sampai 6 digit angka.'});
+    if (cleanPin.length !== 6) {
+      setNotice({type: 'error', text: 'PIN staff baru harus terdiri dari 6 digit angka.'});
       return;
     }
 
@@ -369,7 +370,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
       setShowAddForm(false);
       setNewDisplayName('');
       setNewUsername('');
-      setNewPin(generateRandomPin(4));
+      setNewPin(generateRandomPin(6));
     } catch (err) {
       const friendly = getUserFriendlyErrorMessage(err);
       setNotice({
@@ -427,8 +428,8 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
       return;
     }
     const cleanPin = resetPinValue.trim().replace(/\D/g, '');
-    if (cleanPin.length < 4 || cleanPin.length > 6) {
-      setNotice({type: 'error', text: 'PIN baru harus 4 sampai 6 digit angka.'});
+    if (cleanPin.length !== 6) {
+      setNotice({type: 'error', text: 'PIN baru harus terdiri dari 6 digit angka.'});
       return;
     }
 
@@ -444,6 +445,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
         clientUpdatedAt: Date.now(),
       };
       await upsertCloudStaff(ownerUid, updated, false, staffList.length);
+      resetStaffPinLockout(ownerUid, resetTarget.username);
       const nextList = staffList.map((s) => (s.id === resetTarget.id ? updated : s));
       setStaffList(nextList);
       saveCachedStaffList(ownerUid, nextList);
@@ -984,7 +986,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
                       htmlFor="staff-pin"
                       className="block text-xs font-bold text-ink mb-1"
                     >
-                      PIN (4–6 angka)
+                      PIN (6 angka)
                     </label>
                     <div className="flex gap-1.5">
                       <input
@@ -1001,7 +1003,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
                       />
                       <button
                         type="button"
-                        onClick={() => setNewPin(generateRandomPin(4))}
+                        onClick={() => setNewPin(generateRandomPin(6))}
                         className="min-h-[44px] px-3 rounded-xl bg-surface border border-line text-xs font-bold text-ink hover:border-ink/40 cursor-pointer shrink-0"
                       >
                         Acak
@@ -1063,7 +1065,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
                         type="button"
                         onClick={() => {
                           setResetTarget(member);
-                          setResetPinValue(generateRandomPin(4));
+                          setResetPinValue(generateRandomPin(6));
                         }}
                         className="min-h-[38px] px-3 rounded-xl bg-surface-subtle border border-line text-xs font-bold text-ink inline-flex items-center gap-1.5 hover:border-ink/40 cursor-pointer"
                       >
@@ -1124,7 +1126,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
             </div>
             <div>
               <label htmlFor="reset-pin-input" className="block text-xs font-bold text-ink mb-1">
-                PIN Baru (4–6 angka)
+                PIN Baru (6 angka)
               </label>
               <div className="flex gap-2">
                 <input
@@ -1139,7 +1141,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
                 />
                 <button
                   type="button"
-                  onClick={() => setResetPinValue(generateRandomPin(4))}
+                  onClick={() => setResetPinValue(generateRandomPin(6))}
                   className="min-h-[44px] px-3 rounded-xl bg-surface-subtle border border-line text-xs font-bold text-ink cursor-pointer"
                 >
                   Acak

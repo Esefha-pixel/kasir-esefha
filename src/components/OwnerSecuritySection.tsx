@@ -8,8 +8,9 @@ import {
   hasOwnerPin,
   hasOwnerRecoveryKey,
   issueNewOwnerRecoveryKey,
-  isValidOwnerPinFormat,
+  isValidNewOwnerPinFormat,
   saveOwnerPin,
+  shouldUpgradeOwnerPin,
   verifyOwnerPinWithLockout,
   verifyOwnerRecoveryKeyWithLockout,
 } from '../utils/ownerSecurity';
@@ -26,6 +27,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
   onToggleCashierDeviceMode,
 }) => {
   const [pinConfigured, setPinConfigured] = useState(() => hasOwnerPin(ownerUid));
+  const [needsPinUpgrade, setNeedsPinUpgrade] = useState(() => shouldUpgradeOwnerPin(ownerUid));
   const [recoveryConfigured, setRecoveryConfigured] = useState(() => hasOwnerRecoveryKey(ownerUid));
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
@@ -50,6 +52,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
 
   useEffect(() => {
     setPinConfigured(hasOwnerPin(ownerUid));
+    setNeedsPinUpgrade(shouldUpgradeOwnerPin(ownerUid));
     setRecoveryConfigured(hasOwnerRecoveryKey(ownerUid));
     setLockoutSeconds(getOwnerPinLockoutStatus(ownerUid).remainingSeconds);
     setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(ownerUid).remainingSeconds);
@@ -89,10 +92,11 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
         setStatus({type: 'error', text: check.error || 'PIN lama salah.'});
         return;
       }
+      setNeedsPinUpgrade(shouldUpgradeOwnerPin(ownerUid));
     }
 
-    if (!isValidOwnerPinFormat(newPin)) {
-      setStatus({type: 'error', text: 'PIN Owner harus 4 sampai 6 digit angka.'});
+    if (!isValidNewOwnerPinFormat(newPin)) {
+      setStatus({type: 'error', text: 'PIN Owner baru harus 6 digit angka.'});
       return;
     }
 
@@ -114,6 +118,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
         setHasCopiedKey(false);
       }
       setPinConfigured(true);
+      setNeedsPinUpgrade(false);
       setSkipCurrentAfterRecovery(false);
       setShowRecoveryResetForm(false);
       setRecoveryInput('');
@@ -174,6 +179,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
         setStatus({type: 'error', text: check.error || 'PIN Owner salah.'});
         return;
       }
+      setNeedsPinUpgrade(shouldUpgradeOwnerPin(ownerUid));
       const newKey = await issueNewOwnerRecoveryKey(ownerUid);
       setRecoveryConfigured(true);
       setGeneratedRecoveryKey(newKey);
@@ -377,6 +383,18 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
               </span>
             </div>
 
+            {pinConfigured && needsPinUpgrade && !skipCurrentAfterRecovery && (
+              <div
+                role="status"
+                className="rounded-xl bg-warn-bg border border-warn-line px-3.5 py-2.5 text-xs text-warn-fg leading-relaxed"
+              >
+                <p className="font-bold">Ganti ke PIN 6 digit</p>
+                <p className="mt-0.5">
+                  PIN Owner lama Anda masih bisa dipakai, tetapi untuk keamanan lebih kuat silakan perbarui ke PIN 6 digit angka melalui form di bawah.
+                </p>
+              </div>
+            )}
+
             {pinConfigured && !skipCurrentAfterRecovery && (
               <div className="space-y-1">
                 <label htmlFor="settings-current-owner-pin" className="text-xs font-bold text-ink">
@@ -400,7 +418,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label htmlFor="settings-new-owner-pin" className="text-xs font-bold text-ink">
-                  PIN Owner Baru (4–6 digit)
+                  PIN Owner Baru (6 digit)
                 </label>
                 <input
                   id="settings-new-owner-pin"
@@ -410,7 +428,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
                   disabled={isLocked}
                   value={newPin}
                   onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Contoh: 123456"
+                  placeholder="Contoh: 482910"
                   autoComplete="new-password"
                   className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent disabled:opacity-60"
                 />

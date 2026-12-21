@@ -11,7 +11,12 @@ export interface VerifiedFirebaseToken {
   emailVerified: boolean;
 }
 
+const JWKS_FORCE_REFRESH_COOLDOWN_MS = 60_000;
+
 let cachedJwks: {keys: JwkKey[]; expiresAt: number} | null = null;
+let lastJwksFetchAt = 0;
+let lastJwksForceRefreshAt = 0;
+let inFlightJwksFetch: Promise<JwkKey[]> | null = null;
 
 function base64UrlToArrayBuffer(input: string): ArrayBuffer {
   const padded = input
@@ -32,23 +37,63 @@ function decodeJwtPart<T>(part: string): T {
   return JSON.parse(text) as T;
 }
 
+async function fetchGoogleJwks(): Promise<JwkKey[]> {
+  if (inFlightJwksFetch) {
+    return inFlightJwksFetch;
+  }
+
+  inFlightJwksFetch = (async () => {
+    const res = await fetch(GOOGLE_JWKS_URL);
+    if (!res.ok) {
+      throw new Error('AUTH_JWKS_UNAVAILABLE');
+    }
+    const cacheControl = res.headers.get('cache-control') ?? '';
+    const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
+    const ttlMs = maxAgeMatch ? Math.max(60, Number(maxAgeMatch[1])) * 1000 : 3600_000;
+    const data = (await res.json()) as {keys?: JwkKey[]};
+    if (!Array.isArray(data.keys) || data.keys.length === 0) {
+      throw new Error('AUTH_JWKS_EMPTY');
+    }
+    const now = Date.now();
+    cachedJwks = {keys: data.keys, expiresAt: now + ttlMs};
+    lastJwksFetchAt = now;
+    return data.keys;
+  })();
+
+  try {
+    return await inFlightJwksFetch;
+  } finally {
+    inFlightJwksFetch = null;
+  }
+}
+
 async function getGoogleJwks(forceRefresh = false): Promise<JwkKey[]> {
-  if (!forceRefresh && cachedJwks && Date.now() < cachedJwks.expiresAt) {
+  const now = Date.now();
+
+  if (!forceRefresh && cachedJwks && now < cachedJwks.expiresAt) {
     return cachedJwks.keys;
   }
-  const res = await fetch(GOOGLE_JWKS_URL);
-  if (!res.ok) {
-    throw new Error('AUTH_JWKS_UNAVAILABLE');
+
+  if (forceRefresh) {
+    const lastAttemptAt = Math.max(lastJwksFetchAt, lastJwksForceRefreshAt);
+    if (cachedJwks && now - lastAttemptAt < JWKS_FORCE_REFRESH_COOLDOWN_MS) {
+      return cachedJwks.keys;
+    }
+    if (inFlightJwksFetch) {
+      return inFlightJwksFetch;
+    }
+    lastJwksForceRefreshAt = now;
+    try {
+      return await fetchGoogleJwks();
+    } catch (err) {
+      if (cachedJwks) {
+        return cachedJwks.keys;
+      }
+      throw err;
+    }
   }
-  const cacheControl = res.headers.get('cache-control') ?? '';
-  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
-  const ttlMs = maxAgeMatch ? Math.max(60, Number(maxAgeMatch[1])) * 1000 : 3600_000;
-  const data = (await res.json()) as {keys?: JwkKey[]};
-  if (!Array.isArray(data.keys) || data.keys.length === 0) {
-    throw new Error('AUTH_JWKS_EMPTY');
-  }
-  cachedJwks = {keys: data.keys, expiresAt: Date.now() + ttlMs};
-  return data.keys;
+
+  return fetchGoogleJwks();
 }
 
 export class AuthVerificationError extends Error {

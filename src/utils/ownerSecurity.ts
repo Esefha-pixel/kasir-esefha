@@ -4,27 +4,172 @@ export interface OwnerPinRecord {
   pinHash: string;
   pinSalt: string;
   updatedAt: number;
+  pinLength?: number;
 }
 
 export interface OwnerPinAttemptState {
   failedCount: number;
+  lockLevel: number;
   lockedUntil: number | null;
 }
 
 export const MAX_OWNER_PIN_ATTEMPTS = 5;
-export const OWNER_PIN_LOCKOUT_MS = 5 * 60 * 1000;
+export const LOCKOUT_DURATIONS_MS = [
+  5 * 60 * 1000,
+  15 * 60 * 1000,
+  60 * 60 * 1000,
+] as const;
+export const OWNER_PIN_LOCKOUT_MS = LOCKOUT_DURATIONS_MS[0];
 
 const OWNER_PIN_PREFIX = 'kasir_esefha_owner_pin_v1_';
 const OWNER_PIN_ATTEMPTS_PREFIX = 'kasir_esefha_owner_pin_attempts_v1_';
+const STAFF_PIN_ATTEMPTS_PREFIX = 'kasir_esefha_staff_pin_attempts_v1_';
 const CASHIER_DEVICE_MODE_PREFIX = 'kasir_esefha_cashier_device_mode_v1_';
 
 function isValidUid(ownerUid: string | null | undefined): ownerUid is string {
   return typeof ownerUid === 'string' && ownerUid.trim().length > 0;
 }
 
+function getLockoutDurationMs(lockLevel: number): number {
+  const idx = Math.max(0, Math.min(LOCKOUT_DURATIONS_MS.length - 1, lockLevel - 1));
+  return LOCKOUT_DURATIONS_MS[idx];
+}
+
+function formatDurationMinutes(ms: number): string {
+  return `${Math.round(ms / 60_000)} menit`;
+}
+
+function loadKeyedAttemptState(storageKey: string): OwnerPinAttemptState {
+  const empty: OwnerPinAttemptState = {failedCount: 0, lockLevel: 0, lockedUntil: null};
+  if (typeof window === 'undefined' || !storageKey) return empty;
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<OwnerPinAttemptState>;
+    const failedCount =
+      typeof parsed.failedCount === 'number' && Number.isFinite(parsed.failedCount)
+        ? Math.max(0, Math.floor(parsed.failedCount))
+        : 0;
+    const lockLevel =
+      typeof parsed.lockLevel === 'number' && Number.isFinite(parsed.lockLevel)
+        ? Math.max(0, Math.floor(parsed.lockLevel))
+        : 0;
+    const lockedUntil =
+      typeof parsed.lockedUntil === 'number' && Number.isFinite(parsed.lockedUntil)
+        ? parsed.lockedUntil
+        : null;
+    if (lockedUntil !== null && lockedUntil <= Date.now()) {
+      // Pertahankan lockLevel agar kunci berikutnya naik bertahap (5 -> 15 -> 60 menit)
+      const nextState: OwnerPinAttemptState = {
+        failedCount: 0,
+        lockLevel: lockLevel > 0 ? lockLevel : 1,
+        lockedUntil: null,
+      };
+      window.localStorage.setItem(storageKey, JSON.stringify(nextState));
+      return nextState;
+    }
+    return {failedCount, lockLevel, lockedUntil};
+  } catch {
+    return empty;
+  }
+}
+
+function saveKeyedAttemptState(storageKey: string, state: OwnerPinAttemptState): void {
+  if (typeof window === 'undefined' || !storageKey) return;
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(state));
+  } catch {
+    // ignore
+  }
+}
+
+function resetKeyedAttemptState(storageKey: string): void {
+  if (typeof window === 'undefined' || !storageKey) return;
+  try {
+    window.localStorage.removeItem(storageKey);
+  } catch {
+    // ignore
+  }
+}
+
+function getKeyedLockoutStatus(storageKey: string): {
+  isLocked: boolean;
+  lockedUntil: number | null;
+  remainingSeconds: number;
+  failedCount: number;
+  lockLevel: number;
+} {
+  const state = loadKeyedAttemptState(storageKey);
+  const now = Date.now();
+  if (state.lockedUntil && state.lockedUntil > now) {
+    return {
+      isLocked: true,
+      lockedUntil: state.lockedUntil,
+      remainingSeconds: Math.ceil((state.lockedUntil - now) / 1000),
+      failedCount: state.failedCount,
+      lockLevel: state.lockLevel,
+    };
+  }
+  return {
+    isLocked: false,
+    lockedUntil: null,
+    remainingSeconds: 0,
+    failedCount: state.failedCount,
+    lockLevel: state.lockLevel,
+  };
+}
+
+function recordKeyedFailure(
+  storageKey: string,
+  subjectLabel: string,
+): {
+  lockedUntil: number | null;
+  remainingAttempts: number;
+  durationLabel: string | null;
+  error: string;
+} {
+  const state = loadKeyedAttemptState(storageKey);
+  const nextFailed = state.failedCount + 1;
+  if (nextFailed >= MAX_OWNER_PIN_ATTEMPTS) {
+    const nextLevel = state.lockLevel + 1;
+    const durationMs = getLockoutDurationMs(nextLevel);
+    const durationLabel = formatDurationMinutes(durationMs);
+    const lockedUntil = Date.now() + durationMs;
+    saveKeyedAttemptState(storageKey, {
+      failedCount: 0,
+      lockLevel: nextLevel,
+      lockedUntil,
+    });
+    return {
+      lockedUntil,
+      remainingAttempts: 0,
+      durationLabel,
+      error: `Terlalu banyak percobaan salah. ${subjectLabel} dikunci sementara selama ${durationLabel}.`,
+    };
+  }
+
+  const remaining = MAX_OWNER_PIN_ATTEMPTS - nextFailed;
+  saveKeyedAttemptState(storageKey, {
+    failedCount: nextFailed,
+    lockLevel: state.lockLevel,
+    lockedUntil: null,
+  });
+  return {
+    lockedUntil: null,
+    remainingAttempts: remaining,
+    durationLabel: null,
+    error: `${subjectLabel} salah. Sisa percobaan: ${remaining} kali.`,
+  };
+}
+
 export function isValidOwnerPinFormat(pin: string): boolean {
   const clean = pin.trim();
   return /^\d{4,6}$/.test(clean);
+}
+
+export function isValidNewOwnerPinFormat(pin: string): boolean {
+  const clean = pin.trim();
+  return /^\d{6}$/.test(clean);
 }
 
 export function loadOwnerPinRecord(ownerUid: string | null | undefined): OwnerPinRecord | null {
@@ -48,6 +193,10 @@ export function loadOwnerPinRecord(ownerUid: string | null | undefined): OwnerPi
         typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt)
           ? parsed.updatedAt
           : Date.now(),
+      pinLength:
+        typeof parsed.pinLength === 'number' && Number.isFinite(parsed.pinLength)
+          ? Math.floor(parsed.pinLength)
+          : undefined,
     };
   } catch {
     return null;
@@ -58,6 +207,11 @@ export function hasOwnerPin(ownerUid: string | null | undefined): boolean {
   return loadOwnerPinRecord(ownerUid) !== null;
 }
 
+export function shouldUpgradeOwnerPin(ownerUid: string | null | undefined): boolean {
+  const record = loadOwnerPinRecord(ownerUid);
+  return record !== null && record.pinLength !== 6;
+}
+
 export async function saveOwnerPin(
   ownerUid: string | null | undefined,
   pin: string,
@@ -66,8 +220,8 @@ export async function saveOwnerPin(
     throw new Error('Akun Owner belum terhubung.');
   }
   const clean = pin.trim();
-  if (!isValidOwnerPinFormat(clean)) {
-    throw new Error('PIN Owner harus berupa 4 sampai 6 digit angka.');
+  if (!isValidNewOwnerPinFormat(clean)) {
+    throw new Error('PIN Owner baru harus berupa 6 digit angka.');
   }
   const pinSalt = generatePinSalt();
   const pinHash = await hashStaffPin(clean, pinSalt);
@@ -75,6 +229,7 @@ export async function saveOwnerPin(
     pinHash,
     pinSalt,
     updatedAt: Date.now(),
+    pinLength: 6,
   };
   if (typeof window !== 'undefined') {
     try {
@@ -87,46 +242,9 @@ export async function saveOwnerPin(
   return record;
 }
 
-function loadAttemptState(ownerUid: string | null | undefined): OwnerPinAttemptState {
-  const empty: OwnerPinAttemptState = {failedCount: 0, lockedUntil: null};
-  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return empty;
-  try {
-    const raw = window.localStorage.getItem(`${OWNER_PIN_ATTEMPTS_PREFIX}${ownerUid}`);
-    if (!raw) return empty;
-    const parsed = JSON.parse(raw) as Partial<OwnerPinAttemptState>;
-    const failedCount =
-      typeof parsed.failedCount === 'number' && Number.isFinite(parsed.failedCount)
-        ? Math.max(0, Math.floor(parsed.failedCount))
-        : 0;
-    const lockedUntil =
-      typeof parsed.lockedUntil === 'number' && Number.isFinite(parsed.lockedUntil)
-        ? parsed.lockedUntil
-        : null;
-    if (lockedUntil !== null && lockedUntil <= Date.now()) {
-      return empty;
-    }
-    return {failedCount, lockedUntil};
-  } catch {
-    return empty;
-  }
-}
-
-function saveAttemptState(ownerUid: string, state: OwnerPinAttemptState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(`${OWNER_PIN_ATTEMPTS_PREFIX}${ownerUid}`, JSON.stringify(state));
-  } catch {
-    // ignore
-  }
-}
-
 export function resetOwnerPinLockout(ownerUid: string | null | undefined): void {
-  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return;
-  try {
-    window.localStorage.removeItem(`${OWNER_PIN_ATTEMPTS_PREFIX}${ownerUid}`);
-  } catch {
-    // ignore
-  }
+  if (!isValidUid(ownerUid)) return;
+  resetKeyedAttemptState(`${OWNER_PIN_ATTEMPTS_PREFIX}${ownerUid}`);
 }
 
 export function getOwnerPinLockoutStatus(ownerUid: string | null | undefined): {
@@ -134,23 +252,70 @@ export function getOwnerPinLockoutStatus(ownerUid: string | null | undefined): {
   lockedUntil: number | null;
   remainingSeconds: number;
   failedCount: number;
+  lockLevel: number;
 } {
-  const state = loadAttemptState(ownerUid);
-  const now = Date.now();
-  if (state.lockedUntil && state.lockedUntil > now) {
+  if (!isValidUid(ownerUid)) {
+    return {isLocked: false, lockedUntil: null, remainingSeconds: 0, failedCount: 0, lockLevel: 0};
+  }
+  return getKeyedLockoutStatus(`${OWNER_PIN_ATTEMPTS_PREFIX}${ownerUid}`);
+}
+
+function getStaffAttemptStorageKey(
+  ownerUid: string | null | undefined,
+  username: string | null | undefined,
+): string {
+  if (!isValidUid(ownerUid)) return '';
+  const cleanUser = (username ?? '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  if (!cleanUser) return '';
+  return `${STAFF_PIN_ATTEMPTS_PREFIX}${ownerUid}_${cleanUser}`;
+}
+
+export function getStaffPinLockoutStatus(
+  ownerUid: string | null | undefined,
+  username: string | null | undefined,
+): {
+  isLocked: boolean;
+  lockedUntil: number | null;
+  remainingSeconds: number;
+  failedCount: number;
+  lockLevel: number;
+} {
+  const key = getStaffAttemptStorageKey(ownerUid, username);
+  if (!key) {
+    return {isLocked: false, lockedUntil: null, remainingSeconds: 0, failedCount: 0, lockLevel: 0};
+  }
+  return getKeyedLockoutStatus(key);
+}
+
+export function recordStaffPinFailure(
+  ownerUid: string | null | undefined,
+  username: string | null | undefined,
+): {
+  lockedUntil: number | null;
+  remainingAttempts: number;
+  durationLabel: string | null;
+  error: string;
+} {
+  const key = getStaffAttemptStorageKey(ownerUid, username);
+  if (!key) {
     return {
-      isLocked: true,
-      lockedUntil: state.lockedUntil,
-      remainingSeconds: Math.ceil((state.lockedUntil - now) / 1000),
-      failedCount: state.failedCount,
+      lockedUntil: null,
+      remainingAttempts: 0,
+      durationLabel: null,
+      error: 'PIN salah. Silakan periksa kembali.',
     };
   }
-  return {
-    isLocked: false,
-    lockedUntil: null,
-    remainingSeconds: 0,
-    failedCount: state.failedCount,
-  };
+  return recordKeyedFailure(key, 'Akses PIN Staff');
+}
+
+export function resetStaffPinLockout(
+  ownerUid: string | null | undefined,
+  username: string | null | undefined,
+): void {
+  const key = getStaffAttemptStorageKey(ownerUid, username);
+  if (key) {
+    resetKeyedAttemptState(key);
+  }
 }
 
 export function formatLockoutRemaining(seconds: number): string {
@@ -190,34 +355,31 @@ export async function verifyOwnerPinWithLockout(
 
   const clean = pin.trim();
   if (!isValidOwnerPinFormat(clean)) {
-    return {ok: false, error: 'Masukkan 4 sampai 6 digit PIN Owner.'};
+    return {ok: false, error: 'Masukkan PIN Owner (4 sampai 6 digit angka).'};
   }
 
   const match = await verifyStaffPin(clean, record.pinSalt, record.pinHash);
   if (match) {
+    if (record.pinLength !== clean.length && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(
+          `${OWNER_PIN_PREFIX}${ownerUid}`,
+          JSON.stringify({...record, pinLength: clean.length}),
+        );
+      } catch {
+        // ignore
+      }
+    }
     resetOwnerPinLockout(ownerUid);
     return {ok: true};
   }
 
-  const nextFailed = lockout.failedCount + 1;
-  if (nextFailed >= MAX_OWNER_PIN_ATTEMPTS) {
-    const lockedUntil = Date.now() + OWNER_PIN_LOCKOUT_MS;
-    saveAttemptState(ownerUid, {failedCount: nextFailed, lockedUntil});
-    return {
-      ok: false,
-      lockedUntil,
-      remainingAttempts: 0,
-      error: 'Terlalu banyak percobaan salah. Akses PIN Owner dikunci sementara selama 5 menit.',
-    };
-  }
-
-  const remaining = MAX_OWNER_PIN_ATTEMPTS - nextFailed;
-  saveAttemptState(ownerUid, {failedCount: nextFailed, lockedUntil: null});
+  const failure = recordKeyedFailure(`${OWNER_PIN_ATTEMPTS_PREFIX}${ownerUid}`, 'Akses PIN Owner');
   return {
     ok: false,
-    lockedUntil: null,
-    remainingAttempts: remaining,
-    error: `PIN Owner salah. Sisa percobaan: ${remaining} kali.`,
+    lockedUntil: failure.lockedUntil,
+    remainingAttempts: failure.remainingAttempts,
+    error: failure.error,
   };
 }
 
@@ -356,49 +518,9 @@ export async function issueNewOwnerRecoveryKey(
   return newKey;
 }
 
-function loadRecoveryAttemptState(ownerUid: string | null | undefined): OwnerPinAttemptState {
-  const empty: OwnerPinAttemptState = {failedCount: 0, lockedUntil: null};
-  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return empty;
-  try {
-    const raw = window.localStorage.getItem(`${OWNER_RECOVERY_ATTEMPTS_PREFIX}${ownerUid}`);
-    if (!raw) return empty;
-    const parsed = JSON.parse(raw) as Partial<OwnerPinAttemptState>;
-    const failedCount =
-      typeof parsed.failedCount === 'number' && Number.isFinite(parsed.failedCount)
-        ? Math.max(0, Math.floor(parsed.failedCount))
-        : 0;
-    const lockedUntil =
-      typeof parsed.lockedUntil === 'number' && Number.isFinite(parsed.lockedUntil)
-        ? parsed.lockedUntil
-        : null;
-    if (lockedUntil !== null && lockedUntil <= Date.now()) {
-      return empty;
-    }
-    return {failedCount, lockedUntil};
-  } catch {
-    return empty;
-  }
-}
-
-function saveRecoveryAttemptState(ownerUid: string, state: OwnerPinAttemptState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(
-      `${OWNER_RECOVERY_ATTEMPTS_PREFIX}${ownerUid}`,
-      JSON.stringify(state),
-    );
-  } catch {
-    // ignore
-  }
-}
-
 export function resetOwnerRecoveryLockout(ownerUid: string | null | undefined): void {
-  if (typeof window === 'undefined' || !isValidUid(ownerUid)) return;
-  try {
-    window.localStorage.removeItem(`${OWNER_RECOVERY_ATTEMPTS_PREFIX}${ownerUid}`);
-  } catch {
-    // ignore
-  }
+  if (!isValidUid(ownerUid)) return;
+  resetKeyedAttemptState(`${OWNER_RECOVERY_ATTEMPTS_PREFIX}${ownerUid}`);
 }
 
 export function getOwnerRecoveryLockoutStatus(ownerUid: string | null | undefined): {
@@ -406,23 +528,12 @@ export function getOwnerRecoveryLockoutStatus(ownerUid: string | null | undefine
   lockedUntil: number | null;
   remainingSeconds: number;
   failedCount: number;
+  lockLevel: number;
 } {
-  const state = loadRecoveryAttemptState(ownerUid);
-  const now = Date.now();
-  if (state.lockedUntil && state.lockedUntil > now) {
-    return {
-      isLocked: true,
-      lockedUntil: state.lockedUntil,
-      remainingSeconds: Math.ceil((state.lockedUntil - now) / 1000),
-      failedCount: state.failedCount,
-    };
+  if (!isValidUid(ownerUid)) {
+    return {isLocked: false, lockedUntil: null, remainingSeconds: 0, failedCount: 0, lockLevel: 0};
   }
-  return {
-    isLocked: false,
-    lockedUntil: null,
-    remainingSeconds: 0,
-    failedCount: state.failedCount,
-  };
+  return getKeyedLockoutStatus(`${OWNER_RECOVERY_ATTEMPTS_PREFIX}${ownerUid}`);
 }
 
 export async function verifyOwnerRecoveryKeyWithLockout(
@@ -464,25 +575,12 @@ export async function verifyOwnerRecoveryKeyWithLockout(
     return {ok: true};
   }
 
-  const nextFailed = lockout.failedCount + 1;
-  if (nextFailed >= MAX_OWNER_PIN_ATTEMPTS) {
-    const lockedUntil = Date.now() + OWNER_PIN_LOCKOUT_MS;
-    saveRecoveryAttemptState(ownerUid, {failedCount: nextFailed, lockedUntil});
-    return {
-      ok: false,
-      lockedUntil,
-      remainingAttempts: 0,
-      error: 'Terlalu banyak percobaan salah. Pemulihan dikunci sementara selama 5 menit.',
-    };
-  }
-
-  const remaining = MAX_OWNER_PIN_ATTEMPTS - nextFailed;
-  saveRecoveryAttemptState(ownerUid, {failedCount: nextFailed, lockedUntil: null});
+  const failure = recordKeyedFailure(`${OWNER_RECOVERY_ATTEMPTS_PREFIX}${ownerUid}`, 'Pemulihan');
   return {
     ok: false,
-    lockedUntil: null,
-    remainingAttempts: remaining,
-    error: `Kode Pemulihan salah. Sisa percobaan: ${remaining} kali.`,
+    lockedUntil: failure.lockedUntil,
+    remainingAttempts: failure.remainingAttempts,
+    error: failure.error,
   };
 }
 

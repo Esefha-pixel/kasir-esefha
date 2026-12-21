@@ -19,10 +19,13 @@ import {
   formatOwnerRecoveryKeyInput,
   getOwnerPinLockoutStatus,
   getOwnerRecoveryLockoutStatus,
+  getStaffPinLockoutStatus,
   hasOwnerPin,
   hasOwnerRecoveryKey,
   issueNewOwnerRecoveryKey,
-  isValidOwnerPinFormat,
+  isValidNewOwnerPinFormat,
+  recordStaffPinFailure,
+  resetStaffPinLockout,
   saveOwnerPin,
   verifyOwnerPinWithLockout,
   verifyOwnerRecoveryKeyWithLockout,
@@ -120,6 +123,9 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   const [pin, setPin] = useState('');
   const [staffError, setStaffError] = useState<string | null>(null);
   const [isVerifyingStaff, setIsVerifyingStaff] = useState(false);
+  const [staffLockoutSeconds, setStaffLockoutSeconds] = useState<number>(() =>
+    getStaffPinLockoutStatus(effectiveOwnerUid, '').remainingSeconds,
+  );
 
   useEffect(() => {
     setOwnerHasPin(hasOwnerPin(effectiveOwnerUid));
@@ -129,24 +135,35 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   }, [effectiveOwnerUid]);
 
   useEffect(() => {
+    setStaffLockoutSeconds(getStaffPinLockoutStatus(effectiveOwnerUid, username).remainingSeconds);
+  }, [effectiveOwnerUid, username]);
+
+  useEffect(() => {
     if (isSignedInOwner && isCashierDeviceMode) {
       setActiveTab('staff');
     }
   }, [isSignedInOwner, isCashierDeviceMode]);
 
   useEffect(() => {
-    if (lockoutSeconds <= 0 && recoveryLockoutSeconds <= 0) return;
+    if (lockoutSeconds <= 0 && recoveryLockoutSeconds <= 0 && staffLockoutSeconds <= 0) return;
     const timer = window.setInterval(() => {
       const nextPin = getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds;
       const nextRec = getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds;
+      const nextStaff = getStaffPinLockoutStatus(effectiveOwnerUid, username).remainingSeconds;
       setLockoutSeconds(nextPin);
       setRecoveryLockoutSeconds(nextRec);
+      setStaffLockoutSeconds(nextStaff);
       if (nextPin <= 0 && nextRec <= 0) {
         setOwnerPinError(null);
       }
+      if (nextStaff <= 0) {
+        setStaffError((prev) =>
+          prev && prev.includes('dikunci sementara') ? null : prev,
+        );
+      }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [lockoutSeconds, recoveryLockoutSeconds, effectiveOwnerUid]);
+  }, [lockoutSeconds, recoveryLockoutSeconds, staffLockoutSeconds, effectiveOwnerUid, username]);
 
   const canCustomLogo =
     branding.accountTier === 'reguler' ||
@@ -179,6 +196,15 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       return;
     }
 
+    const lockStatus = getStaffPinLockoutStatus(effectiveOwnerUid, cleanUsername);
+    if (lockStatus.isLocked) {
+      setStaffLockoutSeconds(lockStatus.remainingSeconds);
+      setStaffError(
+        `Akun staff dikunci sementara. Coba lagi dalam ${formatLockoutRemaining(lockStatus.remainingSeconds)}.`,
+      );
+      return;
+    }
+
     const found = activeStaff.find((s) => s.username.toLowerCase() === cleanUsername);
     if (!found) {
       setStaffError('Username staff tidak ditemukan atau sedang nonaktif.');
@@ -189,9 +215,15 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     try {
       const ok = await verifyStaffPin(cleanPin, found.pinSalt, found.pinHash);
       if (!ok) {
-        setStaffError('PIN salah. Silakan periksa kembali.');
+        const failure = recordStaffPinFailure(effectiveOwnerUid, cleanUsername);
+        setStaffLockoutSeconds(
+          getStaffPinLockoutStatus(effectiveOwnerUid, cleanUsername).remainingSeconds,
+        );
+        setStaffError(failure.error);
         return;
       }
+      resetStaffPinLockout(effectiveOwnerUid, cleanUsername);
+      setStaffLockoutSeconds(0);
       onStaffAuthenticated({
         role: 'staff',
         staffId: found.id,
@@ -209,8 +241,8 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     setOwnerPinError(null);
     setOwnerPinNotice(null);
 
-    if (!isValidOwnerPinFormat(newOwnerPin)) {
-      setOwnerPinError('PIN Owner harus berupa 4 sampai 6 digit angka.');
+    if (!isValidNewOwnerPinFormat(newOwnerPin)) {
+      setOwnerPinError('PIN Owner baru harus berupa 6 digit angka.');
       return;
     }
     if (newOwnerPin !== confirmOwnerPin) {
@@ -520,7 +552,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
               htmlFor={inModal ? 'modal-new-owner-pin' : 'new-owner-pin'}
               className="text-xs font-bold text-ink"
             >
-              PIN Owner Baru (4–6 digit)
+              PIN Owner Baru (6 digit)
             </label>
             <input
               id={inModal ? 'modal-new-owner-pin' : 'new-owner-pin'}
@@ -529,7 +561,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
               maxLength={6}
               value={newOwnerPin}
               onChange={(e) => setNewOwnerPin(e.target.value.replace(/\D/g, ''))}
-              placeholder="Contoh: 123456"
+              placeholder="Contoh: 482910"
               autoComplete="new-password"
               className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
             />
@@ -940,6 +972,9 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                               type="button"
                               onClick={() => {
                                 setUsername(s.username);
+                                setStaffLockoutSeconds(
+                                  getStaffPinLockoutStatus(effectiveOwnerUid, s.username).remainingSeconds,
+                                );
                                 setStaffError(null);
                               }}
                               className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
@@ -963,7 +998,10 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                         id="staff-username"
                         type="text"
                         value={username}
-                        onChange={(e) => setUsername(e.target.value)}
+                        onChange={(e) => {
+                          setUsername(e.target.value);
+                          setStaffError(null);
+                        }}
                         placeholder="Contoh: kasir12"
                         autoComplete="username"
                         className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
@@ -972,22 +1010,29 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
 
                     <div className="space-y-1">
                       <label htmlFor="staff-pin" className="text-xs font-bold text-ink">
-                        PIN (4–6 digit)
+                        PIN (6 digit / PIN lama 4–6 digit)
                       </label>
                       <input
                         id="staff-pin"
                         type="password"
                         inputMode="numeric"
                         maxLength={6}
+                        disabled={staffLockoutSeconds > 0}
                         value={pin}
                         onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
                         placeholder="Masukkan PIN"
                         autoComplete="current-password"
-                        className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
+                        className="w-full min-h-[46px] rounded-xl bg-surface border border-line px-3.5 text-sm tracking-widest font-kasir-num text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent disabled:opacity-60"
                       />
                     </div>
 
-                    {staffError && (
+                    {staffLockoutSeconds > 0 && (
+                      <p role="alert" className="text-xs font-semibold text-danger-fg font-kasir-num">
+                        Akun staff dikunci sementara. Coba lagi dalam {formatLockoutRemaining(staffLockoutSeconds)}.
+                      </p>
+                    )}
+
+                    {staffLockoutSeconds <= 0 && staffError && (
                       <p role="alert" className="text-xs font-semibold text-danger-fg">
                         {staffError}
                       </p>
@@ -995,8 +1040,8 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
 
                     <button
                       type="submit"
-                      disabled={isVerifyingStaff}
-                      className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 cursor-pointer"
+                      disabled={isVerifyingStaff || staffLockoutSeconds > 0}
+                      className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>{isVerifyingStaff ? 'Memeriksa PIN...' : 'Masuk sebagai Staff'}</span>

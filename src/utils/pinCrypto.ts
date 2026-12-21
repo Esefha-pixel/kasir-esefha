@@ -49,8 +49,8 @@ export async function verifyStaffPin(pin: string, salt: string, expectedHash: st
   return diff === 0;
 }
 
-export function generateRandomPin(length = 4): string {
-  const safeLen = Math.min(6, Math.max(4, Math.round(length)));
+export function generateRandomPin(length = 6): string {
+  const safeLen = Math.min(6, Math.max(6, Math.round(length)));
   let result = '';
   const buf = new Uint8Array(safeLen);
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
