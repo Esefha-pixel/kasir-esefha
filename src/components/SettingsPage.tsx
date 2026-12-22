@@ -1040,6 +1040,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       ? formatDateTimeId(lastDeltaSyncAt ?? lastCloudSyncAt ?? 0)
                       : 'Belum pernah'}
                   </p>
+                  <p
+                    className={`text-xs font-medium mt-0.5 ${
+                      !isOnline
+                        ? 'text-danger-fg'
+                        : hasPendingCloud
+                          ? 'text-warn-fg'
+                          : 'text-ok-fg'
+                    }`}
+                  >
+                    Status koneksi:{' '}
+                    {!isOnline
+                      ? 'Offline'
+                      : hasPendingCloud
+                        ? 'Menunggu sinkronisasi'
+                        : 'Terhubung'}
+                  </p>
                   {cloudSyncStatus && (
                     <p
                       className={`text-xs font-medium mt-1 ${
@@ -2290,15 +2306,36 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       {firebaseUser.email && (
                         <p className="text-xs text-muted truncate">{firebaseUser.email}</p>
                       )}
-                      <p className="font-kasir-num text-xs text-muted pt-0.5">
-                        {!tierFullAccess
-                          ? 'Data tersimpan lokal di perangkat. Sinkronisasi cloud aktif di Akun Bisnis.'
-                          : hasPendingCloud
-                            ? 'Ada perubahan lokal menunggu koneksi untuk disinkronkan.'
-                            : lastCloudSyncAt
-                              ? `Terakhir sinkron: ${formatDateTimeId(lastCloudSyncAt)}`
-                              : 'Siap menyinkronkan data dengan cloud.'}
-                      </p>
+                      <div className="pt-1 space-y-0.5 text-xs">
+                        {!tierFullAccess ? (
+                          <p className="text-muted">
+                            Data tersimpan lokal di perangkat. Sinkronisasi cloud aktif di Akun Bisnis.
+                          </p>
+                        ) : (
+                          <p className="font-kasir-num text-muted">
+                            Terakhir diperbarui:{' '}
+                            {lastDeltaSyncAt || lastCloudSyncAt
+                              ? formatDateTimeId(lastDeltaSyncAt ?? lastCloudSyncAt ?? 0)
+                              : 'Belum pernah'}
+                          </p>
+                        )}
+                        <p
+                          className={`font-medium ${
+                            !isOnline
+                              ? 'text-danger-fg'
+                              : tierFullAccess && hasPendingCloud
+                                ? 'text-warn-fg'
+                                : 'text-ok-fg'
+                          }`}
+                        >
+                          Status koneksi:{' '}
+                          {!isOnline
+                            ? 'Offline'
+                            : tierFullAccess && hasPendingCloud
+                              ? 'Menunggu sinkronisasi'
+                              : 'Terhubung'}
+                        </p>
+                      </div>
                       <div className="pt-2 mt-1 border-t border-line flex items-center justify-between text-xs">
                         <span className="text-muted font-medium">Status Lisensi</span>
                         <span
@@ -2331,7 +2368,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                       : `Trial, sisa ${Math.max(0, trialDays)} hari`}
                         </span>
                       </div>
-                      {!isStaffSession && tierFullAccess && (
+                      {!isStaffSession && Boolean(firebaseUser?.emailVerified) && isAdminUser && (
                         <div className="pt-2 mt-1 border-t border-line space-y-0.5">
                           <div className="flex items-center justify-between text-xs gap-2">
                             <span className="text-muted font-medium">Perkiraan read hari ini</span>
