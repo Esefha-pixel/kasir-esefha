@@ -26,6 +26,7 @@ import {auth, db, handleFirestoreError, OperationType} from '../firebase';
 import {type AccountTier, MAX_BUSINESS_STAFF} from '../config/lisensi';
 import {THEMES, type ThemeId} from '../themes';
 import {
+  loadCachedStaffList,
   saveCachedStaffList,
   type StaffMemberRecord,
 } from '../utils/staffAndBranding';
@@ -66,8 +67,15 @@ import {
 const OUTBOX_STORAGE_PREFIX = 'kasir_esefha_cloud_outbox_v2_';
 const LAST_SYNC_STORAGE_PREFIX = 'kasir_esefha_cloud_last_sync_v2_';
 const LAST_DELTA_SYNC_STORAGE_PREFIX = 'kasir_esefha_cloud_delta_sync_v1_';
+const LAST_STAFF_DELTA_STORAGE_PREFIX = 'kasir_esefha_cloud_staff_delta_v1_';
+const LAST_PROFILE_CHECK_STORAGE_PREFIX = 'kasir_esefha_cloud_profile_check_v1_';
+const DELTA_LOCK_STORAGE_PREFIX = 'kasir_esefha_delta_lock_v1_';
+const DAILY_READS_STORAGE_PREFIX = 'kasir_esefha_firestore_reads_v1_';
 const STOCK_REVIEW_ALERTS_PREFIX = 'kasir_esefha_stock_review_alerts_v1_';
 export const DELTA_OVERLAP_MS = 2 * 60 * 1000;
+export const PROFILE_STAFF_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+const DELTA_MIN_AUTO_GAP_MS = 5 * 1000;
+const DELTA_LOCK_TTL_MS = 15 * 1000;
 export const FULL_SYNC_TX_LOOKBACK_DAYS = 90;
 export const FULL_SYNC_TX_LOOKBACK_MS = FULL_SYNC_TX_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
 
@@ -143,6 +151,7 @@ export interface DeltaSyncSummary {
   staffList: StaffMemberRecord[] | null;
   priceChangedCount: number;
   priceChangedProducts: Array<{id: string; nama: string; oldPrice: number; newPrice: number}>;
+  skipped?: boolean;
 }
 
 function createEmptyOutbox(): CloudOutbox {
@@ -355,6 +364,123 @@ function setLastDeltaSyncAt(ts: number, uidOverride?: string | null): void {
   if (!uid) return;
   try {
     window.localStorage.setItem(`${LAST_DELTA_SYNC_STORAGE_PREFIX}${uid}`, String(ts));
+  } catch {
+    // ignore
+  }
+}
+
+function getScopedTimestamp(prefix: string, uidOverride?: string | null): number | null {
+  if (typeof window === 'undefined') return null;
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return null;
+  try {
+    const raw = window.localStorage.getItem(`${prefix}${uid}`);
+    if (!raw) return null;
+    const num = Number(raw);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  } catch {
+    return null;
+  }
+}
+
+function setScopedTimestamp(prefix: string, ts: number, uidOverride?: string | null): void {
+  if (typeof window === 'undefined') return;
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
+  try {
+    window.localStorage.setItem(`${prefix}${uid}`, String(ts));
+  } catch {
+    // ignore
+  }
+}
+
+function getTodayLocalDateKey(now: Date = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getTodayEstimatedFirestoreReads(
+  uidOverride?: string | null,
+): {date: string; reads: number} {
+  const today = getTodayLocalDateKey();
+  if (typeof window === 'undefined') return {date: today, reads: 0};
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return {date: today, reads: 0};
+  try {
+    const raw = window.localStorage.getItem(`${DAILY_READS_STORAGE_PREFIX}${uid}`);
+    if (!raw) return {date: today, reads: 0};
+    const parsed = JSON.parse(raw) as {date?: unknown; reads?: unknown};
+    if (
+      parsed &&
+      parsed.date === today &&
+      typeof parsed.reads === 'number' &&
+      Number.isFinite(parsed.reads) &&
+      parsed.reads >= 0
+    ) {
+      return {date: today, reads: Math.floor(parsed.reads)};
+    }
+    return {date: today, reads: 0};
+  } catch {
+    return {date: today, reads: 0};
+  }
+}
+
+function recordEstimatedFirestoreReads(count: number, uidOverride?: string | null): void {
+  if (typeof window === 'undefined') return;
+  const delta = Math.max(0, Math.floor(count));
+  if (delta === 0) return;
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
+  try {
+    const current = getTodayEstimatedFirestoreReads(uid);
+    const next = {date: current.date, reads: current.reads + delta};
+    window.localStorage.setItem(`${DAILY_READS_STORAGE_PREFIX}${uid}`, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+const DELTA_TAB_HOLDER_ID = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+function tryAcquireDeltaLock(uid: string): boolean {
+  if (typeof window === 'undefined' || !uid) return true;
+  const key = `${DELTA_LOCK_STORAGE_PREFIX}${uid}`;
+  const now = Date.now();
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw) as {holder?: unknown; expiresAt?: unknown};
+      if (
+        parsed &&
+        typeof parsed.expiresAt === 'number' &&
+        parsed.expiresAt > now &&
+        parsed.holder !== DELTA_TAB_HOLDER_ID
+      ) {
+        return false;
+      }
+    }
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({holder: DELTA_TAB_HOLDER_ID, expiresAt: now + DELTA_LOCK_TTL_MS}),
+    );
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function releaseDeltaLock(uid: string): void {
+  if (typeof window === 'undefined' || !uid) return;
+  const key = `${DELTA_LOCK_STORAGE_PREFIX}${uid}`;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as {holder?: unknown};
+    if (parsed?.holder === DELTA_TAB_HOLDER_ID) {
+      window.localStorage.removeItem(key);
+    }
   } catch {
     // ignore
   }
@@ -1067,6 +1193,7 @@ export async function ensureUserRootDocument(user: User): Promise<TrialStatusInf
   let snap;
   try {
     snap = await getDoc(userRef);
+    recordEstimatedFirestoreReads(1, user.uid);
   } catch (error) {
     if (isPermissionError(error)) {
       handleFirestoreError(error, OperationType.GET, userPath);
@@ -1164,6 +1291,7 @@ async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Prom
   let snap;
   try {
     snap = await getDoc(ref);
+    recordEstimatedFirestoreReads(1, uid);
   } catch (error) {
     if (isPermissionError(error)) handleFirestoreError(error, OperationType.GET, path);
     throw error;
@@ -1342,6 +1470,7 @@ async function applyProductStockDeltaDoc(
   try {
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
+      recordEstimatedFirestoreReads(1, uid);
       if (!snap.exists()) return;
       const data = snap.data() as Record<string, unknown>;
       if (data.jenis === 'jasa') return;
@@ -1392,6 +1521,7 @@ async function upsertProductDoc(
   let snap;
   try {
     snap = await getDoc(ref);
+    recordEstimatedFirestoreReads(1, uid);
   } catch (error) {
     if (isPermissionError(error)) handleFirestoreError(error, OperationType.GET, path);
     throw error;
@@ -1438,6 +1568,7 @@ async function upsertSupplierDoc(uid: string, supplier: SupplierItem): Promise<v
   let snap;
   try {
     snap = await getDoc(ref);
+    recordEstimatedFirestoreReads(1, uid);
   } catch (error) {
     if (isPermissionError(error)) handleFirestoreError(error, OperationType.GET, path);
     throw error;
@@ -1490,6 +1621,7 @@ async function createStockMovementDoc(uid: string, movement: StockMovementItem):
   let snap;
   try {
     snap = await getDoc(ref);
+    recordEstimatedFirestoreReads(1, uid);
   } catch (error) {
     if (isPermissionError(error)) handleFirestoreError(error, OperationType.GET, path);
     throw error;
@@ -1528,6 +1660,7 @@ async function upsertTransactionDoc(uid: string, record: TransactionRecord): Pro
   let snap;
   try {
     snap = await getDoc(ref);
+    recordEstimatedFirestoreReads(1, uid);
   } catch (error) {
     if (isPermissionError(error)) handleFirestoreError(error, OperationType.GET, path);
     throw error;
@@ -1624,6 +1757,7 @@ async function listUserSubcollection(
     let snap;
     try {
       snap = await getDocs(q);
+      recordEstimatedFirestoreReads(Math.max(1, snap.docs.length), uid);
     } catch (error) {
       if (isPermissionError(error)) handleFirestoreError(error, OperationType.LIST, path);
       throw error;
@@ -2081,28 +2215,67 @@ export async function flushPendingCloudChanges(): Promise<void> {
 
 let activeDeltaPromise: Promise<DeltaSyncSummary> | null = null;
 
-export async function syncDeltaWithCloud(): Promise<DeltaSyncSummary> {
+export interface SyncDeltaOptions {
+  forceProfileAndStaffCheck?: boolean;
+  isManual?: boolean;
+}
+
+export async function syncDeltaWithCloud(
+  options?: SyncDeltaOptions,
+): Promise<DeltaSyncSummary> {
   if (activeDeltaPromise) return activeDeltaPromise;
 
+  const userCheck = auth.currentUser;
+  if (!userCheck || !userCheck.emailVerified) {
+    throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
+  }
+
+  const statusCheck = getTrialStatus();
+  if (!statusCheck.hasFullAccess) {
+    return {
+      syncedAt: Date.now(),
+      downloadedProducts: 0,
+      updatedSettings: null,
+      staffList: null,
+      priceChangedCount: 0,
+      priceChangedProducts: [],
+      skipped: true,
+    };
+  }
+
+  const uidCheck = userCheck.uid;
+  const lastDeltaBeforeRun = getLastDeltaSyncAt(uidCheck);
+  const nowBeforeRun = Date.now();
+  if (
+    !options?.isManual &&
+    lastDeltaBeforeRun !== null &&
+    nowBeforeRun - lastDeltaBeforeRun < DELTA_MIN_AUTO_GAP_MS
+  ) {
+    return {
+      syncedAt: lastDeltaBeforeRun,
+      downloadedProducts: 0,
+      updatedSettings: null,
+      staffList: null,
+      priceChangedCount: 0,
+      priceChangedProducts: [],
+      skipped: true,
+    };
+  }
+
+  if (!tryAcquireDeltaLock(uidCheck)) {
+    return {
+      syncedAt: lastDeltaBeforeRun ?? nowBeforeRun,
+      downloadedProducts: 0,
+      updatedSettings: null,
+      staffList: null,
+      priceChangedCount: 0,
+      priceChangedProducts: [],
+      skipped: true,
+    };
+  }
+
   activeDeltaPromise = (async () => {
-    const user = auth.currentUser;
-    if (!user || !user.emailVerified) {
-      throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
-    }
-
-    const status = getTrialStatus();
-    if (!status.hasFullAccess) {
-      return {
-        syncedAt: Date.now(),
-        downloadedProducts: 0,
-        updatedSettings: null,
-        staffList: [],
-        priceChangedCount: 0,
-        priceChangedProducts: [],
-      };
-    }
-
-    const uid = user.uid;
+    const uid = uidCheck;
     if (hasPendingCloudChanges(uid)) {
       await flushPendingCloudChanges();
     }
@@ -2112,41 +2285,174 @@ export async function syncDeltaWithCloud(): Promise<DeltaSyncSummary> {
     const cutoffMs =
       lastDeltaAt !== null ? Math.max(0, lastDeltaAt - DELTA_OVERLAP_MS) : 0;
 
-    // Tarik hanya perubahan delta produk (clientUpdatedAt > cutoff), profil toko, dan daftar staff.
+    const lastStaffDeltaAt = getScopedTimestamp(LAST_STAFF_DELTA_STORAGE_PREFIX, uid);
+    const lastProfileCheckAt = getScopedTimestamp(LAST_PROFILE_CHECK_STORAGE_PREFIX, uid);
+    const cachedStaff = loadCachedStaffList(uid);
+    const shouldFullStaffFetch = lastStaffDeltaAt === null;
+    const shouldCheckProfileAndStaffCount =
+      Boolean(options?.forceProfileAndStaffCheck) ||
+      lastProfileCheckAt === null ||
+      syncStartedAt - lastProfileCheckAt >= PROFILE_STAFF_CHECK_INTERVAL_MS;
+
+    // Tarik hanya perubahan delta produk (clientUpdatedAt > cutoff) & staff (delta atau penuh saat belum ada cache).
+    // Profil toko & jumlah staff (deteksi hapus staff) hanya dibaca maksimal tiap 5 menit atau saat diminta.
     // Sengaja TIDAK menarik transactions atau stock_movements untuk menghemat kuota baca.
-    const [storeSnap, deltaProductMap, staffList] = await Promise.all([
-      getDoc(doc(db, 'users', uid, 'store', 'profile')).catch((error) => {
-        if (isPermissionError(error)) {
-          handleFirestoreError(error, OperationType.GET, `users/${uid}/store/profile`);
-        }
-        throw error;
-      }),
-      listUserSubcollection(uid, 'products', {
-        sinceField: 'clientUpdatedAt',
-        sinceMs: cutoffMs,
-        exclusive: true,
-      }),
-      listCloudStaff(uid).catch(() => null),
+    const productPromise = listUserSubcollection(uid, 'products', {
+      sinceField: 'clientUpdatedAt',
+      sinceMs: cutoffMs,
+      exclusive: true,
+    });
+
+    const staffPromise: Promise<{mode: 'full' | 'delta'; list: StaffMemberRecord[]} | null> =
+      shouldFullStaffFetch
+        ? listCloudStaff(uid)
+            .then((list) => ({mode: 'full' as const, list}))
+            .catch(() => null)
+        : listCloudStaffDelta(uid, Math.max(0, lastStaffDeltaAt - DELTA_OVERLAP_MS))
+            .then((list) => ({mode: 'delta' as const, list}))
+            .catch(() => null);
+
+    const storePromise = shouldCheckProfileAndStaffCount
+      ? getDoc(doc(db, 'users', uid, 'store', 'profile'))
+          .then((snap) => {
+            recordEstimatedFirestoreReads(1, uid);
+            return snap;
+          })
+          .catch((error) => {
+            if (isPermissionError(error)) {
+              handleFirestoreError(error, OperationType.GET, `users/${uid}/store/profile`);
+            }
+            throw error;
+          })
+      : Promise.resolve(null);
+
+    const userRootPromise = shouldCheckProfileAndStaffCount
+      ? getDoc(doc(db, 'users', uid))
+          .then((snap) => {
+            recordEstimatedFirestoreReads(1, uid);
+            return snap;
+          })
+          .catch(() => null)
+      : Promise.resolve(null);
+
+    const [deltaProductMap, staffResult, storeSnap, userRootSnap] = await Promise.all([
+      productPromise,
+      staffPromise,
+      storePromise,
+      userRootPromise,
     ]);
 
-    const localSnapshot = await exportAllDataSnapshot();
-    const outboxAfterFlush = readOutbox(uid);
+    if (shouldCheckProfileAndStaffCount) {
+      setScopedTimestamp(LAST_PROFILE_CHECK_STORAGE_PREFIX, syncStartedAt, uid);
+    }
 
-    const latestLocalSettings = localSnapshot.settings;
+    // Rekonsiliasi staff (hemat: hanya tulis cache lokal bila ada perubahan atau jumlah staff berubah)
+    let nextStaffList: StaffMemberRecord[] | null = null;
+    let workingStaff = cachedStaff;
+    let staffChanged = false;
+
+    if (staffResult) {
+      if (staffResult.mode === 'full') {
+        workingStaff = staffResult.list;
+        nextStaffList = staffResult.list;
+        staffChanged = true;
+      } else if (staffResult.list.length > 0) {
+        const byId = new Map<string, StaffMemberRecord>();
+        for (const s of cachedStaff) {
+          byId.set(s.id, s);
+        }
+        for (const s of staffResult.list) {
+          const prev = byId.get(s.id);
+          if (
+            !prev ||
+            s.clientUpdatedAt !== prev.clientUpdatedAt ||
+            s.isActive !== prev.isActive ||
+            s.pinHash !== prev.pinHash ||
+            s.displayName !== prev.displayName ||
+            s.username !== prev.username
+          ) {
+            staffChanged = true;
+          }
+          byId.set(s.id, s);
+        }
+        const merged = Array.from(byId.values()).sort(
+          (a, b) => a.clientCreatedAt - b.clientCreatedAt,
+        );
+        workingStaff = merged;
+        if (staffChanged) {
+          saveCachedStaffList(uid, merged);
+          nextStaffList = merged;
+        }
+      }
+      setScopedTimestamp(LAST_STAFF_DELTA_STORAGE_PREFIX, syncStartedAt, uid);
+    }
+
+    // Cek penghapusan staff lewat users/{uid}.staff_count tanpa membaca seluruh koleksi staff tiap 2 menit
+    if (userRootSnap && userRootSnap.exists()) {
+      const rootData = userRootSnap.data() as Record<string, unknown>;
+      const remoteStaffCount =
+        typeof rootData.staff_count === 'number' && Number.isFinite(rootData.staff_count)
+          ? Math.max(0, Math.floor(rootData.staff_count))
+          : null;
+      if (
+        remoteStaffCount !== null &&
+        staffResult?.mode !== 'full' &&
+        remoteStaffCount !== workingStaff.length
+      ) {
+        try {
+          const fullStaff = await listCloudStaff(uid);
+          nextStaffList = fullStaff;
+          staffChanged = true;
+        } catch {
+          // biarkan cache lama bila gagal sementara
+        }
+      }
+    }
+
+    // Hentikan lebih awal bila tidak ada perubahan produk dan tidak ada profil toko yang perlu dicek
+    const hasStoreSnapToCheck = Boolean(storeSnap && storeSnap.exists());
+    if (deltaProductMap.size === 0 && !hasStoreSnapToCheck) {
+      setLastDeltaSyncAt(syncStartedAt, uid);
+      return {
+        syncedAt: syncStartedAt,
+        downloadedProducts: 0,
+        updatedSettings: null,
+        staffList: staffChanged ? nextStaffList : null,
+        priceChangedCount: 0,
+        priceChangedProducts: [],
+      };
+    }
+
+    const outboxAfterFlush = readOutbox(uid);
     let settingsToApplyLocally: StoreSettings | null = null;
-    if (storeSnap.exists() && !outboxAfterFlush.settingsDirty) {
+    if (storeSnap && storeSnap.exists() && !outboxAfterFlush.settingsDirty) {
+      const latestLocalSettings = await loadStoreSettings();
       const cloudSettings = parseCloudStoreSettings(storeSnap.data(), latestLocalSettings);
       if (
         (latestLocalSettings.updatedAt === 0 && cloudSettings.updatedAt > 0) ||
         cloudSettings.updatedAt > latestLocalSettings.updatedAt
       ) {
-        const freshLocalSettings = await loadStoreSettings();
-        if (freshLocalSettings.updatedAt <= latestLocalSettings.updatedAt) {
-          settingsToApplyLocally = cloudSettings;
-        }
+        settingsToApplyLocally = cloudSettings;
       }
     }
 
+    // Hentikan lebih awal bila ternyata hanya profil toko yang dicek dan tidak ada perubahan produk maupun profil
+    if (deltaProductMap.size === 0) {
+      if (settingsToApplyLocally) {
+        await mergeCloudSnapshotIntoLocal(settingsToApplyLocally, [], [], [], []);
+      }
+      setLastDeltaSyncAt(syncStartedAt, uid);
+      return {
+        syncedAt: syncStartedAt,
+        downloadedProducts: 0,
+        updatedSettings: settingsToApplyLocally,
+        staffList: staffChanged ? nextStaffList : null,
+        priceChangedCount: 0,
+        priceChangedProducts: [],
+      };
+    }
+
+    const localSnapshot = await exportAllDataSnapshot();
     const dirtyProductIds = new Set<string>([
       ...outboxAfterFlush.upsertProductIds,
       ...outboxAfterFlush.deleteProductIds,
@@ -2208,7 +2514,7 @@ export async function syncDeltaWithCloud(): Promise<DeltaSyncSummary> {
       syncedAt: syncStartedAt,
       downloadedProducts: productsToDownload.length,
       updatedSettings: settingsToApplyLocally,
-      staffList,
+      staffList: staffChanged ? nextStaffList : null,
       priceChangedCount: priceChangedProducts.length,
       priceChangedProducts,
     };
@@ -2218,6 +2524,7 @@ export async function syncDeltaWithCloud(): Promise<DeltaSyncSummary> {
     return await activeDeltaPromise;
   } finally {
     activeDeltaPromise = null;
+    releaseDeltaLock(uidCheck);
   }
 }
 
@@ -2297,6 +2604,7 @@ export async function syncAllWithCloud(options?: {
     let storeSnap;
     try {
       storeSnap = await getDoc(doc(db, 'users', uid, 'store', 'profile'));
+      recordEstimatedFirestoreReads(1, uid);
     } catch (error) {
       if (isPermissionError(error)) handleFirestoreError(error, OperationType.GET, storePath);
       throw error;
@@ -2740,6 +3048,54 @@ export async function pushStoreSettingsToCloudNow(): Promise<{
   }
 }
 
+async function listCloudStaffDelta(
+  ownerUid: string,
+  sinceMs: number,
+): Promise<StaffMemberRecord[]> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || user.uid !== ownerUid) return [];
+  const path = `users/${ownerUid}/staff`;
+  try {
+    const q = query(
+      collection(db, 'users', ownerUid, 'staff'),
+      where('clientUpdatedAt', '>', sinceMs),
+      orderBy('clientUpdatedAt'),
+      limit(MAX_BUSINESS_STAFF),
+    );
+    const snap = await getDocs(q);
+    recordEstimatedFirestoreReads(Math.max(1, snap.docs.length), ownerUid);
+    const list: StaffMemberRecord[] = [];
+    for (const docSnap of snap.docs) {
+      const d = docSnap.data();
+      if (
+        typeof d.id === 'string' &&
+        typeof d.username === 'string' &&
+        typeof d.displayName === 'string' &&
+        typeof d.pinHash === 'string' &&
+        typeof d.pinSalt === 'string'
+      ) {
+        list.push({
+          id: d.id,
+          ownerId: ownerUid,
+          username: d.username,
+          displayName: d.displayName,
+          pinHash: d.pinHash,
+          pinSalt: d.pinSalt,
+          isActive: Boolean(d.isActive),
+          clientCreatedAt: typeof d.clientCreatedAt === 'number' ? d.clientCreatedAt : Date.now(),
+          clientUpdatedAt: typeof d.clientUpdatedAt === 'number' ? d.clientUpdatedAt : Date.now(),
+        });
+      }
+    }
+    return list;
+  } catch (error) {
+    if (isPermissionError(error)) {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+    throw error;
+  }
+}
+
 export async function listCloudStaff(ownerUid: string): Promise<StaffMemberRecord[]> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified || user.uid !== ownerUid) return [];
@@ -2747,6 +3103,7 @@ export async function listCloudStaff(ownerUid: string): Promise<StaffMemberRecor
   try {
     const q = query(collection(db, 'users', ownerUid, 'staff'), limit(MAX_BUSINESS_STAFF));
     const snap = await getDocs(q);
+    recordEstimatedFirestoreReads(Math.max(1, snap.docs.length), ownerUid);
     const list: StaffMemberRecord[] = [];
     for (const docSnap of snap.docs) {
       const d = docSnap.data();
@@ -2772,6 +3129,7 @@ export async function listCloudStaff(ownerUid: string): Promise<StaffMemberRecor
     }
     list.sort((a, b) => a.clientCreatedAt - b.clientCreatedAt);
     saveCachedStaffList(ownerUid, list);
+    setScopedTimestamp(LAST_STAFF_DELTA_STORAGE_PREFIX, Date.now(), ownerUid);
     return list;
   } catch (error) {
     if (isPermissionError(error)) {
@@ -2881,6 +3239,7 @@ export async function checkIsAdmin(uid: string | null | undefined): Promise<bool
   }
   try {
     const snap = await getDoc(doc(db, 'admins', uid));
+    recordEstimatedFirestoreReads(1, uid);
     const allowed = snap.exists();
     setDeveloperAccessCached(allowed);
     return allowed;
@@ -2937,6 +3296,7 @@ export async function syncOwnerSecurityWithCloud(
   let snap;
   try {
     snap = await getDoc(ref);
+    recordEstimatedFirestoreReads(1, ownerUid);
   } catch (error) {
     if (isPermissionError(error)) {
       handleFirestoreError(error, OperationType.GET, path);
@@ -3213,6 +3573,7 @@ export async function checkRegularDeviceBinding(
   let snap;
   try {
     snap = await getDoc(ref);
+    recordEstimatedFirestoreReads(1, ownerUid);
   } catch (error) {
     if (isPermissionError(error)) {
       handleFirestoreError(error, OperationType.GET, path);
@@ -3302,6 +3663,7 @@ export async function transferRegularDeviceBinding(
   let snap;
   try {
     snap = await getDoc(ref);
+    recordEstimatedFirestoreReads(1, ownerUid);
   } catch (error) {
     if (isPermissionError(error)) {
       handleFirestoreError(error, OperationType.GET, path);

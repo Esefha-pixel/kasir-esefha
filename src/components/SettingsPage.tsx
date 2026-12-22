@@ -126,6 +126,7 @@ interface SettingsPageProps {
   isSyncingDelta?: boolean;
   lastCloudSyncAt?: number | null;
   lastDeltaSyncAt?: number | null;
+  todayFirestoreReads?: number;
   hasPendingCloud?: boolean;
   cloudSyncStatus?: {type: 'ok' | 'error'; text: string} | null;
   onGoogleSignIn?: () => void;
@@ -180,6 +181,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   isSyncingDelta = false,
   lastCloudSyncAt = null,
   lastDeltaSyncAt = null,
+  todayFirestoreReads = 0,
   hasPendingCloud = false,
   cloudSyncStatus = null,
   onGoogleSignIn,
@@ -2329,6 +2331,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                       : `Trial, sisa ${Math.max(0, trialDays)} hari`}
                         </span>
                       </div>
+                      {!isStaffSession && tierFullAccess && (
+                        <div className="pt-2 mt-1 border-t border-line space-y-0.5">
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <span className="text-muted font-medium">Perkiraan read hari ini</span>
+                            <span className="font-kasir-num font-bold text-ink">
+                              {Math.max(0, Math.floor(todayFirestoreReads)).toLocaleString('id-ID')} read
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-muted leading-snug">
+                            Dihitung lokal di perangkat ini, reset tiap pergantian hari.
+                          </p>
+                        </div>
+                      )}
                     </div>
                   );
                 })()}

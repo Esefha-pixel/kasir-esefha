@@ -61,6 +61,7 @@ import {
   flushPendingCloudChanges,
   getLastCloudSyncAt,
   getLastDeltaSyncAt,
+  getTodayEstimatedFirestoreReads,
   getTrialStatus,
   hasPendingCloudChanges,
   listCloudStaff,
@@ -319,6 +320,9 @@ export default function App() {
   const [isSyncingDelta, setIsSyncingDelta] = useState(false);
   const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(() => getLastCloudSyncAt());
   const [lastDeltaSyncAt, setLastDeltaSyncAt] = useState<number | null>(() => getLastDeltaSyncAt());
+  const [todayFirestoreReads, setTodayFirestoreReads] = useState<number>(
+    () => getTodayEstimatedFirestoreReads().reads,
+  );
   const [hasPendingCloud, setHasPendingCloud] = useState<boolean>(() => hasPendingCloudChanges());
   const [trialStatus, setTrialStatus] = useState<TrialStatusInfo>(() => getTrialStatus());
   const [cloudSyncRevision, setCloudSyncRevision] = useState(0);
@@ -417,12 +421,16 @@ export default function App() {
   const pendingStaffEvictionRef = useRef<string | null>(null);
   const activeCashierRef = useRef<ActiveCashierSession>(activeCashier);
   const isSyncingCloudRef = useRef(isSyncingCloud);
+  const isSyncingDeltaRef = useRef(isSyncingDelta);
+  const lastActivityAtRef = useRef<number>(Date.now());
+  const isIdleStoppedRef = useRef<boolean>(false);
   const colorModeRef = useRef(colorMode);
   const fontSizeRef = useRef(fontSize);
   const displayStyleRef = useRef(displayStyle);
   const isFontSizeManualRef = useRef(isFontSizeManual);
   activeCashierRef.current = activeCashier;
   isSyncingCloudRef.current = isSyncingCloud;
+  isSyncingDeltaRef.current = isSyncingDelta;
   colorModeRef.current = colorMode;
   fontSizeRef.current = fontSize;
   displayStyleRef.current = displayStyle;
@@ -958,6 +966,7 @@ export default function App() {
         }
       } finally {
         setIsSyncingCloud(false);
+        setTodayFirestoreReads(getTodayEstimatedFirestoreReads(user.uid).reads);
         void refreshCounts();
       }
     },
@@ -981,13 +990,17 @@ export default function App() {
   );
 
   const runDeltaSync = useCallback(
-    async (showFeedback = false) => {
+    async (
+      showFeedback = false,
+      options?: {forceProfileAndStaffCheck?: boolean; isManual?: boolean},
+    ) => {
       const user = auth.currentUser;
       if (
         !user ||
         !user.emailVerified ||
         isSwitchingAccountRef.current ||
         isSyncingCloudRef.current ||
+        isSyncingDeltaRef.current ||
         isFlushingLocalChangeRef.current ||
         isSavingProfileToCloudRef.current ||
         !navigator.onLine
@@ -996,12 +1009,18 @@ export default function App() {
       }
       if (!getTrialStatus().hasFullAccess) return;
 
+      isSyncingDeltaRef.current = true;
       setIsSyncingDelta(true);
       if (showFeedback) setCloudSyncStatus(null);
       try {
-        const summary = await syncDeltaWithCloud();
+        const summary = await syncDeltaWithCloud({
+          forceProfileAndStaffCheck: Boolean(options?.forceProfileAndStaffCheck || showFeedback),
+          isManual: Boolean(options?.isManual || showFeedback),
+        });
         hasRunInitialSyncForUidRef.current = user.uid;
-        setLastDeltaSyncAt(summary.syncedAt);
+        if (!summary.skipped) {
+          setLastDeltaSyncAt(summary.syncedAt);
+        }
         setHasPendingCloud(hasPendingCloudChanges(user.uid));
 
         if (summary.updatedSettings) {
@@ -1060,7 +1079,9 @@ export default function App() {
           }
         }
       } finally {
+        isSyncingDeltaRef.current = false;
         setIsSyncingDelta(false);
+        setTodayFirestoreReads(getTodayEstimatedFirestoreReads(user.uid).reads);
         void refreshCounts();
       }
     },
@@ -1464,6 +1485,7 @@ export default function App() {
         })
         .finally(() => {
           isFlushingLocalChangeRef.current = false;
+          setTodayFirestoreReads(getTodayEstimatedFirestoreReads(currentUid).reads);
         });
     }
   }, [
@@ -1477,7 +1499,17 @@ export default function App() {
     runDeltaSync,
   ]);
 
-  // Penarikan delta berkala setiap 120 detik hanya saat aplikasi terlihat & online (berlaku untuk Owner & Staff)
+  // Sinkronkan hitungan perkiraan pembacaan Firestore lokal saat akun berubah
+  useEffect(() => {
+    setTodayFirestoreReads(getTodayEstimatedFirestoreReads(firebaseUser?.uid ?? null).reads);
+  }, [firebaseUser?.uid]);
+
+  // Penarikan delta adaptif hemat kuota (berlaku untuk Owner & Staff):
+  // - Aktif (<10 menit sejak interaksi terakhir): tiap 120 detik
+  // - Diam 10–30 menit: tiap 5 menit
+  // - Diam >30 menit: berhenti sampai ada interaksi lagi, lalu tarik sekali saat aktif kembali
+  // - Selalu berhenti saat aplikasi di latar belakang atau offline
+  // - Segera tarik saat kembali terlihat atau kembali online
   useEffect(() => {
     const canPollDelta =
       authReady &&
@@ -1492,45 +1524,109 @@ export default function App() {
       return;
     }
 
+    const ACTIVE_INTERVAL_MS = 120_000;
+    const IDLE_INTERVAL_MS = 5 * 60 * 1000;
+    const IDLE_SLOW_AFTER_MS = 10 * 60 * 1000;
+    const IDLE_STOP_AFTER_MS = 30 * 60 * 1000;
+
     // Jika baru kembali online dari offline, segera tarik perubahan delta
     if (!wasOnlineRef.current && isOnline && document.visibilityState === 'visible') {
-      void runDeltaSync(false);
+      void runDeltaSync(false, {forceProfileAndStaffCheck: true});
     }
     wasOnlineRef.current = isOnline;
 
-    let intervalId: number | null = null;
-    const stopPolling = () => {
-      if (intervalId !== null) {
-        window.clearInterval(intervalId);
-        intervalId = null;
+    let timeoutId: number | null = null;
+    let scheduledDelayMs: number | null = null;
+
+    const clearTimer = () => {
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
       }
+      scheduledDelayMs = null;
     };
-    const startPolling = () => {
-      stopPolling();
-      if (document.visibilityState === 'visible' && navigator.onLine) {
-        intervalId = window.setInterval(() => {
-          if (document.visibilityState === 'visible' && navigator.onLine) {
-            void runDeltaSync(false);
-          }
-        }, 120_000);
+
+    const scheduleNext = () => {
+      clearTimer();
+      if (document.visibilityState !== 'visible' || !navigator.onLine) {
+        return;
+      }
+      const idleMs = Date.now() - lastActivityAtRef.current;
+      if (idleMs >= IDLE_STOP_AFTER_MS) {
+        isIdleStoppedRef.current = true;
+        return;
+      }
+      isIdleStoppedRef.current = false;
+      const delayMs = idleMs >= IDLE_SLOW_AFTER_MS ? IDLE_INTERVAL_MS : ACTIVE_INTERVAL_MS;
+      scheduledDelayMs = delayMs;
+      timeoutId = window.setTimeout(() => {
+        timeoutId = null;
+        scheduledDelayMs = null;
+        if (document.visibilityState !== 'visible' || !navigator.onLine) {
+          return;
+        }
+        const currentIdleMs = Date.now() - lastActivityAtRef.current;
+        if (currentIdleMs >= IDLE_STOP_AFTER_MS) {
+          isIdleStoppedRef.current = true;
+          return;
+        }
+        void runDeltaSync(false);
+        scheduleNext();
+      }, delayMs);
+    };
+
+    const handleUserActivity = () => {
+      const now = Date.now();
+      const prevIdleMs = now - lastActivityAtRef.current;
+      lastActivityAtRef.current = now;
+
+      if (isIdleStoppedRef.current) {
+        isIdleStoppedRef.current = false;
+        if (document.visibilityState === 'visible' && navigator.onLine) {
+          void runDeltaSync(false);
+          scheduleNext();
+        }
+        return;
+      }
+
+      if (
+        prevIdleMs >= IDLE_SLOW_AFTER_MS &&
+        scheduledDelayMs === IDLE_INTERVAL_MS &&
+        document.visibilityState === 'visible' &&
+        navigator.onLine
+      ) {
+        scheduleNext();
       }
     };
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         if (navigator.onLine) {
-          void runDeltaSync(false);
+          void runDeltaSync(false, {forceProfileAndStaffCheck: true});
         }
-        startPolling();
+        scheduleNext();
       } else {
-        stopPolling();
+        clearTimer();
       }
     };
 
-    startPolling();
+    scheduleNext();
+    const activityEvents: Array<keyof WindowEventMap> = [
+      'pointerdown',
+      'click',
+      'keydown',
+      'touchstart',
+    ];
+    for (const evt of activityEvents) {
+      window.addEventListener(evt, handleUserActivity, {passive: true});
+    }
     document.addEventListener('visibilitychange', handleVisibilityChange);
+
     return () => {
-      stopPolling();
+      clearTimer();
+      for (const evt of activityEvents) {
+        window.removeEventListener(evt, handleUserActivity);
+      }
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [
@@ -2637,12 +2733,15 @@ export default function App() {
                   isSyncingDelta={isSyncingDelta}
                   lastCloudSyncAt={lastCloudSyncAt}
                   lastDeltaSyncAt={lastDeltaSyncAt}
+                  todayFirestoreReads={todayFirestoreReads}
                   hasPendingCloud={hasPendingCloud}
                   cloudSyncStatus={cloudSyncStatus}
                   onGoogleSignIn={() => void handleGoogleSignIn(false)}
                   onGoogleSignOut={() => void handleGoogleSignOut()}
                   onSyncCloudNow={() => void runCloudSync(true)}
-                  onDeltaSyncNow={() => void runDeltaSync(true)}
+                  onDeltaSyncNow={() =>
+                    void runDeltaSync(true, {forceProfileAndStaffCheck: true, isManual: true})
+                  }
                   onOpenAdmin={navigateToAdmin}
                   openLicenseNonce={openLicenseNonce}
                   onConsumeLicenseNonce={() => setOpenLicenseNonce(0)}
