@@ -16,14 +16,8 @@ export default defineConfig(() => {
           'favicon.ico',
           'logo-mejanota.png',
           'logo-mejanota-dark.png',
-          'icons/icon-16x16.png',
-          'icons/icon-32x32.png',
-          'icons/icon-48x48.png',
-          'icons/icon-64x64.png',
-          'icons/icon-128x128.png',
           'icons/icon-180x180.png',
           'icons/icon-192x192.png',
-          'icons/icon-256x256.png',
           'icons/icon-512x512.png',
           'icons/maskable-192x192.png',
           'icons/maskable-512x512.png',
@@ -68,8 +62,13 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['assets/aistudio/**', '**/assets/aistudio/**'],
+          globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+          globIgnores: [
+            'assets/aistudio/**',
+            '**/assets/aistudio/**',
+            'assets/brand/**',
+            '**/assets/brand/**',
+          ],
           navigateFallback: 'index.html',
           navigateFallbackDenylist: [/^\/api\//, /^\/__\/auth\//, /^\/__\/firebase\//],
           runtimeCaching: [
@@ -79,6 +78,20 @@ export default defineConfig(() => {
                 url.pathname.startsWith('/__/auth/') ||
                 url.pathname.startsWith('/__/firebase/'),
               handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: ({url}) => url.pathname.startsWith('/assets/brand/'),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'brand-media-cache',
+                expiration: {
+                  maxEntries: 8,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
             },
           ],
           cleanupOutdatedCaches: true,
@@ -108,6 +121,29 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('/firebase/') || id.includes('/@firebase/')) {
+              return 'vendor-firebase';
+            }
+            if (
+              id.includes('/react/') ||
+              id.includes('/react-dom/') ||
+              id.includes('/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (id.includes('/lucide-react/')) {
+              return 'vendor-icons';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {

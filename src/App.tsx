@@ -4,7 +4,6 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
-  RefreshCw,
   Store,
   WifiOff,
   X,
@@ -28,6 +27,7 @@ import {
   DeviceBindingModal,
   type RegularDeviceConflictInfo,
 } from './components/DeviceBindingModal';
+import {PwaUpdateBanner} from './components/PwaUpdateBanner';
 import type {StockSupplierView} from './components/StockSupplierPage';
 
 const AdminPage = lazy(() =>
@@ -1765,6 +1765,16 @@ export default function App() {
   if (!isStandaloneMode && !canUseBrowserWeb) {
     return (
       <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
+        {needRefresh && (
+          <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-md z-50">
+            <PwaUpdateBanner
+              hasActiveTransaction={false}
+              isUpdating={isUpdating}
+              onApplyUpdate={() => void applyUpdate(false)}
+              className="shadow-xl"
+            />
+          </div>
+        )}
         <PwaLandingGate
           onOwnerGoogleSignIn={() => void handleGoogleSignIn(true)}
           isSigningIn={isSyncingCloud}
@@ -1779,6 +1789,16 @@ export default function App() {
   if (isStandaloneMode && !isSessionEntered) {
     return (
       <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
+        {needRefresh && (
+          <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-md z-50">
+            <PwaUpdateBanner
+              hasActiveTransaction={false}
+              isUpdating={isUpdating}
+              onApplyUpdate={() => void applyUpdate(false)}
+              className="shadow-xl"
+            />
+          </div>
+        )}
         <PwaLoginPage
           branding={cachedBranding}
           staffList={staffList}
@@ -2098,32 +2118,11 @@ export default function App() {
         }`}
       >
         {needRefresh && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="bg-surface border border-accent/40 rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.05)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-          >
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-ink">Versi baru tersedia</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                {hasActiveTransaction
-                  ? 'Selesaikan transaksi yang sedang berjalan terlebih dahulu sebelum memperbarui.'
-                  : 'Perbarui untuk memakai versi terbaru. Data usaha, produk, dan transaksi tidak akan terhapus.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void applyUpdate(hasActiveTransaction)}
-              disabled={hasActiveTransaction || isUpdating}
-              className="min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2 text-xs sm:text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <RefreshCw
-                className={`w-4 h-4 shrink-0 ${isUpdating ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              <span>{isUpdating ? 'Memperbarui...' : 'Perbarui'}</span>
-            </button>
-          </div>
+          <PwaUpdateBanner
+            hasActiveTransaction={hasActiveTransaction}
+            isUpdating={isUpdating}
+            onApplyUpdate={() => void applyUpdate(hasActiveTransaction)}
+          />
         )}
 
         {!isOnline && (
