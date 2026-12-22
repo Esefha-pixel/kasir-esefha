@@ -933,10 +933,18 @@ export default function App() {
             setStaffList(loadCachedStaffList(user.uid));
           }
           if (showFeedback) {
-            setCloudSyncStatus({
-              type: 'ok',
-              text: `Sinkronisasi selesai (${summary.uploadedProducts + summary.downloadedProducts} produk, ${summary.uploadedTransactions + summary.downloadedTransactions} transaksi diperbarui).`,
-            });
+            const partialCount = summary.partialIssuesCount ?? 0;
+            if (partialCount > 0) {
+              setCloudSyncStatus({
+                type: 'error',
+                text: `Sinkronisasi selesai sebagian (${summary.uploadedProducts + summary.downloadedProducts} produk, ${summary.uploadedTransactions + summary.downloadedTransactions} transaksi). Ada ${partialCount} data belum terkirim, silakan periksa di atas.`,
+              });
+            } else {
+              setCloudSyncStatus({
+                type: 'ok',
+                text: `Sinkronisasi selesai (${summary.uploadedProducts + summary.downloadedProducts} produk, ${summary.uploadedTransactions + summary.downloadedTransactions} transaksi diperbarui).`,
+              });
+            }
           }
         } else {
           hasRunInitialSyncForUidRef.current = user.uid;
@@ -1059,8 +1067,12 @@ export default function App() {
           );
         }
 
-        if (summary.downloadedProducts > 0 || summary.updatedSettings !== null) {
-          // Perbarui katalog kasir tanpa menghapus keranjang aktif
+        if (
+          summary.downloadedProducts > 0 ||
+          summary.downloadedTransactions > 0 ||
+          summary.updatedSettings !== null
+        ) {
+          // Perbarui katalog kasir, beranda, dan laporan tanpa menghapus keranjang aktif
           setDataRefreshNonce((prev) => prev + 1);
           if (!hasActiveTransactionRef.current) {
             setCloudSyncRevision((prev) => prev + 1);
@@ -1091,11 +1103,21 @@ export default function App() {
         }
 
         if (showFeedback) {
-          const text =
-            summary.downloadedProducts > 0 || summary.updatedSettings !== null
-              ? `Data diperbarui (${summary.downloadedProducts} perubahan produk diterima).`
-              : 'Data sudah paling baru.';
-          setCloudSyncStatus({type: 'ok', text});
+          const partialCount = summary.partialIssuesCount ?? 0;
+          if (partialCount > 0) {
+            setCloudSyncStatus({
+              type: 'error',
+              text: `Data terbaru diterima, namun ada ${partialCount} data belum terkirim. Cek di menu Akun & Cloud.`,
+            });
+          } else {
+            const text =
+              summary.downloadedProducts > 0 ||
+              summary.downloadedTransactions > 0 ||
+              summary.updatedSettings !== null
+                ? `Data diperbarui (${summary.downloadedProducts} perubahan produk, ${summary.downloadedTransactions} transaksi diterima).`
+                : 'Data sudah paling baru.';
+            setCloudSyncStatus({type: 'ok', text});
+          }
         }
       } catch (error) {
         if (showFeedback) {
@@ -2679,6 +2701,7 @@ export default function App() {
                 displayStyle={displayStyle}
                 activeCashier={activeCashier}
                 isBusinessTier={canAccessInsight}
+                dataRefreshNonce={dataRefreshNonce}
                 onGoToKasir={() => setActiveTab('kasir')}
                 onGoToProducts={() => setActiveTab('produk')}
                 onOpenAddProduct={() => {
@@ -2737,6 +2760,7 @@ export default function App() {
                   activeCashier={activeCashier}
                   isBusinessTier={canAccessInsight}
                   ownerUid={firebaseUser?.uid ?? null}
+                  dataRefreshNonce={dataRefreshNonce}
                   subTabRequest={laporanSubTabRequest}
                   onConsumeSubTabRequest={() => setLaporanSubTabRequest(null)}
                   onOpenProductsInStock={() => {
@@ -2761,6 +2785,7 @@ export default function App() {
                 <InsightPage
                   key={`insight-${cloudSyncRevision}`}
                   settings={settings}
+                  dataRefreshNonce={dataRefreshNonce}
                   subTabRequest={insightSubTabRequest}
                   onConsumeSubTabRequest={() => setInsightSubTabRequest(null)}
                   onRestockProduct={(productId) => {

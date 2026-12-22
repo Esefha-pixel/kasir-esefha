@@ -41,6 +41,7 @@ interface ReportsPageProps {
   displayStyle?: DisplayStylePreference;
   isBusinessTier?: boolean;
   ownerUid?: string | null;
+  dataRefreshNonce?: number;
   onOpenHistory?: (dateMode?: 'semua' | 'hari_ini' | '7_hari') => void;
   onOpenProductsInStock?: () => void;
   onOpenRestock?: () => void;
@@ -209,6 +210,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
   displayStyle = 'nyaman',
   isBusinessTier = false,
   ownerUid = null,
+  dataRefreshNonce = 0,
   onOpenHistory,
   onOpenProductsInStock,
   onOpenRestock,
@@ -254,7 +256,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [dataRefreshNonce]);
 
   useEffect(() => {
     setSelectedBucketKey(null);

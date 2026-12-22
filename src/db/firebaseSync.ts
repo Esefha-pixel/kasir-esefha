@@ -22,7 +22,13 @@ import {
   type Query,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import {auth, db, handleFirestoreError, OperationType} from '../firebase';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isTransientAuthOrNetworkError,
+  OperationType,
+} from '../firebase';
 import {type AccountTier, MAX_BUSINESS_STAFF} from '../config/lisensi';
 import {THEMES, type ThemeId} from '../themes';
 import {
@@ -69,10 +75,12 @@ const LAST_SYNC_STORAGE_PREFIX = 'kasir_esefha_cloud_last_sync_v2_';
 const LAST_DELTA_SYNC_STORAGE_PREFIX = 'kasir_esefha_cloud_delta_sync_v1_';
 const LAST_STAFF_DELTA_STORAGE_PREFIX = 'kasir_esefha_cloud_staff_delta_v1_';
 const LAST_PROFILE_CHECK_STORAGE_PREFIX = 'kasir_esefha_cloud_profile_check_v1_';
+const LAST_TX_DELTA_STORAGE_PREFIX = 'kasir_esefha_cloud_tx_delta_v1_';
 const DELTA_LOCK_STORAGE_PREFIX = 'kasir_esefha_delta_lock_v1_';
 const DAILY_READS_STORAGE_PREFIX = 'kasir_esefha_firestore_reads_v1_';
 const STOCK_REVIEW_ALERTS_PREFIX = 'kasir_esefha_stock_review_alerts_v1_';
 const TX_REVIEW_ALERTS_PREFIX = 'kasir_esefha_tx_review_alerts_v1_';
+const SYNC_ISSUE_ALERTS_PREFIX = 'kasir_esefha_sync_issue_alerts_v1_';
 export const DELTA_OVERLAP_MS = 2 * 60 * 1000;
 export const PROFILE_STAFF_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const DELTA_MIN_AUTO_GAP_MS = 5 * 1000;
@@ -132,6 +140,34 @@ export interface TransactionReviewAlert {
   reason: string;
 }
 
+export type SyncIssueKind =
+  | 'settings'
+  | 'product'
+  | 'product_delete'
+  | 'product_patch'
+  | 'product_stock'
+  | 'transaction'
+  | 'supplier'
+  | 'supplier_delete'
+  | 'stock_movement';
+
+export interface SyncIssueAlert {
+  key: string;
+  kind: SyncIssueKind;
+  itemId: string;
+  label: string;
+  reason: string;
+  detectedAt: number;
+  patchKeys?: ProductEditableKey[];
+  stockDelta?: StockDeltaEntry;
+}
+
+export interface FlushCloudResult {
+  hadFailures: boolean;
+  quarantinedCount: number;
+  lastError: Error | null;
+}
+
 interface CloudOutbox {
   settingsDirty: boolean;
   upsertProductIds: string[];
@@ -153,16 +189,19 @@ export interface CloudSyncSummary {
   uploadedTransactions: number;
   downloadedTransactions: number;
   updatedSettings: StoreSettings | null;
+  partialIssuesCount?: number;
 }
 
 export interface DeltaSyncSummary {
   syncedAt: number;
   downloadedProducts: number;
+  downloadedTransactions: number;
   updatedSettings: StoreSettings | null;
   staffList: StaffMemberRecord[] | null;
   priceChangedCount: number;
   priceChangedProducts: Array<{id: string; nama: string; oldPrice: number; newPrice: number}>;
   skipped?: boolean;
+  partialIssuesCount?: number;
 }
 
 function createEmptyOutbox(): CloudOutbox {
@@ -185,9 +224,11 @@ const EMPTY_OUTBOX: CloudOutbox = createEmptyOutbox();
 
 function isPermissionError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
+  const name = 'name' in error ? String((error as {name?: unknown}).name) : '';
   const code = 'code' in error ? String((error as {code?: unknown}).code) : '';
   const message = 'message' in error ? String((error as {message?: unknown}).message) : '';
   return (
+    name === 'CloudPermissionError' ||
     code === 'permission-denied' ||
     code === 'PERMISSION_DENIED' ||
     message.includes('Missing or insufficient permissions')
@@ -599,6 +640,142 @@ export function clearAllTransactionReviewAlerts(uidOverride?: string | null): vo
   const uid = uidOverride ?? getActiveStorageUid();
   if (!uid) return;
   saveTransactionReviewAlerts(uid, []);
+}
+
+export function loadSyncIssueAlerts(uidOverride?: string | null): SyncIssueAlert[] {
+  if (typeof window === 'undefined') return [];
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return [];
+  try {
+    const raw = window.localStorage.getItem(`${SYNC_ISSUE_ALERTS_PREFIX}${uid}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is SyncIssueAlert =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as SyncIssueAlert).key === 'string' &&
+        typeof (item as SyncIssueAlert).kind === 'string' &&
+        typeof (item as SyncIssueAlert).detectedAt === 'number',
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveSyncIssueAlerts(uid: string, alerts: SyncIssueAlert[]): void {
+  if (typeof window === 'undefined' || !uid) return;
+  try {
+    window.localStorage.setItem(`${SYNC_ISSUE_ALERTS_PREFIX}${uid}`, JSON.stringify(alerts));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function recordSyncIssueAlert(uid: string, alert: SyncIssueAlert): void {
+  const existing = loadSyncIssueAlerts(uid).filter((a) => a.key !== alert.key);
+  const next = [alert, ...existing].slice(0, 30);
+  saveSyncIssueAlerts(uid, next);
+}
+
+export function dismissSyncIssueAlert(key: string, uidOverride?: string | null): void {
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
+  const next = loadSyncIssueAlerts(uid).filter((a) => a.key !== key);
+  saveSyncIssueAlerts(uid, next);
+}
+
+export function clearAllSyncIssueAlerts(uidOverride?: string | null): void {
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
+  saveSyncIssueAlerts(uid, []);
+}
+
+export function requeueAllSyncIssueAlerts(uidOverride?: string | null): number {
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return 0;
+  const alerts = loadSyncIssueAlerts(uid);
+  if (alerts.length === 0) return 0;
+  const ob = readOutbox(uid);
+  for (const alert of alerts) {
+    switch (alert.kind) {
+      case 'settings':
+        ob.settingsDirty = true;
+        break;
+      case 'product':
+        if (alert.itemId && !ob.upsertProductIds.includes(alert.itemId)) {
+          ob.upsertProductIds.push(alert.itemId);
+        }
+        break;
+      case 'product_delete':
+        if (alert.itemId && !ob.deleteProductIds.includes(alert.itemId)) {
+          ob.deleteProductIds.push(alert.itemId);
+        }
+        break;
+      case 'product_patch':
+        if (alert.itemId && alert.patchKeys && alert.patchKeys.length > 0) {
+          const prev = ob.pendingProductPatches[alert.itemId] ?? [];
+          ob.pendingProductPatches[alert.itemId] = Array.from(
+            new Set([...prev, ...alert.patchKeys]),
+          );
+        }
+        break;
+      case 'product_stock':
+        if (alert.itemId && alert.stockDelta && alert.stockDelta.delta !== 0) {
+          const prev = ob.pendingProductStockDeltas[alert.itemId];
+          const nextDelta = (prev?.delta ?? 0) + alert.stockDelta.delta;
+          if (nextDelta !== 0) {
+            ob.pendingProductStockDeltas[alert.itemId] = {
+              delta: nextDelta,
+              productName: alert.stockDelta.productName || prev?.productName || 'Produk',
+            };
+          }
+        }
+        break;
+      case 'transaction':
+        if (alert.itemId && !ob.upsertTransactionIds.includes(alert.itemId)) {
+          ob.upsertTransactionIds.push(alert.itemId);
+        }
+        break;
+      case 'supplier':
+        if (alert.itemId && !ob.upsertSupplierIds.includes(alert.itemId)) {
+          ob.upsertSupplierIds.push(alert.itemId);
+        }
+        break;
+      case 'supplier_delete':
+        if (alert.itemId && !ob.deleteSupplierIds.includes(alert.itemId)) {
+          ob.deleteSupplierIds.push(alert.itemId);
+        }
+        break;
+      case 'stock_movement':
+        if (alert.itemId && !ob.upsertStockMovementIds.includes(alert.itemId)) {
+          ob.upsertStockMovementIds.push(alert.itemId);
+        }
+        break;
+    }
+  }
+  writeOutbox(ob, uid);
+  saveSyncIssueAlerts(uid, []);
+  return alerts.length;
+}
+
+function getLocalTodayStartMs(): number {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+}
+
+function extractServerTimestampMs(raw: Record<string, unknown>, field: 'updatedAt' | 'createdAt' = 'updatedAt'): number | null {
+  const val = raw[field];
+  if (val instanceof Timestamp) {
+    const ms = val.toMillis();
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  }
+  if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as {toMillis: unknown}).toMillis === 'function') {
+    const ms = (val as {toMillis: () => number}).toMillis();
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  }
+  return null;
 }
 
 export function hasPendingCloudChanges(uidOverride?: string | null): boolean {
@@ -1423,7 +1600,9 @@ async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Prom
           logoDataUrl: nextLogo,
           loginBgDataUrl: nextLoginBg,
           headerBannerDataUrl: nextBanner,
-          createdAt: existing.createdAt instanceof Timestamp ? existing.createdAt : serverTimestamp(),
+          createdAt: Object.prototype.hasOwnProperty.call(existing, 'createdAt')
+            ? existing.createdAt
+            : serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       }
@@ -1846,11 +2025,94 @@ async function upsertTransactionDoc(uid: string, record: TransactionRecord): Pro
           updatedAt: serverTimestamp(),
         });
       } catch (error) {
-        if (isPermissionError(error)) handleFirestoreError(error, OperationType.UPDATE, path);
+        if (isPermissionError(error)) {
+          // Periksa ulang: bila perangkat lain baru saja membatalkan nota yang sama, anggap selesai.
+          try {
+            const recheck = await getDoc(ref);
+            recordEstimatedFirestoreReads(1, uid);
+            if (recheck.exists() && recheck.data().status === 'dibatalkan') {
+              return;
+            }
+          } catch {
+            // abaikan gagal cek ulang
+          }
+          handleFirestoreError(error, OperationType.UPDATE, path);
+        }
         throw error;
       }
     }
   }
+}
+
+async function listTransactionsDelta(
+  uid: string,
+  sinceServerMs: number | null,
+  todayStartMs: number,
+): Promise<{map: Map<string, Record<string, unknown>>; maxServerUpdatedAtMs: number | null}> {
+  const path = `users/${uid}/transactions`;
+  const colRef = collection(db, 'users', uid, 'transactions');
+  const map = new Map<string, Record<string, unknown>>();
+  let maxServerUpdatedAtMs: number | null = sinceServerMs;
+
+  let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+  const pageSize = 200;
+  const maxPages = 10;
+
+  for (let page = 0; page < maxPages; page += 1) {
+    const q: Query<DocumentData> =
+      sinceServerMs !== null
+        ? lastDoc
+          ? query(
+              colRef,
+              where('updatedAt', '>', Timestamp.fromMillis(sinceServerMs)),
+              orderBy('updatedAt'),
+              startAfter(lastDoc),
+              limit(pageSize),
+            )
+          : query(
+              colRef,
+              where('updatedAt', '>', Timestamp.fromMillis(sinceServerMs)),
+              orderBy('updatedAt'),
+              limit(pageSize),
+            )
+        : lastDoc
+          ? query(
+              colRef,
+              where('clientCreatedAt', '>=', todayStartMs),
+              orderBy('clientCreatedAt'),
+              startAfter(lastDoc),
+              limit(pageSize),
+            )
+          : query(
+              colRef,
+              where('clientCreatedAt', '>=', todayStartMs),
+              orderBy('clientCreatedAt'),
+              limit(pageSize),
+            );
+
+    let snap;
+    try {
+      snap = await getDocs(q);
+      recordEstimatedFirestoreReads(Math.max(1, snap.docs.length), uid);
+    } catch (error) {
+      if (isPermissionError(error)) handleFirestoreError(error, OperationType.LIST, path);
+      throw error;
+    }
+
+    for (const docSnap of snap.docs) {
+      const data = docSnap.data();
+      map.set(docSnap.id, data);
+      const serverMs = extractServerTimestampMs(data, 'updatedAt');
+      if (serverMs !== null && (maxServerUpdatedAtMs === null || serverMs > maxServerUpdatedAtMs)) {
+        maxServerUpdatedAtMs = serverMs;
+      }
+    }
+
+    if (snap.docs.length < pageSize) break;
+    lastDoc = snap.docs[snap.docs.length - 1];
+  }
+
+  return {map, maxServerUpdatedAtMs};
 }
 
 async function listUserSubcollection(
@@ -2185,189 +2447,469 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
 }
 
 let activeSyncPromise: Promise<CloudSyncSummary> | null = null;
-let activeFlushPromise: Promise<void> | null = null;
+let activeFlushPromise: Promise<FlushCloudResult> | null = null;
 
-export async function flushPendingCloudChanges(): Promise<void> {
+function toFlushError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error ?? 'Sinkronisasi tertunda.'));
+}
+
+export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
   while (activeFlushPromise) {
     await activeFlushPromise;
   }
 
-  activeFlushPromise = (async () => {
-    const user = auth.currentUser;
-    if (!user || !user.emailVerified) return;
-    if (!hasPendingCloudChanges(user.uid)) return;
+  let finalResult: FlushCloudResult = {
+    hadFailures: false,
+    quarantinedCount: 0,
+    lastError: null,
+  };
 
-    const status = await ensureUserRootDocument(user);
+  activeFlushPromise = (async () => {
+    const result: FlushCloudResult = {
+      hadFailures: false,
+      quarantinedCount: 0,
+      lastError: null,
+    };
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified) return result;
+    if (!hasPendingCloudChanges(user.uid)) return result;
+
+    let status: TrialStatusInfo;
+    try {
+      status = await ensureUserRootDocument(user);
+    } catch (error) {
+      result.hadFailures = true;
+      result.lastError = toFlushError(error);
+      return result;
+    }
+
     // Sinkronisasi data cloud hanya untuk Akun Bisnis aktif dan Developer
     if (!status.hasFullAccess) {
-      return;
+      return result;
     }
     const uid = user.uid;
 
+    const handleItemFailure = (
+      error: unknown,
+      quarantineInfo: Omit<SyncIssueAlert, 'detectedAt'>,
+      clearFromOutbox: () => void,
+    ) => {
+      result.lastError = toFlushError(error);
+      if (isPermissionError(error) && !isTransientAuthOrNetworkError(error)) {
+        // Karantina item yang ditolak aturan agar tidak menyumbat transaksi lain di antrean.
+        recordSyncIssueAlert(uid, {
+          ...quarantineInfo,
+          detectedAt: Date.now(),
+        });
+        clearFromOutbox();
+        result.quarantinedCount += 1;
+        return;
+      }
+      result.hadFailures = true;
+    };
+
+    const isOfflineNow = () => typeof navigator !== 'undefined' && !navigator.onLine;
+
     for (let pass = 0; pass < 2; pass += 1) {
-      if (!hasPendingCloudChanges(uid)) break;
+      if (!hasPendingCloudChanges(uid) || isOfflineNow()) break;
       const ob = readOutbox(uid);
+      const quarantinedBeforePass = result.quarantinedCount;
+      let progressedInPass = false;
 
       if (ob.pendingResetMode) {
-        await deleteAllCloudDocsInCollection(uid, 'transactions');
-        if (ob.pendingResetMode === 'transactions_and_products') {
-          await deleteAllCloudDocsInCollection(uid, 'products');
-          await deleteAllCloudDocsInCollection(uid, 'stock_movements');
+        try {
+          await deleteAllCloudDocsInCollection(uid, 'transactions');
+          if (ob.pendingResetMode === 'transactions_and_products') {
+            await deleteAllCloudDocsInCollection(uid, 'products');
+            await deleteAllCloudDocsInCollection(uid, 'stock_movements');
+          }
+          const latestOb = readOutbox(uid);
+          latestOb.pendingResetMode = null;
+          writeOutbox(latestOb, uid);
+          progressedInPass = true;
+        } catch (error) {
+          result.hadFailures = true;
+          result.lastError = toFlushError(error);
+          return result;
         }
-        ob.pendingResetMode = null;
-        writeOutbox(ob, uid);
       }
 
       const snapshot = await exportAllDataSnapshot();
 
       if (ob.pendingFullUpload) {
-        await mirrorRestoredSnapshotToCloud(uid, snapshot);
-        writeOutbox(createEmptyOutbox(), uid);
-        const ts = Date.now();
-        setLastCloudSyncAt(ts, uid);
-        setLastDeltaSyncAt(ts, uid);
-        continue;
-      }
-
-      if (ob.settingsDirty) {
-        await upsertStoreProfileDoc(uid, snapshot.settings);
-        const latestOutbox = readOutbox(uid);
-        latestOutbox.settingsDirty = false;
-        writeOutbox(latestOutbox, uid);
-        ob.settingsDirty = false;
-      }
-
-      if (ob.deleteProductIds.length > 0) {
-        const toDelete = [...ob.deleteProductIds];
-        for (const id of toDelete) {
-          await deleteProductDoc(uid, id);
-          const latestOb = readOutbox(uid);
-          latestOb.deleteProductIds = latestOb.deleteProductIds.filter((d) => d !== id);
-          writeOutbox(latestOb, uid);
+        try {
+          await mirrorRestoredSnapshotToCloud(uid, snapshot);
+          writeOutbox(createEmptyOutbox(), uid);
+          const ts = Date.now();
+          setLastCloudSyncAt(ts, uid);
+          setLastDeltaSyncAt(ts, uid);
+          progressedInPass = true;
+          continue;
+        } catch (error) {
+          result.hadFailures = true;
+          result.lastError = toFlushError(error);
+          return result;
         }
       }
 
-      if (ob.upsertProductIds.length > 0) {
+      if (ob.settingsDirty && !isOfflineNow()) {
+        try {
+          await upsertStoreProfileDoc(uid, snapshot.settings);
+          const latestOutbox = readOutbox(uid);
+          latestOutbox.settingsDirty = false;
+          writeOutbox(latestOutbox, uid);
+          ob.settingsDirty = false;
+          dismissSyncIssueAlert('settings:store_profile', uid);
+          progressedInPass = true;
+        } catch (error) {
+          handleItemFailure(
+            error,
+            {
+              key: 'settings:store_profile',
+              kind: 'settings',
+              itemId: 'store_profile',
+              label: 'Profil & tampilan toko',
+              reason:
+                'Pengaturan toko belum bisa diunggah. Coba simpan ulang atau periksa ukuran logo/banner.',
+            },
+            () => {
+              const latestOutbox = readOutbox(uid);
+              latestOutbox.settingsDirty = false;
+              writeOutbox(latestOutbox, uid);
+            },
+          );
+        }
+      }
+
+      if (ob.deleteProductIds.length > 0 && !isOfflineNow()) {
+        const toDelete = [...ob.deleteProductIds];
+        for (const id of toDelete) {
+          if (isOfflineNow()) break;
+          const clearItem = () => {
+            const latestOb = readOutbox(uid);
+            latestOb.deleteProductIds = latestOb.deleteProductIds.filter((d) => d !== id);
+            writeOutbox(latestOb, uid);
+          };
+          try {
+            await deleteProductDoc(uid, id);
+            clearItem();
+            dismissSyncIssueAlert(`product_delete:${id}`, uid);
+            progressedInPass = true;
+          } catch (error) {
+            if (isPermissionError(error)) {
+              try {
+                const check = await getDoc(doc(db, 'users', uid, 'products', sanitizeSafeId(id)));
+                recordEstimatedFirestoreReads(1, uid);
+                if (!check.exists()) {
+                  clearItem();
+                  progressedInPass = true;
+                  continue;
+                }
+              } catch {
+                // lanjut ke penanganan gagal standar
+              }
+            }
+            handleItemFailure(
+              error,
+              {
+                key: `product_delete:${id}`,
+                kind: 'product_delete',
+                itemId: id,
+                label: `Hapus produk (${id})`,
+                reason: 'Penghapusan produk belum berhasil dikirim. Silakan coba ulang.',
+              },
+              clearItem,
+            );
+          }
+        }
+      }
+
+      if (ob.upsertProductIds.length > 0 && !isOfflineNow()) {
         const productMap = new Map(snapshot.products.map((p) => [p.id, p]));
         const toUpsert = [...ob.upsertProductIds];
         for (const id of toUpsert) {
+          if (isOfflineNow()) break;
+          const clearItem = () => {
+            const latestOb = readOutbox(uid);
+            latestOb.upsertProductIds = latestOb.upsertProductIds.filter((u) => u !== id);
+            writeOutbox(latestOb, uid);
+          };
           const product = productMap.get(id);
-          if (product) {
-            await upsertProductDoc(uid, product);
+          if (!product) {
+            clearItem();
+            progressedInPass = true;
+            continue;
           }
-          const latestOb = readOutbox(uid);
-          latestOb.upsertProductIds = latestOb.upsertProductIds.filter((u) => u !== id);
-          writeOutbox(latestOb, uid);
+          try {
+            await upsertProductDoc(uid, product);
+            clearItem();
+            dismissSyncIssueAlert(`product:${id}`, uid);
+            progressedInPass = true;
+          } catch (error) {
+            handleItemFailure(
+              error,
+              {
+                key: `product:${id}`,
+                kind: 'product',
+                itemId: id,
+                label: `Produk: ${product.nama}`,
+                reason: 'Data produk ini belum berhasil dikirim. Periksa isi produk lalu coba ulang.',
+              },
+              clearItem,
+            );
+          }
         }
       }
 
       const patchEntries = Object.entries(ob.pendingProductPatches);
-      if (patchEntries.length > 0) {
+      if (patchEntries.length > 0 && !isOfflineNow()) {
         const productMap = new Map(snapshot.products.map((p) => [p.id, p]));
         for (const [id, keys] of patchEntries) {
+          if (isOfflineNow()) break;
+          const clearItem = () => {
+            const latestOb = readOutbox(uid);
+            const remaining = (latestOb.pendingProductPatches[id] ?? []).filter(
+              (k) => !keys.includes(k),
+            );
+            if (remaining.length > 0) {
+              latestOb.pendingProductPatches[id] = remaining;
+            } else {
+              delete latestOb.pendingProductPatches[id];
+            }
+            writeOutbox(latestOb, uid);
+          };
           const product = productMap.get(id);
-          if (product && keys.length > 0) {
+          if (!product || keys.length === 0) {
+            clearItem();
+            progressedInPass = true;
+            continue;
+          }
+          try {
             await upsertProductDoc(uid, product, keys);
+            clearItem();
+            dismissSyncIssueAlert(`product_patch:${id}`, uid);
+            progressedInPass = true;
+          } catch (error) {
+            handleItemFailure(
+              error,
+              {
+                key: `product_patch:${id}`,
+                kind: 'product_patch',
+                itemId: id,
+                label: `Perubahan produk: ${product.nama}`,
+                reason: 'Perubahan produk ini belum berhasil dikirim. Silakan coba ulang.',
+                patchKeys: keys,
+              },
+              clearItem,
+            );
           }
-          const latestOb = readOutbox(uid);
-          const remaining = (latestOb.pendingProductPatches[id] ?? []).filter(
-            (k) => !keys.includes(k),
-          );
-          if (remaining.length > 0) {
-            latestOb.pendingProductPatches[id] = remaining;
-          } else {
-            delete latestOb.pendingProductPatches[id];
-          }
-          writeOutbox(latestOb, uid);
         }
       }
 
       const deltaEntries = Object.entries(ob.pendingProductStockDeltas);
-      if (deltaEntries.length > 0) {
+      if (deltaEntries.length > 0 && !isOfflineNow()) {
         for (const [productId, entry] of deltaEntries) {
+          if (isOfflineNow()) break;
           const deltaToFlush = entry.delta;
-          await applyProductStockDeltaDoc(uid, productId, entry.productName, deltaToFlush);
-          const latestOb = readOutbox(uid);
-          const current = latestOb.pendingProductStockDeltas[productId];
-          if (current) {
-            const remainingDelta = current.delta - deltaToFlush;
-            if (remainingDelta === 0) {
-              delete latestOb.pendingProductStockDeltas[productId];
-            } else {
-              latestOb.pendingProductStockDeltas[productId] = {
-                ...current,
-                delta: remainingDelta,
-              };
+          const clearItem = () => {
+            const latestOb = readOutbox(uid);
+            const current = latestOb.pendingProductStockDeltas[productId];
+            if (current) {
+              const remainingDelta = current.delta - deltaToFlush;
+              if (remainingDelta === 0) {
+                delete latestOb.pendingProductStockDeltas[productId];
+              } else {
+                latestOb.pendingProductStockDeltas[productId] = {
+                  ...current,
+                  delta: remainingDelta,
+                };
+              }
             }
+            writeOutbox(latestOb, uid);
+          };
+          try {
+            await applyProductStockDeltaDoc(uid, productId, entry.productName, deltaToFlush);
+            clearItem();
+            dismissSyncIssueAlert(`product_stock:${productId}`, uid);
+            progressedInPass = true;
+          } catch (error) {
+            handleItemFailure(
+              error,
+              {
+                key: `product_stock:${productId}`,
+                kind: 'product_stock',
+                itemId: productId,
+                label: `Stok produk: ${entry.productName}`,
+                reason: 'Perubahan stok belum berhasil dikirim. Silakan cek stok lalu coba ulang.',
+                stockDelta: {delta: deltaToFlush, productName: entry.productName},
+              },
+              clearItem,
+            );
           }
-          writeOutbox(latestOb, uid);
         }
       }
 
-      if (ob.upsertTransactionIds.length > 0) {
+      if (ob.upsertTransactionIds.length > 0 && !isOfflineNow()) {
         const txMap = new Map(snapshot.transactions.map((t) => [t.id, t]));
         const toUpsert = [...ob.upsertTransactionIds];
         for (const id of toUpsert) {
+          if (isOfflineNow()) break;
+          const clearItem = () => {
+            const latestOb = readOutbox(uid);
+            latestOb.upsertTransactionIds = latestOb.upsertTransactionIds.filter((u) => u !== id);
+            writeOutbox(latestOb, uid);
+          };
           const record = txMap.get(id);
-          if (record) {
-            await upsertTransactionDoc(uid, record);
+          if (!record) {
+            clearItem();
+            progressedInPass = true;
+            continue;
           }
-          const latestOb = readOutbox(uid);
-          latestOb.upsertTransactionIds = latestOb.upsertTransactionIds.filter((u) => u !== id);
-          writeOutbox(latestOb, uid);
+          try {
+            await upsertTransactionDoc(uid, record);
+            clearItem();
+            dismissSyncIssueAlert(`transaction:${id}`, uid);
+            progressedInPass = true;
+          } catch (error) {
+            handleItemFailure(
+              error,
+              {
+                key: `transaction:${id}`,
+                kind: 'transaction',
+                itemId: id,
+                label: `Nota: ${id}`,
+                reason: 'Nota ini belum berhasil terkirim ke cloud. Data lokal tetap aman, silakan coba ulang.',
+              },
+              clearItem,
+            );
+          }
         }
       }
 
-      if (ob.deleteSupplierIds.length > 0) {
+      if (ob.deleteSupplierIds.length > 0 && !isOfflineNow()) {
         const toDelete = [...ob.deleteSupplierIds];
         for (const id of toDelete) {
-          await deleteSupplierDoc(uid, id);
-          const latestOb = readOutbox(uid);
-          latestOb.deleteSupplierIds = latestOb.deleteSupplierIds.filter((d) => d !== id);
-          writeOutbox(latestOb, uid);
+          if (isOfflineNow()) break;
+          const clearItem = () => {
+            const latestOb = readOutbox(uid);
+            latestOb.deleteSupplierIds = latestOb.deleteSupplierIds.filter((d) => d !== id);
+            writeOutbox(latestOb, uid);
+          };
+          try {
+            await deleteSupplierDoc(uid, id);
+            clearItem();
+            dismissSyncIssueAlert(`supplier_delete:${id}`, uid);
+            progressedInPass = true;
+          } catch (error) {
+            handleItemFailure(
+              error,
+              {
+                key: `supplier_delete:${id}`,
+                kind: 'supplier_delete',
+                itemId: id,
+                label: `Hapus supplier (${id})`,
+                reason: 'Penghapusan supplier belum berhasil dikirim. Silakan coba ulang.',
+              },
+              clearItem,
+            );
+          }
         }
       }
 
-      if (ob.upsertSupplierIds.length > 0) {
+      if (ob.upsertSupplierIds.length > 0 && !isOfflineNow()) {
         const supplierMap = new Map((snapshot.suppliers ?? []).map((s) => [s.id, s]));
         const toUpsert = [...ob.upsertSupplierIds];
         for (const id of toUpsert) {
+          if (isOfflineNow()) break;
+          const clearItem = () => {
+            const latestOb = readOutbox(uid);
+            latestOb.upsertSupplierIds = latestOb.upsertSupplierIds.filter((u) => u !== id);
+            writeOutbox(latestOb, uid);
+          };
           const supplier = supplierMap.get(id);
-          if (supplier) {
-            await upsertSupplierDoc(uid, supplier);
+          if (!supplier) {
+            clearItem();
+            progressedInPass = true;
+            continue;
           }
-          const latestOb = readOutbox(uid);
-          latestOb.upsertSupplierIds = latestOb.upsertSupplierIds.filter((u) => u !== id);
-          writeOutbox(latestOb, uid);
+          try {
+            await upsertSupplierDoc(uid, supplier);
+            clearItem();
+            dismissSyncIssueAlert(`supplier:${id}`, uid);
+            progressedInPass = true;
+          } catch (error) {
+            handleItemFailure(
+              error,
+              {
+                key: `supplier:${id}`,
+                kind: 'supplier',
+                itemId: id,
+                label: `Supplier: ${supplier.nama}`,
+                reason: 'Data supplier belum berhasil dikirim. Silakan coba ulang.',
+              },
+              clearItem,
+            );
+          }
         }
       }
 
-      if (ob.upsertStockMovementIds.length > 0) {
+      if (ob.upsertStockMovementIds.length > 0 && !isOfflineNow()) {
         const movementMap = new Map((snapshot.stockMovements ?? []).map((m) => [m.id, m]));
         const toUpsert = [...ob.upsertStockMovementIds];
         for (const id of toUpsert) {
+          if (isOfflineNow()) break;
+          const clearItem = () => {
+            const latestOb = readOutbox(uid);
+            latestOb.upsertStockMovementIds = latestOb.upsertStockMovementIds.filter((u) => u !== id);
+            writeOutbox(latestOb, uid);
+          };
           const movement = movementMap.get(id);
-          if (movement) {
-            await createStockMovementDoc(uid, movement);
+          if (!movement) {
+            clearItem();
+            progressedInPass = true;
+            continue;
           }
-          const latestOb = readOutbox(uid);
-          latestOb.upsertStockMovementIds = latestOb.upsertStockMovementIds.filter((u) => u !== id);
-          writeOutbox(latestOb, uid);
+          try {
+            await createStockMovementDoc(uid, movement);
+            clearItem();
+            dismissSyncIssueAlert(`stock_movement:${id}`, uid);
+            progressedInPass = true;
+          } catch (error) {
+            handleItemFailure(
+              error,
+              {
+                key: `stock_movement:${id}`,
+                kind: 'stock_movement',
+                itemId: id,
+                label: `Riwayat stok: ${movement.productName}`,
+                reason: 'Catatan riwayat stok belum berhasil dikirim. Silakan coba ulang.',
+              },
+              clearItem,
+            );
+          }
         }
       }
 
-      if (isOwnerSecurityDirty(uid)) {
+      if (isOwnerSecurityDirty(uid) && !isOfflineNow()) {
         try {
           await syncOwnerSecurityWithCloud(uid);
         } catch {
           // Keep dirty flag so next sync retries
         }
       }
+
+      // Hindari loop kedua yang sia-sia bila tidak ada item berhasil di pass ini.
+      if (!progressedInPass && result.quarantinedCount === quarantinedBeforePass) {
+        break;
+      }
     }
+
+    return result;
   })();
 
   try {
-    await activeFlushPromise;
+    finalResult = await activeFlushPromise;
+    return finalResult;
   } finally {
     activeFlushPromise = null;
   }
@@ -2395,6 +2937,7 @@ export async function syncDeltaWithCloud(
     return {
       syncedAt: Date.now(),
       downloadedProducts: 0,
+      downloadedTransactions: 0,
       updatedSettings: null,
       staffList: null,
       priceChangedCount: 0,
@@ -2414,6 +2957,7 @@ export async function syncDeltaWithCloud(
     return {
       syncedAt: lastDeltaBeforeRun,
       downloadedProducts: 0,
+      downloadedTransactions: 0,
       updatedSettings: null,
       staffList: null,
       priceChangedCount: 0,
@@ -2426,6 +2970,7 @@ export async function syncDeltaWithCloud(
     return {
       syncedAt: lastDeltaBeforeRun ?? nowBeforeRun,
       downloadedProducts: 0,
+      downloadedTransactions: 0,
       updatedSettings: null,
       staffList: null,
       priceChangedCount: 0,
@@ -2436,8 +2981,10 @@ export async function syncDeltaWithCloud(
 
   activeDeltaPromise = (async () => {
     const uid = uidCheck;
+    let partialIssuesCount = 0;
     if (hasPendingCloudChanges(uid)) {
-      await flushPendingCloudChanges();
+      const flushResult = await flushPendingCloudChanges();
+      partialIssuesCount += flushResult.quarantinedCount;
     }
 
     const syncStartedAt = Date.now();
@@ -2447,6 +2994,11 @@ export async function syncDeltaWithCloud(
 
     const lastStaffDeltaAt = getScopedTimestamp(LAST_STAFF_DELTA_STORAGE_PREFIX, uid);
     const lastProfileCheckAt = getScopedTimestamp(LAST_PROFILE_CHECK_STORAGE_PREFIX, uid);
+    const lastTxServerUpdatedAt = getScopedTimestamp(LAST_TX_DELTA_STORAGE_PREFIX, uid);
+    const txSinceServerMs =
+      lastTxServerUpdatedAt !== null ? Math.max(0, lastTxServerUpdatedAt - 2000) : null;
+    const todayStartMs = getLocalTodayStartMs();
+
     const cachedStaff = loadCachedStaffList(uid);
     const shouldFullStaffFetch = lastStaffDeltaAt === null;
     const shouldCheckProfileAndStaffCount =
@@ -2454,14 +3006,18 @@ export async function syncDeltaWithCloud(
       lastProfileCheckAt === null ||
       syncStartedAt - lastProfileCheckAt >= PROFILE_STAFF_CHECK_INTERVAL_MS;
 
-    // Tarik hanya perubahan delta produk (clientUpdatedAt > cutoff) & staff (delta atau penuh saat belum ada cache).
-    // Profil toko & jumlah staff (deteksi hapus staff) hanya dibaca maksimal tiap 5 menit atau saat diminta.
-    // Sengaja TIDAK menarik transactions atau stock_movements untuk menghemat kuota baca.
+    // Tarik delta produk (clientUpdatedAt > cutoff), delta transaksi ringan
+    // (updatedAt server timestamp agar laba hari ini selalu sama di HP & Desktop),
+    // serta staff. Profil toko & jumlah staff dicek maksimal tiap 5 menit atau saat diminta.
     const productPromise = listUserSubcollection(uid, 'products', {
       sinceField: 'clientUpdatedAt',
       sinceMs: cutoffMs,
       exclusive: true,
     });
+
+    const txDeltaPromise = listTransactionsDelta(uid, txSinceServerMs, todayStartMs).catch(
+      () => null,
+    );
 
     const staffPromise: Promise<{mode: 'full' | 'delta'; list: StaffMemberRecord[]} | null> =
       shouldFullStaffFetch
@@ -2495,12 +3051,14 @@ export async function syncDeltaWithCloud(
           .catch(() => null)
       : Promise.resolve(null);
 
-    const [deltaProductMap, staffResult, storeSnap, userRootSnap] = await Promise.all([
-      productPromise,
-      staffPromise,
-      storePromise,
-      userRootPromise,
-    ]);
+    const [deltaProductMap, txDeltaResult, staffResult, storeSnap, userRootSnap] =
+      await Promise.all([
+        productPromise,
+        txDeltaPromise,
+        staffPromise,
+        storePromise,
+        userRootPromise,
+      ]);
 
     if (shouldCheckProfileAndStaffCount) {
       setScopedTimestamp(LAST_PROFILE_CHECK_STORAGE_PREFIX, syncStartedAt, uid);
@@ -2569,17 +3127,25 @@ export async function syncDeltaWithCloud(
       }
     }
 
-    // Hentikan lebih awal bila tidak ada perubahan produk dan tidak ada profil toko yang perlu dicek
+    const deltaTxMap = txDeltaResult?.map ?? null;
+    if (txDeltaResult && txDeltaResult.maxServerUpdatedAtMs !== null) {
+      setScopedTimestamp(LAST_TX_DELTA_STORAGE_PREFIX, txDeltaResult.maxServerUpdatedAtMs, uid);
+    }
+
+    // Hentikan lebih awal bila tidak ada perubahan produk, transaksi, dan tidak ada profil toko yang perlu dicek
     const hasStoreSnapToCheck = Boolean(storeSnap && storeSnap.exists());
-    if (deltaProductMap.size === 0 && !hasStoreSnapToCheck) {
+    const hasDeltaTx = Boolean(deltaTxMap && deltaTxMap.size > 0);
+    if (deltaProductMap.size === 0 && !hasDeltaTx && !hasStoreSnapToCheck) {
       setLastDeltaSyncAt(syncStartedAt, uid);
       return {
         syncedAt: syncStartedAt,
         downloadedProducts: 0,
+        downloadedTransactions: 0,
         updatedSettings: null,
         staffList: staffChanged ? nextStaffList : null,
         priceChangedCount: 0,
         priceChangedProducts: [],
+        partialIssuesCount,
       };
     }
 
@@ -2596,8 +3162,8 @@ export async function syncDeltaWithCloud(
       }
     }
 
-    // Hentikan lebih awal bila ternyata hanya profil toko yang dicek dan tidak ada perubahan produk maupun profil
-    if (deltaProductMap.size === 0) {
+    // Hentikan lebih awal bila tidak ada perubahan produk maupun transaksi
+    if (deltaProductMap.size === 0 && !hasDeltaTx) {
       if (settingsToApplyLocally) {
         await mergeCloudSnapshotIntoLocal(settingsToApplyLocally, [], [], [], []);
       }
@@ -2605,10 +3171,12 @@ export async function syncDeltaWithCloud(
       return {
         syncedAt: syncStartedAt,
         downloadedProducts: 0,
+        downloadedTransactions: 0,
         updatedSettings: settingsToApplyLocally,
         staffList: staffChanged ? nextStaffList : null,
         priceChangedCount: 0,
         priceChangedProducts: [],
+        partialIssuesCount,
       };
     }
 
@@ -2619,6 +3187,7 @@ export async function syncDeltaWithCloud(
       ...Object.keys(outboxAfterFlush.pendingProductPatches),
       ...Object.keys(outboxAfterFlush.pendingProductStockDeltas),
     ]);
+    const dirtyTxIds = new Set<string>(outboxAfterFlush.upsertTransactionIds);
 
     const localProductById = new Map<string, ProductItem>();
     for (const p of localSnapshot.products) {
@@ -2658,11 +3227,60 @@ export async function syncDeltaWithCloud(
       }
     }
 
-    if (settingsToApplyLocally || productsToDownload.length > 0) {
+    const txToDownload: TransactionRecord[] = [];
+    if (deltaTxMap && deltaTxMap.size > 0) {
+      const localTxById = new Map<string, TransactionRecord>();
+      for (const tx of localSnapshot.transactions) {
+        localTxById.set(sanitizeSafeId(tx.id), tx);
+      }
+
+      for (const [cloudId, cloudRaw] of deltaTxMap.entries()) {
+        const localTx = localTxById.get(cloudId);
+        if (!localTx) {
+          const parsed = parseCloudTransaction(cloudRaw);
+          if (parsed) txToDownload.push(parsed);
+          continue;
+        }
+        if (dirtyTxIds.has(localTx.id) || dirtyTxIds.has(cloudId)) continue;
+
+        if (cloudRaw.status === 'dibatalkan' && localTx.status !== 'dibatalkan') {
+          const parsed = parseCloudTransaction(cloudRaw);
+          if (parsed) txToDownload.push(parsed);
+          continue;
+        }
+
+        if (localTx.status === 'selesai' && cloudRaw.status === 'selesai') {
+          const localPayload = buildTransactionPayload(uid, localTx);
+          if (!isSameCloudTransaction(cloudRaw, localPayload)) {
+            const cloudCreatedAt =
+              typeof cloudRaw.clientCreatedAt === 'number' &&
+              Number.isFinite(cloudRaw.clientCreatedAt)
+                ? Math.round(cloudRaw.clientCreatedAt)
+                : 0;
+            const cloudTotal =
+              typeof cloudRaw.total === 'number' && Number.isFinite(cloudRaw.total)
+                ? Math.round(cloudRaw.total)
+                : 0;
+            recordTransactionReviewAlert(uid, {
+              txId: localPayload.id,
+              localCreatedAt: localPayload.clientCreatedAt,
+              cloudCreatedAt,
+              localTotal: localPayload.total,
+              cloudTotal,
+              detectedAt: Date.now(),
+              reason:
+                'Isi nota di perangkat ini berbeda dengan data yang sudah tersimpan. Penjualan tidak ditimpa otomatis, silakan periksa.',
+            });
+          }
+        }
+      }
+    }
+
+    if (settingsToApplyLocally || productsToDownload.length > 0 || txToDownload.length > 0) {
       await mergeCloudSnapshotIntoLocal(
         settingsToApplyLocally,
         productsToDownload,
-        [],
+        txToDownload,
         [],
         [],
       );
@@ -2673,10 +3291,12 @@ export async function syncDeltaWithCloud(
     return {
       syncedAt: syncStartedAt,
       downloadedProducts: productsToDownload.length,
+      downloadedTransactions: txToDownload.length,
       updatedSettings: settingsToApplyLocally,
       staffList: staffChanged ? nextStaffList : null,
       priceChangedCount: priceChangedProducts.length,
       priceChangedProducts,
+      partialIssuesCount,
     };
   })();
 
@@ -2752,7 +3372,8 @@ export async function syncAllWithCloud(options?: {
       };
     }
 
-    await flushPendingCloudChanges();
+    const flushResult = await flushPendingCloudChanges();
+    let partialIssuesCount = flushResult.quarantinedCount;
 
     const uid = user.uid;
     const syncStartedAt = Date.now();
@@ -2790,7 +3411,24 @@ export async function syncAllWithCloud(options?: {
     let settingsToApplyLocally: StoreSettings | null = null;
     if (!storeSnap.exists()) {
       if (hasConfiguredStoreSettings(latestLocalSettings)) {
-        await upsertStoreProfileDoc(uid, latestLocalSettings);
+        try {
+          await upsertStoreProfileDoc(uid, latestLocalSettings);
+        } catch (error) {
+          if (isPermissionError(error) && !isTransientAuthOrNetworkError(error)) {
+            recordSyncIssueAlert(uid, {
+              key: 'settings:store_profile',
+              kind: 'settings',
+              itemId: 'store_profile',
+              label: 'Profil & tampilan toko',
+              reason:
+                'Pengaturan toko belum bisa diunggah. Coba simpan ulang atau periksa ukuran logo/banner.',
+              detectedAt: Date.now(),
+            });
+            partialIssuesCount += 1;
+          } else {
+            throw error;
+          }
+        }
       }
     } else if (!outboxAfterFlush.settingsDirty) {
       const cloudSettings = parseCloudStoreSettings(storeSnap.data(), latestLocalSettings);
@@ -2799,19 +3437,40 @@ export async function syncAllWithCloud(options?: {
       const localHasCustomization = hasCustomStoreProfileData(latestLocalSettings);
       const cloudHasCustomization = hasCustomStoreProfileData(cloudSettings);
 
+      const tryUploadSettings = async () => {
+        try {
+          await upsertStoreProfileDoc(uid, latestLocalSettings);
+        } catch (error) {
+          if (isPermissionError(error) && !isTransientAuthOrNetworkError(error)) {
+            recordSyncIssueAlert(uid, {
+              key: 'settings:store_profile',
+              kind: 'settings',
+              itemId: 'store_profile',
+              label: 'Profil & tampilan toko',
+              reason:
+                'Pengaturan toko belum bisa diunggah. Coba simpan ulang atau periksa ukuran logo/banner.',
+              detectedAt: Date.now(),
+            });
+            partialIssuesCount += 1;
+          } else {
+            throw error;
+          }
+        }
+      };
+
       if (localHasCustomization && !cloudHasCustomization) {
-        await upsertStoreProfileDoc(uid, latestLocalSettings);
+        await tryUploadSettings();
       } else if (!localHasData && cloudHasData) {
         settingsToApplyLocally = cloudSettings;
       } else if (localHasData && !cloudHasData) {
-        await upsertStoreProfileDoc(uid, latestLocalSettings);
+        await tryUploadSettings();
       } else if (
         (latestLocalSettings.updatedAt === 0 && cloudSettings.updatedAt > 0) ||
         cloudSettings.updatedAt > latestLocalSettings.updatedAt
       ) {
         settingsToApplyLocally = cloudSettings;
       } else if (latestLocalSettings.updatedAt > cloudSettings.updatedAt) {
-        await upsertStoreProfileDoc(uid, latestLocalSettings);
+        await tryUploadSettings();
       }
     }
 
@@ -2862,6 +3521,14 @@ export async function syncAllWithCloud(options?: {
     const txToUpload: Array<{item: TransactionRecord; isNew: boolean}> = [];
     const localTxById = new Map<string, TransactionRecord>();
 
+    let maxTxServerUpdatedAtMs = getScopedTimestamp(LAST_TX_DELTA_STORAGE_PREFIX, uid);
+    for (const cloudRaw of cloudTxMap.values()) {
+      const serverMs = extractServerTimestampMs(cloudRaw, 'updatedAt');
+      if (serverMs !== null && (maxTxServerUpdatedAtMs === null || serverMs > maxTxServerUpdatedAtMs)) {
+        maxTxServerUpdatedAtMs = serverMs;
+      }
+    }
+
     for (const localTx of localSnapshot.transactions) {
       const safeId = sanitizeSafeId(localTx.id);
       localTxById.set(safeId, localTx);
@@ -2875,6 +3542,29 @@ export async function syncAllWithCloud(options?: {
       } else if (cloudRaw.status === 'dibatalkan' && localTx.status !== 'dibatalkan') {
         const parsed = parseCloudTransaction(cloudRaw);
         if (parsed) txToDownload.push(parsed);
+      } else if (localTx.status === 'selesai' && cloudRaw.status === 'selesai') {
+        const localPayload = buildTransactionPayload(uid, localTx);
+        if (!isSameCloudTransaction(cloudRaw, localPayload)) {
+          const cloudCreatedAt =
+            typeof cloudRaw.clientCreatedAt === 'number' &&
+            Number.isFinite(cloudRaw.clientCreatedAt)
+              ? Math.round(cloudRaw.clientCreatedAt)
+              : 0;
+          const cloudTotal =
+            typeof cloudRaw.total === 'number' && Number.isFinite(cloudRaw.total)
+              ? Math.round(cloudRaw.total)
+              : 0;
+          recordTransactionReviewAlert(uid, {
+            txId: localPayload.id,
+            localCreatedAt: localPayload.clientCreatedAt,
+            cloudCreatedAt,
+            localTotal: localPayload.total,
+            cloudTotal,
+            detectedAt: Date.now(),
+            reason:
+              'Isi nota di perangkat ini berbeda dengan data yang sudah tersimpan. Penjualan tidak ditimpa otomatis, silakan periksa.',
+          });
+        }
       }
     }
 
@@ -2957,7 +3647,7 @@ export async function syncAllWithCloud(options?: {
       );
     }
 
-    const productsPath = `users/${uid}/products`;
+    let uploadedProductsCount = 0;
     for (let i = 0; i < productsToUpload.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
       const chunk = productsToUpload.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
       const batch = writeBatch(db);
@@ -2980,15 +3670,40 @@ export async function syncAllWithCloud(options?: {
       }
       try {
         await batch.commit();
+        uploadedProductsCount += chunk.length;
       } catch (error) {
-        if (isPermissionError(error)) {
-          handleFirestoreError(error, OperationType.WRITE, productsPath);
+        if (!isPermissionError(error) && isTransientAuthOrNetworkError(error)) {
+          throw error;
         }
-        throw error;
+        // Fallback satu per satu agar satu produk bermasalah tidak menghalangi yang lain.
+        for (const entry of chunk) {
+          try {
+            await upsertProductDoc(
+              uid,
+              entry.item,
+              entry.isNew ? undefined : (Object.keys(entry.patch ?? {}) as ProductEditableKey[]),
+            );
+            uploadedProductsCount += 1;
+          } catch (itemErr) {
+            if (isPermissionError(itemErr) && !isTransientAuthOrNetworkError(itemErr)) {
+              recordSyncIssueAlert(uid, {
+                key: `product:${entry.item.id}`,
+                kind: 'product',
+                itemId: entry.item.id,
+                label: `Produk: ${entry.item.nama}`,
+                reason: 'Data produk ini belum berhasil dikirim. Periksa isi produk lalu coba ulang.',
+                detectedAt: Date.now(),
+              });
+              partialIssuesCount += 1;
+            } else {
+              throw itemErr;
+            }
+          }
+        }
       }
     }
 
-    const txPath = `users/${uid}/transactions`;
+    let uploadedTxCount = 0;
     for (let i = 0; i < txToUpload.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
       const chunk = txToUpload.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
       const batch = writeBatch(db);
@@ -3014,15 +3729,34 @@ export async function syncAllWithCloud(options?: {
       }
       try {
         await batch.commit();
+        uploadedTxCount += chunk.length;
       } catch (error) {
-        if (isPermissionError(error)) {
-          handleFirestoreError(error, OperationType.WRITE, txPath);
+        if (!isPermissionError(error) && isTransientAuthOrNetworkError(error)) {
+          throw error;
         }
-        throw error;
+        for (const entry of chunk) {
+          try {
+            await upsertTransactionDoc(uid, entry.item);
+            uploadedTxCount += 1;
+          } catch (itemErr) {
+            if (isPermissionError(itemErr) && !isTransientAuthOrNetworkError(itemErr)) {
+              recordSyncIssueAlert(uid, {
+                key: `transaction:${entry.item.id}`,
+                kind: 'transaction',
+                itemId: entry.item.id,
+                label: `Nota: ${entry.item.id}`,
+                reason: 'Nota ini belum berhasil terkirim ke cloud. Data lokal tetap aman, silakan coba ulang.',
+                detectedAt: Date.now(),
+              });
+              partialIssuesCount += 1;
+            } else {
+              throw itemErr;
+            }
+          }
+        }
       }
     }
 
-    const suppliersPath = `users/${uid}/suppliers`;
     for (let i = 0; i < suppliersToUpload.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
       const chunk = suppliersToUpload.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
       const batch = writeBatch(db);
@@ -3049,14 +3783,31 @@ export async function syncAllWithCloud(options?: {
       try {
         await batch.commit();
       } catch (error) {
-        if (isPermissionError(error)) {
-          handleFirestoreError(error, OperationType.WRITE, suppliersPath);
+        if (!isPermissionError(error) && isTransientAuthOrNetworkError(error)) {
+          throw error;
         }
-        throw error;
+        for (const entry of chunk) {
+          try {
+            await upsertSupplierDoc(uid, entry.item);
+          } catch (itemErr) {
+            if (isPermissionError(itemErr) && !isTransientAuthOrNetworkError(itemErr)) {
+              recordSyncIssueAlert(uid, {
+                key: `supplier:${entry.item.id}`,
+                kind: 'supplier',
+                itemId: entry.item.id,
+                label: `Supplier: ${entry.item.nama}`,
+                reason: 'Data supplier belum berhasil dikirim. Silakan coba ulang.',
+                detectedAt: Date.now(),
+              });
+              partialIssuesCount += 1;
+            } else {
+              throw itemErr;
+            }
+          }
+        }
       }
     }
 
-    const movementsPath = `users/${uid}/stock_movements`;
     for (let i = 0; i < movementsToUpload.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
       const chunk = movementsToUpload.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
       const batch = writeBatch(db);
@@ -3070,25 +3821,47 @@ export async function syncAllWithCloud(options?: {
       try {
         await batch.commit();
       } catch (error) {
-        if (isPermissionError(error)) {
-          handleFirestoreError(error, OperationType.CREATE, movementsPath);
+        if (!isPermissionError(error) && isTransientAuthOrNetworkError(error)) {
+          throw error;
         }
-        throw error;
+        for (const item of chunk) {
+          try {
+            await createStockMovementDoc(uid, item);
+          } catch (itemErr) {
+            if (isPermissionError(itemErr) && !isTransientAuthOrNetworkError(itemErr)) {
+              recordSyncIssueAlert(uid, {
+                key: `stock_movement:${item.id}`,
+                kind: 'stock_movement',
+                itemId: item.id,
+                label: `Riwayat stok: ${item.productName}`,
+                reason: 'Catatan riwayat stok belum berhasil dikirim. Silakan coba ulang.',
+                detectedAt: Date.now(),
+              });
+              partialIssuesCount += 1;
+            } else {
+              throw itemErr;
+            }
+          }
+        }
       }
     }
 
     const syncedAt = syncStartedAt;
     setLastCloudSyncAt(syncedAt, uid);
     setLastDeltaSyncAt(syncedAt, uid);
+    if (maxTxServerUpdatedAtMs !== null) {
+      setScopedTimestamp(LAST_TX_DELTA_STORAGE_PREFIX, maxTxServerUpdatedAtMs, uid);
+    }
     markOnlineVerified();
 
     return {
       syncedAt,
-      uploadedProducts: productsToUpload.length,
+      uploadedProducts: uploadedProductsCount,
       downloadedProducts: productsToDownload.length,
-      uploadedTransactions: txToUpload.length,
+      uploadedTransactions: uploadedTxCount,
       downloadedTransactions: txToDownload.length,
       updatedSettings: settingsToApplyLocally,
+      partialIssuesCount,
     };
   })();
 
@@ -3123,8 +3896,8 @@ export async function processLocalChangeForCloud(event: LocalChangeEvent): Promi
   }
 
   try {
-    await flushPendingCloudChanges();
-    return true;
+    const flushResult = await flushPendingCloudChanges();
+    return !flushResult.hadFailures && flushResult.quarantinedCount === 0;
   } catch {
     // Tetap simpan dalam antrean outbox untuk dicoba ulang saat koneksi stabil
     return false;

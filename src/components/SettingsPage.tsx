@@ -66,10 +66,14 @@ import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {recordBackupCompleted} from '../utils/storagePersistence';
 import {
   checkIsAdmin,
+  dismissSyncIssueAlert,
   dismissTransactionReviewAlert,
   getTrialDaysRemaining,
   getTrialStatus,
+  loadSyncIssueAlerts,
   loadTransactionReviewAlerts,
+  requeueAllSyncIssueAlerts,
+  type SyncIssueAlert,
   type TransactionReviewAlert,
 } from '../db/firebaseSync';
 import {saveLegalConsent, type LegalDocType} from '../config/hukum';
@@ -264,6 +268,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [txReviewAlerts, setTxReviewAlerts] = useState<TransactionReviewAlert[]>(() =>
     loadTransactionReviewAlerts(firebaseUser?.uid ?? null),
   );
+  const [syncIssueAlerts, setSyncIssueAlerts] = useState<SyncIssueAlert[]>(() =>
+    loadSyncIssueAlerts(firebaseUser?.uid ?? null),
+  );
   const [activeSection, setActiveSection] = useState<
     | 'profil'
     | 'operasional'
@@ -389,7 +396,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   useEffect(() => {
     setTxReviewAlerts(loadTransactionReviewAlerts(firebaseUser?.uid ?? null));
-  }, [firebaseUser?.uid, lastCloudSyncAt, lastDeltaSyncAt]);
+    setSyncIssueAlerts(loadSyncIssueAlerts(firebaseUser?.uid ?? null));
+  }, [firebaseUser?.uid, lastCloudSyncAt, lastDeltaSyncAt, isSyncingCloud]);
 
   useEffect(() => {
     if (!isProfileDirtyRef.current) {
@@ -2462,6 +2470,58 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             className="min-h-[44px] px-3 rounded-lg bg-surface-subtle border border-line text-xs font-bold text-ink hover:bg-surface transition-colors shrink-0 cursor-pointer"
                           >
                             Tandai selesai
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {!isStaffSession && hasFullAccess && syncIssueAlerts.length > 0 && (
+                  <div
+                    role="alert"
+                    className="rounded-xl bg-warn-bg border border-warn-line p-3.5 space-y-2.5"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-warn-fg">
+                        Ada {syncIssueAlerts.length} data yang belum terkirim
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          requeueAllSyncIssueAlerts(firebaseUser?.uid ?? null);
+                          setSyncIssueAlerts(loadSyncIssueAlerts(firebaseUser?.uid ?? null));
+                          onSyncCloudNow?.();
+                        }}
+                        disabled={isSyncingCloud}
+                        className="min-h-[40px] px-3 rounded-lg bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover disabled:opacity-60 transition-colors shrink-0 cursor-pointer"
+                      >
+                        Coba Kirim Ulang
+                      </button>
+                    </div>
+                    <ul className="space-y-2">
+                      {syncIssueAlerts.map((alert) => (
+                        <li
+                          key={alert.key}
+                          className="rounded-lg bg-surface border border-warn-line/60 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="text-xs font-bold text-ink break-words">
+                              {alert.label}
+                            </p>
+                            <p className="text-xs text-muted leading-snug">
+                              {alert.reason}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              dismissSyncIssueAlert(alert.key, firebaseUser?.uid ?? null);
+                              setSyncIssueAlerts(loadSyncIssueAlerts(firebaseUser?.uid ?? null));
+                            }}
+                            className="min-h-[40px] px-3 rounded-lg bg-surface-subtle border border-line text-xs font-bold text-ink hover:bg-surface transition-colors shrink-0 cursor-pointer"
+                          >
+                            Tutup
                           </button>
                         </li>
                       ))}

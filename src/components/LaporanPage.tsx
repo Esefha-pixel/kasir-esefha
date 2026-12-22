@@ -15,6 +15,7 @@ interface LaporanPageProps {
   activeCashier?: ActiveCashierSession;
   isBusinessTier?: boolean;
   ownerUid?: string | null;
+  dataRefreshNonce?: number;
   subTabRequest?: {tab: LaporanSubTab; nonce: number} | null;
   onConsumeSubTabRequest?: () => void;
   onLoadOlderTransactions?: () => Promise<number>;
@@ -29,6 +30,7 @@ export const LaporanPage: React.FC<LaporanPageProps> = ({
   activeCashier,
   isBusinessTier = false,
   ownerUid = null,
+  dataRefreshNonce = 0,
   subTabRequest = null,
   onConsumeSubTabRequest,
   onLoadOlderTransactions,
@@ -96,6 +98,7 @@ export const LaporanPage: React.FC<LaporanPageProps> = ({
             displayStyle={displayStyle}
             isBusinessTier={isBusinessTier}
             ownerUid={ownerUid}
+            dataRefreshNonce={dataRefreshNonce}
             onOpenHistory={(mode = 'semua') => {
               setHistoryDateRequest({mode, nonce: Date.now()});
               setSubTab('riwayat');

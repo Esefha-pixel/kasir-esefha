@@ -41,6 +41,7 @@ export type InsightSubTab = 'stok' | 'pelanggan' | 'waktu' | 'tim';
 
 interface InsightPageProps {
   settings: StoreSettings;
+  dataRefreshNonce?: number;
   subTabRequest?: {tab: InsightSubTab; nonce: number} | null;
   onConsumeSubTabRequest?: () => void;
   onRestockProduct?: (productId: string) => void;
@@ -118,6 +119,7 @@ function getCustomerStatusBadge(status: PelangganStatus): {
 
 export const InsightPage: React.FC<InsightPageProps> = ({
   settings,
+  dataRefreshNonce = 0,
   subTabRequest = null,
   onConsumeSubTabRequest,
   onRestockProduct,
@@ -159,7 +161,7 @@ export const InsightPage: React.FC<InsightPageProps> = ({
 
   useEffect(() => {
     void loadAll();
-  }, [loadAll]);
+  }, [loadAll, dataRefreshNonce]);
 
   const radarStok = useMemo(
     () => hitungRadarStok(products, transactions, 30),

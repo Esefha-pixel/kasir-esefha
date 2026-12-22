@@ -27,6 +27,7 @@ interface BerandaPageProps {
   displayStyle?: DisplayStylePreference;
   activeCashier: ActiveCashierSession;
   isBusinessTier?: boolean;
+  dataRefreshNonce?: number;
   onGoToKasir: () => void;
   onGoToProducts: () => void;
   onOpenAddProduct: () => void;
@@ -52,6 +53,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   settings,
   activeCashier,
   isBusinessTier = false,
+  dataRefreshNonce = 0,
   onGoToKasir,
   onGoToProducts,
   onOpenAddProduct,
@@ -92,7 +94,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
   useEffect(() => {
     void refreshData();
-  }, [refreshData]);
+  }, [refreshData, dataRefreshNonce]);
 
   const activeShift = useMemo(
     () => shifts.find((s) => s.status === 'open') ?? null,
