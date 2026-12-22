@@ -211,6 +211,7 @@ export interface TransactionRecord {
 
 export interface CreateTransactionInput {
   id: string;
+  createdAt?: number;
   items: Array<{
     productId: string;
     qty: number;
@@ -571,15 +572,33 @@ function generateUniqueId(prefix: string): string {
 }
 
 const SAFE_NOTA_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const DEVICE_NOTA_CODE_STORAGE_KEY = 'kasir_esefha_device_nota_code_v1';
+const SAFE_NOTA_CODE_REGEX = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{2}$/;
+const SAFE_ID_RULE_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+const NEW_NOTA_ID_REGEX = /^MN(\d{6})-[A-Z0-9]{2}-(\d+)-[A-Z0-9]{4}$/;
+const LEGACY_NOTA_ID_REGEX = /^MN(\d{4})-(\d+)-[A-Z0-9]{2}$/;
+const MAX_TRANSACTION_ID_ATTEMPTS = 5;
 
-function getLocalNotaDateParts(now = new Date()): {dateKey: string; ddmm: string} {
-  const y = now.getFullYear();
+let demoDeviceNotaCode: string | null = null;
+
+function getLocalNotaDateParts(now = new Date()): {
+  dateKey: string;
+  yymmdd: string;
+  ddmm: string;
+} {
+  const fullYear = now.getFullYear();
+  const yy = String(fullYear % 100).padStart(2, '0');
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return {
-    dateKey: `${y}-${m}-${d}`,
+    dateKey: `${fullYear}-${m}-${d}`,
+    yymmdd: `${yy}${m}${d}`,
     ddmm: `${d}${m}`,
   };
+}
+
+export function isValidTransactionId(id: string): boolean {
+  return typeof id === 'string' && SAFE_ID_RULE_REGEX.test(id);
 }
 
 function getNotaSequenceStorageKey(): string {
@@ -618,35 +637,84 @@ function readCurrentDailySeq(dateKey: string): number {
   return 0;
 }
 
-function advanceDailyTransactionSeq(committedTxId: string): void {
-  const {dateKey, ddmm} = getLocalNotaDateParts();
-  const current = readCurrentDailySeq(dateKey);
-  let next = current + 1;
-
-  const match = new RegExp(`^MN${ddmm}-(\\d+)-[A-Z0-9]{2}$`).exec(committedTxId);
-  if (match) {
-    const parsedSeq = Number.parseInt(match[1], 10);
-    if (Number.isFinite(parsedSeq) && parsedSeq > current) {
-      next = parsedSeq;
-    }
-  }
-
+function writeDailySeq(dateKey: string, seq: number): void {
+  const safeSeq = Math.max(0, Math.trunc(seq));
   if (isDemoStorageMode()) {
-    demoDailyTxSeq = {dateKey, seq: next};
+    demoDailyTxSeq = {dateKey, seq: safeSeq};
     return;
   }
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(
       getNotaSequenceStorageKey(),
-      JSON.stringify({dateKey, seq: next}),
+      JSON.stringify({dateKey, seq: safeSeq}),
     );
   } catch {
     // ignore storage quota/write error
   }
 }
 
-function generateSafeNotaSuffix(length = 2): string {
+export function parseDailyNotaSequence(
+  txId: string,
+  now = new Date(),
+  txCreatedAt?: number,
+): number | null {
+  if (typeof txId !== 'string' || !txId) return null;
+  const {yymmdd, ddmm} = getLocalNotaDateParts(now);
+
+  const newMatch = NEW_NOTA_ID_REGEX.exec(txId);
+  if (newMatch) {
+    if (newMatch[1] !== yymmdd) return null;
+    const parsedSeq = Number.parseInt(newMatch[2], 10);
+    return Number.isFinite(parsedSeq) && parsedSeq >= 0 ? parsedSeq : null;
+  }
+
+  const legacyMatch = LEGACY_NOTA_ID_REGEX.exec(txId);
+  if (legacyMatch) {
+    if (legacyMatch[1] !== ddmm) return null;
+    if (typeof txCreatedAt === 'number' && Number.isFinite(txCreatedAt)) {
+      if (new Date(txCreatedAt).getFullYear() !== now.getFullYear()) return null;
+    }
+    const parsedSeq = Number.parseInt(legacyMatch[2], 10);
+    return Number.isFinite(parsedSeq) && parsedSeq >= 0 ? parsedSeq : null;
+  }
+
+  return null;
+}
+
+function advanceDailyTransactionSeq(committedTxId: string, txCreatedAt?: number): void {
+  const now = new Date();
+  const {dateKey} = getLocalNotaDateParts(now);
+  const current = readCurrentDailySeq(dateKey);
+  let next = current + 1;
+
+  const parsedSeq = parseDailyNotaSequence(committedTxId, now, txCreatedAt);
+  if (parsedSeq !== null && parsedSeq > current) {
+    next = parsedSeq;
+  }
+
+  writeDailySeq(dateKey, next);
+}
+
+export function recalculateDailySeqFromTransactions(
+  transactions: TransactionRecord[],
+  now = new Date(),
+): number {
+  const {dateKey} = getLocalNotaDateParts(now);
+  let maxSeq = 0;
+  for (const tx of transactions) {
+    const parsedSeq = parseDailyNotaSequence(tx.id, now, tx.createdAt);
+    if (parsedSeq !== null && parsedSeq > maxSeq) {
+      maxSeq = parsedSeq;
+    }
+  }
+  const current = readCurrentDailySeq(dateKey);
+  const finalSeq = Math.max(current, maxSeq);
+  writeDailySeq(dateKey, finalSeq);
+  return finalSeq;
+}
+
+function generateSafeNotaSuffix(length = 4): string {
   let out = '';
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
     const bytes = new Uint8Array(length);
@@ -662,16 +730,91 @@ function generateSafeNotaSuffix(length = 2): string {
   return out;
 }
 
-export function getNotaDatePrefix(now = new Date()): string {
-  return `MN${getLocalNotaDateParts(now).ddmm}-`;
+export function getOrCreateDeviceNotaCode(): string {
+  if (isDemoStorageMode()) {
+    if (!demoDeviceNotaCode || !SAFE_NOTA_CODE_REGEX.test(demoDeviceNotaCode)) {
+      demoDeviceNotaCode = generateSafeNotaSuffix(2);
+    }
+    return demoDeviceNotaCode;
+  }
+  if (typeof window === 'undefined') {
+    return generateSafeNotaSuffix(2);
+  }
+  try {
+    const existing = window.localStorage.getItem(DEVICE_NOTA_CODE_STORAGE_KEY);
+    if (existing && SAFE_NOTA_CODE_REGEX.test(existing)) {
+      return existing;
+    }
+  } catch {
+    // ignore storage read error
+  }
+  const created = generateSafeNotaSuffix(2);
+  try {
+    window.localStorage.setItem(DEVICE_NOTA_CODE_STORAGE_KEY, created);
+  } catch {
+    // ignore storage write error
+  }
+  return created;
 }
 
-export function createTransactionId(): string {
-  const {dateKey, ddmm} = getLocalNotaDateParts();
-  const nextSeq = readCurrentDailySeq(dateKey) + 1;
+function aggregateInputItems(
+  items: CreateTransactionInput['items'],
+): Map<string, number> {
+  const aggregated = new Map<string, number>();
+  for (const line of items) {
+    const qty = Math.trunc(line.qty);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new Error('Jumlah produk harus lebih dari nol.');
+    }
+    aggregated.set(line.productId, (aggregated.get(line.productId) ?? 0) + qty);
+  }
+  return aggregated;
+}
+
+function isSameTransactionPayload(
+  existing: TransactionRecord,
+  aggregated: Map<string, number>,
+  input: CreateTransactionInput,
+): boolean {
+  if (typeof input.createdAt === 'number' && Number.isFinite(input.createdAt)) {
+    if (Math.round(existing.createdAt) !== Math.round(input.createdAt)) return false;
+  }
+  if (existing.metodePembayaran !== input.metodePembayaran) return false;
+  if (Math.round(existing.diskon) !== Math.max(0, Math.round(input.diskon))) return false;
+  if (input.metodePembayaran === 'tunai') {
+    if (Math.round(existing.jumlahBayar) !== Math.max(0, Math.round(input.jumlahBayar))) {
+      return false;
+    }
+  }
+  if ((existing.staffId ?? null) !== (input.staffId ?? null)) return false;
+  if ((existing.customerId ?? null) !== (input.customerId ?? null)) return false;
+  if ((existing.shiftId ?? null) !== (input.shiftId ?? null)) return false;
+
+  const existingAgg = new Map<string, number>();
+  for (const item of existing.items) {
+    existingAgg.set(item.productId, (existingAgg.get(item.productId) ?? 0) + Math.trunc(item.qty));
+  }
+  if (existingAgg.size !== aggregated.size) return false;
+  for (const [productId, qty] of aggregated.entries()) {
+    if (existingAgg.get(productId) !== qty) return false;
+  }
+  return true;
+}
+
+export function getNotaDatePrefix(now = new Date()): string {
+  return `MN${getLocalNotaDateParts(now).yymmdd}-`;
+}
+
+export function createTransactionId(now = new Date(), seqOverride?: number): string {
+  const {dateKey, yymmdd} = getLocalNotaDateParts(now);
+  const deviceCode = getOrCreateDeviceNotaCode();
+  const nextSeq =
+    typeof seqOverride === 'number' && Number.isFinite(seqOverride) && seqOverride > 0
+      ? Math.trunc(seqOverride)
+      : readCurrentDailySeq(dateKey) + 1;
   const seqStr = String(nextSeq).padStart(3, '0');
-  const suffix = generateSafeNotaSuffix(2);
-  return `MN${ddmm}-${seqStr}-${suffix}`;
+  const suffix = generateSafeNotaSuffix(4);
+  return `MN${yymmdd}-${deviceCode}-${seqStr}-${suffix}`;
 }
 
 export async function loadProducts(): Promise<ProductItem[]> {
@@ -860,26 +1003,37 @@ export async function createTransaction(
   if (!input.items.length) {
     throw new Error('Keranjang masih kosong.');
   }
+  const aggregated = aggregateInputItems(input.items);
 
   if (isDemoStorageMode()) {
     deleteLegacyDemoIndexedDb();
-    const existing = demoMemoryDb.transactions.get(input.id);
-    if (existing) {
-      return existing;
+    let candidateId = isValidTransactionId(input.id) ? input.id : createTransactionId();
+    let resolvedUnique = false;
+
+    for (let attempt = 0; attempt < MAX_TRANSACTION_ID_ATTEMPTS; attempt += 1) {
+      const existing = demoMemoryDb.transactions.get(candidateId);
+      if (!existing) {
+        resolvedUnique = true;
+        break;
+      }
+      if (attempt === 0 && isSameTransactionPayload(existing, aggregated, input)) {
+        return existing;
+      }
+      if (attempt < MAX_TRANSACTION_ID_ATTEMPTS - 1) {
+        candidateId = createTransactionId();
+      }
     }
+
+    if (!resolvedUnique) {
+      throw new Error(
+        'Nomor transaksi bertabrakan setelah 5 kali percobaan. Transaksi belum tersimpan, silakan coba lagi.',
+      );
+    }
+
     if (demoMemoryDb.transactions.size >= DEMO_LIMITS.MAX_TRANSACTIONS) {
       throw new Error(
         `Batas mode demo tercapai (maksimal ${DEMO_LIMITS.MAX_TRANSACTIONS} transaksi). Silakan login dengan Google untuk membuka akses penuh.`,
       );
-    }
-
-    const aggregated = new Map<string, number>();
-    for (const line of input.items) {
-      const qty = Math.trunc(line.qty);
-      if (!Number.isFinite(qty) || qty <= 0) {
-        throw new Error('Jumlah produk harus lebih dari nol.');
-      }
-      aggregated.set(line.productId, (aggregated.get(line.productId) ?? 0) + qty);
     }
 
     const lineItems: TransactionLineItem[] = [];
@@ -911,7 +1065,7 @@ export async function createTransaction(
           delta: -qty,
           stokSebelum: before,
           stokSesudah: after,
-          catatan: `Penjualan ${input.id}`,
+          catatan: `Penjualan ${candidateId}`,
           createdAt: nowTs,
         });
       }
@@ -944,9 +1098,12 @@ export async function createTransaction(
       kembalian = jumlahBayar - total;
     }
 
-    const now = Date.now();
+    const now =
+      typeof input.createdAt === 'number' && Number.isFinite(input.createdAt)
+        ? Math.round(input.createdAt)
+        : Date.now();
     const record: TransactionRecord = {
-      id: input.id,
+      id: candidateId,
       createdAt: now,
       items: lineItems,
       subtotal,
@@ -973,7 +1130,7 @@ export async function createTransaction(
       demoMemoryDb.stockMovements.set(movement.id, movement);
     }
     demoMemoryDb.transactions.set(record.id, record);
-    advanceDailyTransactionSeq(record.id);
+    advanceDailyTransactionSeq(record.id, record.createdAt);
 
     emitLocalChange({
       type: 'transaction_create',
@@ -1025,35 +1182,14 @@ export async function createTransaction(
       db.close();
     };
 
-    // Idempotency guard: if transaction ID already exists, do not save twice or deduct stock twice
-    const existingReq = txStore.get(input.id);
-    existingReq.onerror = () => fail('Gagal memeriksa ID transaksi.');
-    existingReq.onsuccess = () => {
-      const existing = existingReq.result as TransactionRecord | undefined;
-      if (existing) {
-        settled = true;
-        resolve(existing);
-        return;
-      }
+    const startProcessing = (finalTxId: string) => {
+      const entries = Array.from(aggregated.entries());
+      const lineItems: TransactionLineItem[] = [];
+      const productsToUpdate: ProductItem[] = [];
+      const movementsToCreate: StockMovementItem[] = [];
+      let index = 0;
 
-      const startProcessing = () => {
-        const aggregated = new Map<string, number>();
-        for (const line of input.items) {
-          const qty = Math.trunc(line.qty);
-          if (!Number.isFinite(qty) || qty <= 0) {
-            fail('Jumlah produk harus lebih dari nol.');
-            return;
-          }
-          aggregated.set(line.productId, (aggregated.get(line.productId) ?? 0) + qty);
-        }
-
-        const entries = Array.from(aggregated.entries());
-        const lineItems: TransactionLineItem[] = [];
-        const productsToUpdate: ProductItem[] = [];
-        const movementsToCreate: StockMovementItem[] = [];
-        let index = 0;
-
-        const processNext = () => {
+      const processNext = () => {
         if (index >= entries.length) {
           const subtotal = lineItems.reduce((sum, item) => sum + item.subtotal, 0);
           const rawDiscount = Math.max(0, Math.round(input.diskon));
@@ -1072,9 +1208,12 @@ export async function createTransaction(
             kembalian = jumlahBayar - total;
           }
 
-          const now = Date.now();
+          const now =
+            typeof input.createdAt === 'number' && Number.isFinite(input.createdAt)
+              ? Math.round(input.createdAt)
+              : Date.now();
           const record: TransactionRecord = {
-            id: input.id,
+            id: finalTxId,
             createdAt: now,
             items: lineItems,
             subtotal,
@@ -1106,7 +1245,7 @@ export async function createTransaction(
           putTxReq.onerror = () => fail('Gagal menyimpan transaksi ke IndexedDB.');
           putTxReq.onsuccess = () => {
             settled = true;
-            advanceDailyTransactionSeq(record.id);
+            advanceDailyTransactionSeq(record.id, record.createdAt);
             emitLocalChange({
               type: 'transaction_create',
               transaction: record,
@@ -1151,7 +1290,7 @@ export async function createTransaction(
               delta: -qty,
               stokSebelum: before,
               stokSesudah: after,
-              catatan: `Penjualan ${input.id}`,
+              catatan: `Penjualan ${finalTxId}`,
               createdAt: nowTs,
             });
           }
@@ -1178,6 +1317,7 @@ export async function createTransaction(
       processNext();
     };
 
+    const beginWithUniqueId = (finalTxId: string) => {
       if (!isUserLoggedIn()) {
         const countReq = txStore.count();
         countReq.onerror = () => fail('Gagal memeriksa batas transaksi demo.');
@@ -1188,12 +1328,42 @@ export async function createTransaction(
             );
             return;
           }
-          startProcessing();
+          startProcessing(finalTxId);
         };
       } else {
-        startProcessing();
+        startProcessing(finalTxId);
       }
     };
+
+    // Idempotency & collision guard:
+    // - Jika ID sudah ada dengan isi SAMA (pengiriman ulang transaksi yang sama), kembalikan tanpa memotong stok lagi.
+    // - Jika ID sudah ada dengan isi BERBEDA (bentrok), buat ID baru lalu coba simpan hingga 5 kali percobaan.
+    const tryCandidate = (candidateId: string, attempt: number) => {
+      const existingReq = txStore.get(candidateId);
+      existingReq.onerror = () => fail('Gagal memeriksa ID transaksi.');
+      existingReq.onsuccess = () => {
+        const existing = existingReq.result as TransactionRecord | undefined;
+        if (!existing) {
+          beginWithUniqueId(candidateId);
+          return;
+        }
+        if (attempt === 0 && isSameTransactionPayload(existing, aggregated, input)) {
+          settled = true;
+          resolve(existing);
+          return;
+        }
+        if (attempt + 1 >= MAX_TRANSACTION_ID_ATTEMPTS) {
+          fail(
+            'Nomor transaksi bertabrakan setelah 5 kali percobaan. Transaksi belum tersimpan, silakan coba lagi.',
+          );
+          return;
+        }
+        tryCandidate(createTransactionId(), attempt + 1);
+      };
+    };
+
+    const initialId = isValidTransactionId(input.id) ? input.id : createTransactionId();
+    tryCandidate(initialId, 0);
   });
 }
 
@@ -2353,6 +2523,7 @@ export async function restoreAllDataSnapshot(
     demoMemoryDb.stockMovements = new Map((snapshot.stockMovements ?? []).map((m) => [m.id, m]));
     demoMemoryDb.shifts = new Map((snapshot.shifts ?? []).map((s) => [s.id, s]));
     demoMemoryDb.customers = new Map((snapshot.customers ?? []).map((c) => [c.id, c]));
+    recalculateDailySeqFromTransactions(snapshot.transactions);
     emitLocalChange({type: 'restore', snapshot});
     return demoMemoryDb.settings;
   }
@@ -2406,6 +2577,7 @@ export async function restoreAllDataSnapshot(
       db.close();
       if (!settled) {
         settled = true;
+        recalculateDailySeqFromTransactions(snapshot.transactions);
         emitLocalChange({type: 'restore', snapshot});
         resolve(snapshot.settings);
       }

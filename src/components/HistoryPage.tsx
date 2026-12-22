@@ -60,21 +60,21 @@ const HISTORY_ROW_METRICS: Record<
   {height: number; rowClass: string; titleClass: string; metaClass: string}
 > = {
   ringkas: {
-    height: 56,
-    rowClass: 'h-[56px] px-2.5 py-1.5',
-    titleClass: 'font-kasir-num text-[13px] font-bold text-ink truncate leading-tight',
+    height: 58,
+    rowClass: 'min-h-[58px] px-2.5 py-1.5',
+    titleClass: 'font-kasir-num text-[12px] font-bold text-ink break-all leading-tight',
     metaClass: 'mt-0.5 text-[11px] text-muted truncate leading-tight',
   },
   nyaman: {
-    height: 66,
-    rowClass: 'h-[66px] px-3 py-2',
-    titleClass: 'font-kasir-num text-sm font-bold text-ink truncate leading-tight',
+    height: 68,
+    rowClass: 'min-h-[68px] px-3 py-2',
+    titleClass: 'font-kasir-num text-[13px] font-bold text-ink break-all leading-tight',
     metaClass: 'mt-1 text-[11px] text-muted truncate leading-tight',
   },
   besar: {
-    height: 80,
-    rowClass: 'h-[80px] px-3.5 py-2.5',
-    titleClass: 'font-kasir-num text-base font-bold text-ink truncate leading-tight',
+    height: 82,
+    rowClass: 'min-h-[82px] px-3.5 py-2.5',
+    titleClass: 'font-kasir-num text-sm font-bold text-ink break-all leading-tight',
     metaClass: 'mt-1.5 text-xs text-muted truncate leading-tight',
   },
 };
@@ -396,7 +396,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           type="search"
           value={searchId}
           onChange={(e) => setSearchId(e.target.value)}
-          placeholder="Cari nomor nota (misal: MN2212-001 atau TRX-...)"
+          placeholder="Cari nomor nota (misal: 4PQ9, 001, atau MN261222)"
           aria-label="Cari nomor transaksi"
           className="w-full ui-btn rounded-xl bg-surface border border-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] pl-10 pr-11 py-2 text-sm text-ink placeholder:text-muted/75 focus:outline-2 focus:outline-accent transition-colors"
         />
@@ -565,8 +565,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                   role="row"
                   className={`grid ${
                     canViewCashier
-                      ? 'grid-cols-[minmax(145px,1.25fr)_minmax(160px,1.35fr)_minmax(115px,1fr)_minmax(110px,0.9fr)_minmax(100px,0.85fr)_minmax(125px,1fr)_minmax(122px,1fr)_104px]'
-                      : 'grid-cols-[minmax(155px,1.35fr)_minmax(175px,1.45fr)_minmax(115px,0.95fr)_minmax(105px,0.9fr)_minmax(130px,1.05fr)_minmax(126px,1.05fr)_104px]'
+                      ? 'grid-cols-[minmax(205px,1.5fr)_minmax(155px,1.25fr)_minmax(105px,0.9fr)_minmax(105px,0.85fr)_minmax(96px,0.8fr)_minmax(120px,0.95fr)_minmax(118px,0.95fr)_104px]'
+                      : 'grid-cols-[minmax(210px,1.55fr)_minmax(170px,1.35fr)_minmax(110px,0.9fr)_minmax(100px,0.85fr)_minmax(125px,1fr)_minmax(120px,1fr)_104px]'
                   } h-[44px] items-center text-xs font-bold uppercase tracking-wider text-muted`}
                 >
                   {(
@@ -643,8 +643,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                       style={{height: `${rowHeight}px`}}
                       className={`grid ${
                         canViewCashier
-                          ? 'grid-cols-[minmax(145px,1.25fr)_minmax(160px,1.35fr)_minmax(115px,1fr)_minmax(110px,0.9fr)_minmax(100px,0.85fr)_minmax(125px,1fr)_minmax(122px,1fr)_104px]'
-                          : 'grid-cols-[minmax(155px,1.35fr)_minmax(175px,1.45fr)_minmax(115px,0.95fr)_minmax(105px,0.9fr)_minmax(130px,1.05fr)_minmax(126px,1.05fr)_104px]'
+                          ? 'grid-cols-[minmax(205px,1.5fr)_minmax(155px,1.25fr)_minmax(105px,0.9fr)_minmax(105px,0.85fr)_minmax(96px,0.8fr)_minmax(120px,0.95fr)_minmax(118px,0.95fr)_104px]'
+                          : 'grid-cols-[minmax(210px,1.55fr)_minmax(170px,1.35fr)_minmax(110px,0.9fr)_minmax(100px,0.85fr)_minmax(125px,1fr)_minmax(120px,1fr)_104px]'
                       } items-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
                         isCanceled
                           ? 'bg-danger-bg/35 hover:bg-danger-bg/55'
@@ -653,7 +653,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                     >
                       <div
                         role="cell"
-                        className={`px-3 min-w-0 font-kasir-num text-sm font-bold truncate ${
+                        className={`px-3 min-w-0 font-kasir-num text-sm font-bold whitespace-nowrap ${
                           isCanceled ? 'line-through text-danger-fg' : 'text-ink'
                         }`}
                       >
@@ -826,8 +826,11 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                 <h2 id="tx-detail-title" className="text-base font-bold text-ink">
                   Detail Transaksi
                 </h2>
-                <p className="font-kasir-num text-xs text-muted truncate">
-                  {selectedTx.id} · {formatDateTimeId(selectedTx.createdAt)}
+                <p className="font-kasir-num text-xs text-muted break-all">
+                  {selectedTx.id}
+                </p>
+                <p className="font-kasir-num text-xs text-muted">
+                  {formatDateTimeId(selectedTx.createdAt)}
                 </p>
               </div>
               <button

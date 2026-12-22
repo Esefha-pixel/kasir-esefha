@@ -72,6 +72,7 @@ const LAST_PROFILE_CHECK_STORAGE_PREFIX = 'kasir_esefha_cloud_profile_check_v1_'
 const DELTA_LOCK_STORAGE_PREFIX = 'kasir_esefha_delta_lock_v1_';
 const DAILY_READS_STORAGE_PREFIX = 'kasir_esefha_firestore_reads_v1_';
 const STOCK_REVIEW_ALERTS_PREFIX = 'kasir_esefha_stock_review_alerts_v1_';
+const TX_REVIEW_ALERTS_PREFIX = 'kasir_esefha_tx_review_alerts_v1_';
 export const DELTA_OVERLAP_MS = 2 * 60 * 1000;
 export const PROFILE_STAFF_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const DELTA_MIN_AUTO_GAP_MS = 5 * 1000;
@@ -117,6 +118,16 @@ export interface StockReviewAlert {
   productName: string;
   cloudStockBefore: number;
   deltaApplied: number;
+  detectedAt: number;
+  reason: string;
+}
+
+export interface TransactionReviewAlert {
+  txId: string;
+  localCreatedAt: number;
+  cloudCreatedAt: number;
+  localTotal: number;
+  cloudTotal: number;
   detectedAt: number;
   reason: string;
 }
@@ -534,6 +545,60 @@ export function clearAllStockReviewAlerts(uidOverride?: string | null): void {
   const uid = uidOverride ?? getActiveStorageUid();
   if (!uid) return;
   saveStockReviewAlerts(uid, []);
+}
+
+export function loadTransactionReviewAlerts(
+  uidOverride?: string | null,
+): TransactionReviewAlert[] {
+  if (typeof window === 'undefined') return [];
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return [];
+  try {
+    const raw = window.localStorage.getItem(`${TX_REVIEW_ALERTS_PREFIX}${uid}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is TransactionReviewAlert =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as TransactionReviewAlert).txId === 'string' &&
+        typeof (item as TransactionReviewAlert).detectedAt === 'number',
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveTransactionReviewAlerts(uid: string, alerts: TransactionReviewAlert[]): void {
+  if (typeof window === 'undefined' || !uid) return;
+  try {
+    window.localStorage.setItem(`${TX_REVIEW_ALERTS_PREFIX}${uid}`, JSON.stringify(alerts));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function recordTransactionReviewAlert(uid: string, alert: TransactionReviewAlert): void {
+  const existing = loadTransactionReviewAlerts(uid).filter((a) => a.txId !== alert.txId);
+  const next = [alert, ...existing].slice(0, 50);
+  saveTransactionReviewAlerts(uid, next);
+}
+
+export function dismissTransactionReviewAlert(
+  txId: string,
+  uidOverride?: string | null,
+): void {
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
+  const next = loadTransactionReviewAlerts(uid).filter((a) => a.txId !== txId);
+  saveTransactionReviewAlerts(uid, next);
+}
+
+export function clearAllTransactionReviewAlerts(uidOverride?: string | null): void {
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
+  saveTransactionReviewAlerts(uid, []);
 }
 
 export function hasPendingCloudChanges(uidOverride?: string | null): boolean {
@@ -1650,6 +1715,72 @@ async function deleteProductDoc(uid: string, productId: string): Promise<void> {
   }
 }
 
+function isSameCloudTransaction(
+  cloudData: Record<string, unknown>,
+  payload: ReturnType<typeof buildTransactionPayload>,
+): boolean {
+  const cloudCreatedAt =
+    typeof cloudData.clientCreatedAt === 'number' && Number.isFinite(cloudData.clientCreatedAt)
+      ? Math.round(cloudData.clientCreatedAt)
+      : null;
+  if (cloudCreatedAt !== null && cloudCreatedAt !== payload.clientCreatedAt) {
+    return false;
+  }
+
+  const cloudTotal =
+    typeof cloudData.total === 'number' && Number.isFinite(cloudData.total)
+      ? Math.round(cloudData.total)
+      : -1;
+  const cloudSubtotal =
+    typeof cloudData.subtotal === 'number' && Number.isFinite(cloudData.subtotal)
+      ? Math.round(cloudData.subtotal)
+      : -1;
+  const cloudDiskon =
+    typeof cloudData.diskon === 'number' && Number.isFinite(cloudData.diskon)
+      ? Math.round(cloudData.diskon)
+      : -1;
+
+  if (cloudTotal !== payload.total) return false;
+  if (cloudSubtotal !== payload.subtotal) return false;
+  if (cloudDiskon !== payload.diskon) return false;
+  if (cloudData.metodePembayaran !== payload.metodePembayaran) return false;
+
+  const cloudItems = Array.isArray(cloudData.items) ? cloudData.items : [];
+  if (cloudItems.length !== payload.items.length) return false;
+
+  const cloudMap = new Map<string, {qty: number; subtotal: number}>();
+  for (const raw of cloudItems) {
+    if (!raw || typeof raw !== 'object') return false;
+    const item = raw as Record<string, unknown>;
+    if (typeof item.productId !== 'string') return false;
+    const qty = typeof item.qty === 'number' && Number.isFinite(item.qty) ? Math.trunc(item.qty) : 0;
+    const sub =
+      typeof item.subtotal === 'number' && Number.isFinite(item.subtotal)
+        ? Math.round(item.subtotal)
+        : 0;
+    const prev = cloudMap.get(item.productId) ?? {qty: 0, subtotal: 0};
+    cloudMap.set(item.productId, {qty: prev.qty + qty, subtotal: prev.subtotal + sub});
+  }
+
+  const localMap = new Map<string, {qty: number; subtotal: number}>();
+  for (const item of payload.items) {
+    const prev = localMap.get(item.productId) ?? {qty: 0, subtotal: 0};
+    localMap.set(item.productId, {
+      qty: prev.qty + Math.trunc(item.qty),
+      subtotal: prev.subtotal + Math.round(item.subtotal),
+    });
+  }
+
+  if (cloudMap.size !== localMap.size) return false;
+  for (const [productId, localVal] of localMap.entries()) {
+    const cloudVal = cloudMap.get(productId);
+    if (!cloudVal || cloudVal.qty !== localVal.qty || cloudVal.subtotal !== localVal.subtotal) {
+      return false;
+    }
+  }
+  return true;
+}
+
 async function upsertTransactionDoc(uid: string, record: TransactionRecord): Promise<void> {
   const payload = buildTransactionPayload(uid, record);
   if (payload.items.length === 0) return;
@@ -1677,18 +1808,47 @@ async function upsertTransactionDoc(uid: string, record: TransactionRecord): Pro
       if (isPermissionError(error)) handleFirestoreError(error, OperationType.CREATE, path);
       throw error;
     }
-  } else if (snap.data().status === 'selesai' && payload.status === 'dibatalkan') {
-    try {
-      await updateDoc(ref, {
-        status: 'dibatalkan',
-        canceledAt: payload.canceledAt,
-        cancelReason: payload.cancelReason,
-        stockRestored: payload.stockRestored,
-        updatedAt: serverTimestamp(),
+  } else {
+    const existingData = snap.data() as Record<string, unknown>;
+    const sameTransaction = isSameCloudTransaction(existingData, payload);
+
+    if (!sameTransaction) {
+      const cloudCreatedAt =
+        typeof existingData.clientCreatedAt === 'number' &&
+        Number.isFinite(existingData.clientCreatedAt)
+          ? Math.round(existingData.clientCreatedAt)
+          : 0;
+      const cloudTotal =
+        typeof existingData.total === 'number' && Number.isFinite(existingData.total)
+          ? Math.round(existingData.total)
+          : 0;
+
+      recordTransactionReviewAlert(uid, {
+        txId: payload.id,
+        localCreatedAt: payload.clientCreatedAt,
+        cloudCreatedAt,
+        localTotal: payload.total,
+        cloudTotal,
+        detectedAt: Date.now(),
+        reason:
+          'Isi nota di perangkat ini berbeda dengan data yang sudah tersimpan. Penjualan tidak ditimpa otomatis, silakan periksa.',
       });
-    } catch (error) {
-      if (isPermissionError(error)) handleFirestoreError(error, OperationType.UPDATE, path);
-      throw error;
+      return;
+    }
+
+    if (existingData.status === 'selesai' && payload.status === 'dibatalkan') {
+      try {
+        await updateDoc(ref, {
+          status: 'dibatalkan',
+          canceledAt: payload.canceledAt,
+          cancelReason: payload.cancelReason,
+          stockRestored: payload.stockRestored,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        if (isPermissionError(error)) handleFirestoreError(error, OperationType.UPDATE, path);
+        throw error;
+      }
     }
   }
 }

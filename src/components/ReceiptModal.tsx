@@ -183,7 +183,9 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
       {hasMeta && (
         <>
           <div className={`space-y-0.5 ${bodySizeClass} text-slate-700 tabular-nums`}>
-            {receiptSettings.showTransactionNumber && <p>No: {transaction.id}</p>}
+            {receiptSettings.showTransactionNumber && (
+              <p className="break-all">No: {transaction.id}</p>
+            )}
             {receiptSettings.showCashierName && (
               <p>Kasir: {transaction.staffName?.trim() || RECEIPT_CASHIER_LABEL}</p>
             )}

@@ -54,7 +54,7 @@ import {
   parseAndValidateBackup,
   type ValidatedBackupPreview,
 } from '../utils/backup';
-import {formatDateTimeId} from '../utils/format';
+import {formatDateTimeId, formatRupiah} from '../utils/format';
 import {
   resizeHeaderBannerFile,
   resizeLoginBgFile,
@@ -62,7 +62,14 @@ import {
 } from '../utils/image';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {recordBackupCompleted} from '../utils/storagePersistence';
-import {checkIsAdmin, getTrialDaysRemaining, getTrialStatus} from '../db/firebaseSync';
+import {
+  checkIsAdmin,
+  dismissTransactionReviewAlert,
+  getTrialDaysRemaining,
+  getTrialStatus,
+  loadTransactionReviewAlerts,
+  type TransactionReviewAlert,
+} from '../db/firebaseSync';
 import {saveLegalConsent, type LegalDocType} from '../config/hukum';
 import {buildWhatsAppDeleteRequestUrl, getKodeAkun} from '../config/lisensi';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
@@ -251,6 +258,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const resettingLockRef = useRef(false);
 
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [txReviewAlerts, setTxReviewAlerts] = useState<TransactionReviewAlert[]>(() =>
+    loadTransactionReviewAlerts(firebaseUser?.uid ?? null),
+  );
   const [activeSection, setActiveSection] = useState<
     | 'profil'
     | 'branding'
@@ -366,6 +376,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       active = false;
     };
   }, [firebaseUser]);
+
+  useEffect(() => {
+    setTxReviewAlerts(loadTransactionReviewAlerts(firebaseUser?.uid ?? null));
+  }, [firebaseUser?.uid, lastCloudSyncAt, lastDeltaSyncAt]);
 
   useEffect(() => {
     if (!isProfileDirtyRef.current) {
@@ -2384,6 +2398,47 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     </div>
                   );
                 })()}
+
+                {!isStaffSession && hasFullAccess && txReviewAlerts.length > 0 && (
+                  <div
+                    role="alert"
+                    className="rounded-xl bg-warn-bg border border-warn-line p-3.5 space-y-2.5"
+                  >
+                    <p className="text-xs font-bold text-warn-fg">
+                      Ada {txReviewAlerts.length} nota yang perlu dicek
+                    </p>
+                    <ul className="space-y-2">
+                      {txReviewAlerts.map((alert) => (
+                        <li
+                          key={alert.txId}
+                          className="rounded-lg bg-surface border border-warn-line/60 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="font-kasir-num text-xs font-bold text-ink break-all">
+                              {alert.txId}
+                            </p>
+                            <p className="text-xs text-muted leading-snug">
+                              {alert.reason}
+                            </p>
+                            <p className="font-kasir-num text-[11px] text-muted">
+                              Perangkat ini: {formatRupiah(alert.localTotal)} · Tersimpan: {formatRupiah(alert.cloudTotal)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              dismissTransactionReviewAlert(alert.txId, firebaseUser?.uid ?? null);
+                              setTxReviewAlerts(loadTransactionReviewAlerts(firebaseUser?.uid ?? null));
+                            }}
+                            className="min-h-[44px] px-3 rounded-lg bg-surface-subtle border border-line text-xs font-bold text-ink hover:bg-surface transition-colors shrink-0 cursor-pointer"
+                          >
+                            Tandai selesai
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {hasFullAccess && (
