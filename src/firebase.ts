@@ -138,6 +138,10 @@ export function getUserFriendlyErrorMessage(
   return fallback;
 }
 
+export interface CloudFriendlyError extends Error {
+  operationType?: OperationType;
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -161,8 +165,11 @@ export function handleFirestoreError(
   if (import.meta.env.DEV) {
     console.warn('Cloud diagnostic:', JSON.stringify(errInfo));
   }
-  const friendly = new Error('Sinkronisasi cloud sedang menunggu izin atau koneksi stabil.');
+  const friendly: CloudFriendlyError = new Error(
+    'Sinkronisasi cloud sedang menunggu izin atau koneksi stabil.',
+  );
   friendly.name = isPermissionDeniedError(error) ? 'CloudPermissionError' : 'CloudSyncError';
+  friendly.operationType = operationType;
   throw friendly;
 }
 

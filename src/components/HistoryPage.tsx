@@ -37,6 +37,7 @@ interface HistoryPageProps {
   displayStyle?: DisplayStylePreference;
   isDesktopView?: boolean;
   activeCashier?: ActiveCashierSession;
+  dataRefreshNonce?: number;
   onLoadOlderTransactions?: () => Promise<number>;
   dateModeRequest?: {mode: 'semua' | 'hari_ini' | '7_hari'; nonce: number} | null;
   onConsumeDateModeRequest?: () => void;
@@ -113,6 +114,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   displayStyle = 'nyaman',
   isDesktopView = false,
   activeCashier,
+  dataRefreshNonce = 0,
   onLoadOlderTransactions,
   dateModeRequest,
   onConsumeDateModeRequest,
@@ -185,7 +187,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [dataRefreshNonce]);
 
   // ResizeObserver dipindahkan ke bawah agar terhubung saat mode daftar atau tabel berganti.
 

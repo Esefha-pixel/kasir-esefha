@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Cloud,
+  Copy,
   Download,
   ExternalLink,
   FileText,
@@ -271,6 +272,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [syncIssueAlerts, setSyncIssueAlerts] = useState<SyncIssueAlert[]>(() =>
     loadSyncIssueAlerts(firebaseUser?.uid ?? null),
   );
+  const [copiedIssueKey, setCopiedIssueKey] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<
     | 'profil'
     | 'operasional'
@@ -396,7 +398,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   useEffect(() => {
     setTxReviewAlerts(loadTransactionReviewAlerts(firebaseUser?.uid ?? null));
-    setSyncIssueAlerts(loadSyncIssueAlerts(firebaseUser?.uid ?? null));
+    if (!isSyncingCloud) {
+      setSyncIssueAlerts(loadSyncIssueAlerts(firebaseUser?.uid ?? null));
+    }
   }, [firebaseUser?.uid, lastCloudSyncAt, lastDeltaSyncAt, isSyncingCloud]);
 
   useEffect(() => {
@@ -2469,42 +2473,102 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         type="button"
                         onClick={() => {
                           requeueAllSyncIssueAlerts(firebaseUser?.uid ?? null);
-                          setSyncIssueAlerts(loadSyncIssueAlerts(firebaseUser?.uid ?? null));
                           onSyncCloudNow?.();
                         }}
                         disabled={isSyncingCloud}
                         className="min-h-[40px] px-3 rounded-lg bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover disabled:opacity-60 transition-colors shrink-0 cursor-pointer"
                       >
-                        Coba Kirim Ulang
+                        {isSyncingCloud ? 'Mengirim Ulang...' : 'Coba Kirim Ulang'}
                       </button>
                     </div>
                     <ul className="space-y-2">
-                      {syncIssueAlerts.map((alert) => (
-                        <li
-                          key={alert.key}
-                          className="rounded-lg bg-surface border border-warn-line/60 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0 space-y-0.5">
-                            <p className="text-xs font-bold text-ink break-words">
-                              {alert.label}
-                            </p>
-                            <p className="text-xs text-muted leading-snug">
-                              {alert.reason}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              dismissSyncIssueAlert(alert.key, firebaseUser?.uid ?? null);
-                              setSyncIssueAlerts(loadSyncIssueAlerts(firebaseUser?.uid ?? null));
-                            }}
-                            className="min-h-[40px] px-3 rounded-lg bg-surface-subtle border border-line text-xs font-bold text-ink hover:bg-surface transition-colors shrink-0 cursor-pointer"
+                      {syncIssueAlerts.map((alert) => {
+                        const isCopied = copiedIssueKey === alert.key;
+                        return (
+                          <li
+                            key={alert.key}
+                            className="rounded-lg bg-surface border border-warn-line/60 px-3 py-2.5 flex flex-col gap-2"
                           >
-                            Tutup
-                          </button>
-                        </li>
-                      ))}
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <p className="text-xs font-bold text-ink break-words">
+                                  {alert.label}
+                                </p>
+                                {alert.detailCode && (
+                                  <span className="font-kasir-num text-[11px] font-semibold text-warn-fg bg-warn-bg border border-warn-line/70 px-1.5 py-0.5 rounded">
+                                    Kode: {alert.detailCode}
+                                  </span>
+                                )}
+                              </div>
+                              {alert.txMeta && (
+                                <p className="font-kasir-num text-[11px] text-ink/80">
+                                  {alert.txMeta.createdAt > 0
+                                    ? formatDateTimeId(alert.txMeta.createdAt)
+                                    : 'Waktu tidak diketahui'}{' '}
+                                  · {formatRupiah(alert.txMeta.total)} · {alert.txMeta.itemCount} item ·{' '}
+                                  {alert.txMeta.status === 'dibatalkan' ? 'Dibatalkan' : 'Selesai'}
+                                </p>
+                              )}
+                              <p className="text-xs text-muted leading-snug">
+                                {alert.reason}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const parts = [
+                                    alert.label,
+                                    alert.detailCode ? `Kode: ${alert.detailCode}` : '',
+                                    alert.txMeta
+                                      ? `Total: ${formatRupiah(alert.txMeta.total)} (${alert.txMeta.itemCount} item, ${alert.txMeta.status})`
+                                      : '',
+                                    alert.txMeta && alert.txMeta.createdAt > 0
+                                      ? `Waktu: ${formatDateTimeId(alert.txMeta.createdAt)}`
+                                      : '',
+                                    `Info: ${alert.reason}`,
+                                  ].filter(Boolean);
+                                  const text = parts.join(' | ');
+                                  if (navigator.clipboard?.writeText) {
+                                    void navigator.clipboard.writeText(text).catch(() => undefined);
+                                  }
+                                  setCopiedIssueKey(alert.key);
+                                  window.setTimeout(() => {
+                                    setCopiedIssueKey((prev) => (prev === alert.key ? null : prev));
+                                  }, 2000);
+                                }}
+                                className="min-h-[40px] px-3 rounded-lg bg-surface-subtle border border-line text-xs font-bold text-ink hover:bg-surface inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                {isCopied ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 text-ok-fg" aria-hidden="true" />
+                                    <span>Tersalin</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>Salin Info</span>
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  dismissSyncIssueAlert(alert.key, firebaseUser?.uid ?? null);
+                                  setSyncIssueAlerts(loadSyncIssueAlerts(firebaseUser?.uid ?? null));
+                                }}
+                                className="flex-1 min-h-[40px] px-3 rounded-lg bg-surface-subtle border border-line text-xs font-bold text-ink hover:bg-surface transition-colors cursor-pointer"
+                              >
+                                Tutup
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
+                    <p className="text-[11px] text-warn-fg/90 leading-snug">
+                      Menutup pemberitahuan tidak menghapus data dari perangkat ini. Data yang belum terkirim ke cloud belum tampil di perangkat lain sampai berhasil dikirim.
+                    </p>
                   </div>
                 )}
 

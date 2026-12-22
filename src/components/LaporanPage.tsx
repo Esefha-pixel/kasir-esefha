@@ -112,6 +112,7 @@ export const LaporanPage: React.FC<LaporanPageProps> = ({
             displayStyle={displayStyle}
             isDesktopView={isDesktopView}
             activeCashier={activeCashier}
+            dataRefreshNonce={dataRefreshNonce}
             onLoadOlderTransactions={onLoadOlderTransactions}
             dateModeRequest={historyDateRequest}
             onConsumeDateModeRequest={() => setHistoryDateRequest(null)}

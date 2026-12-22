@@ -28,6 +28,7 @@ import {
   handleFirestoreError,
   isTransientAuthOrNetworkError,
   OperationType,
+  type CloudFriendlyError,
 } from '../firebase';
 import {type AccountTier, MAX_BUSINESS_STAFF} from '../config/lisensi';
 import {THEMES, type ThemeId} from '../themes';
@@ -151,12 +152,21 @@ export type SyncIssueKind =
   | 'supplier_delete'
   | 'stock_movement';
 
+export interface SyncIssueTxMeta {
+  createdAt: number;
+  total: number;
+  status: 'selesai' | 'dibatalkan';
+  itemCount: number;
+}
+
 export interface SyncIssueAlert {
   key: string;
   kind: SyncIssueKind;
   itemId: string;
   label: string;
   reason: string;
+  detailCode?: string;
+  txMeta?: SyncIssueTxMeta;
   detectedAt: number;
   patchKeys?: ProductEditableKey[];
   stockDelta?: StockDeltaEntry;
@@ -165,6 +175,7 @@ export interface SyncIssueAlert {
 export interface FlushCloudResult {
   hadFailures: boolean;
   quarantinedCount: number;
+  quarantinedKeys: string[];
   lastError: Error | null;
 }
 
@@ -233,6 +244,84 @@ function isPermissionError(error: unknown): boolean {
     code === 'PERMISSION_DENIED' ||
     message.includes('Missing or insufficient permissions')
   );
+}
+
+function isCloudValidationError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  return 'name' in error && String((error as {name?: unknown}).name) === 'CloudValidationError';
+}
+
+function createCloudValidationError(message: string, detailCode: string): Error {
+  const err = new Error(message) as Error & {detailCode?: string};
+  err.name = 'CloudValidationError';
+  err.detailCode = detailCode;
+  return err;
+}
+
+function toSafeNonNegativeInt(value: unknown, fallback = 0): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.round(value));
+}
+
+function extractTxIssueMeta(record: TransactionRecord): SyncIssueTxMeta {
+  return {
+    createdAt: toSafeNonNegativeInt(record.createdAt, 0),
+    total: toSafeNonNegativeInt(record.total, 0),
+    status: record.status === 'dibatalkan' ? 'dibatalkan' : 'selesai',
+    itemCount: Array.isArray(record.items) ? record.items.length : 0,
+  };
+}
+
+function buildSyncIssueDiagnostic(
+  error: unknown,
+  kind: SyncIssueKind,
+  fallbackReason: string,
+): {reason: string; detailCode: string} {
+  if (isCloudValidationError(error)) {
+    const code =
+      error && typeof error === 'object' && 'detailCode' in error
+        ? String((error as {detailCode?: unknown}).detailCode ?? 'DT-INVALID')
+        : 'DT-INVALID';
+    const message = error instanceof Error && error.message.trim() ? error.message.trim() : fallbackReason;
+    return {reason: message, detailCode: code};
+  }
+
+  const op =
+    error && typeof error === 'object' && 'operationType' in error
+      ? (error as CloudFriendlyError).operationType
+      : undefined;
+
+  if (kind === 'transaction') {
+    if (op === OperationType.CREATE) {
+      return {
+        reason:
+          'Nota baru belum diizinkan masuk ke cloud. Data lokal tetap aman. Pastikan akun Bisnis aktif, lalu coba keluar & masuk ulang.',
+        detailCode: 'CR-IZIN',
+      };
+    }
+    if (op === OperationType.UPDATE) {
+      return {
+        reason:
+          'Perubahan status nota (misal pembatalan) belum diterima cloud. Data lokal tetap aman.',
+        detailCode: 'UP-IZIN',
+      };
+    }
+    if (op === OperationType.GET) {
+      return {
+        reason:
+          'Belum bisa memeriksa status nota di cloud. Data lokal tetap aman, silakan coba beberapa saat lagi.',
+        detailCode: 'RD-IZIN',
+      };
+    }
+  }
+
+  if (op === OperationType.CREATE) return {reason: fallbackReason, detailCode: 'CR-IZIN'};
+  if (op === OperationType.UPDATE) return {reason: fallbackReason, detailCode: 'UP-IZIN'};
+  if (op === OperationType.DELETE) return {reason: fallbackReason, detailCode: 'DL-IZIN'};
+  if (op === OperationType.GET || op === OperationType.LIST) {
+    return {reason: fallbackReason, detailCode: 'RD-IZIN'};
+  }
+  return {reason: fallbackReason, detailCode: 'SY-IZIN'};
 }
 
 function sanitizeSafeId(value: string): string {
@@ -936,37 +1025,58 @@ function buildStockMovementPayload(uid: string, movement: StockMovementItem) {
 }
 
 function buildTransactionPayload(uid: string, record: TransactionRecord) {
-  const safeId = sanitizeSafeId(record.id);
-  const items = record.items.slice(0, 50).map((line) => ({
-    productId: sanitizeSafeId(line.productId),
-    jenis: line.jenis === 'jasa' ? ('jasa' as const) : ('produk' as const),
-    namaSaatDijual: (line.namaSaatDijual.trim() || 'Item').slice(0, 120),
-    satuanSaatDijual: (line.satuanSaatDijual ?? '').slice(0, 40),
-    hargaJualSaatDijual: Math.max(0, Math.round(line.hargaJualSaatDijual)),
-    hargaModalSaatDijual:
-      line.hargaModalSaatDijual !== null && Number.isFinite(line.hargaModalSaatDijual)
-        ? Math.max(0, Math.round(line.hargaModalSaatDijual))
-        : null,
-    qty: Math.max(1, Math.min(100000, Math.trunc(line.qty))),
-    subtotal: Math.max(0, Math.round(line.subtotal)),
-  }));
+  const safeId = sanitizeSafeId(typeof record.id === 'string' && record.id.trim() ? record.id : `tx_${Date.now()}`);
+  const rawItems = Array.isArray(record.items) ? record.items : [];
+  const items = rawItems.slice(0, 50).map((line) => {
+    const rawQty = typeof line.qty === 'number' && Number.isFinite(line.qty) ? Math.trunc(line.qty) : 1;
+    const safeQty = Math.max(1, Math.min(100000, rawQty));
+    const safeHargaJual = toSafeNonNegativeInt(line.hargaJualSaatDijual, 0);
+    const safeSubtotal = toSafeNonNegativeInt(line.subtotal, safeHargaJual * safeQty);
+    const rawNama = typeof line.namaSaatDijual === 'string' ? line.namaSaatDijual.trim() : '';
+    const rawSatuan = typeof line.satuanSaatDijual === 'string' ? line.satuanSaatDijual : '';
+    const rawProductId = typeof line.productId === 'string' && line.productId.trim() ? line.productId : 'item';
+    return {
+      productId: sanitizeSafeId(rawProductId),
+      jenis: line.jenis === 'jasa' ? ('jasa' as const) : ('produk' as const),
+      namaSaatDijual: (rawNama || 'Item').slice(0, 120),
+      satuanSaatDijual: rawSatuan.slice(0, 40),
+      hargaJualSaatDijual: safeHargaJual,
+      hargaModalSaatDijual:
+        line.hargaModalSaatDijual !== null &&
+        line.hargaModalSaatDijual !== undefined &&
+        Number.isFinite(line.hargaModalSaatDijual)
+          ? Math.max(0, Math.round(line.hargaModalSaatDijual))
+          : null,
+      qty: safeQty,
+      subtotal: safeSubtotal,
+    };
+  });
 
-  const subtotal = Math.max(0, Math.round(record.subtotal));
-  const diskon = Math.max(0, Math.min(subtotal, Math.round(record.diskon)));
+  const subtotal = toSafeNonNegativeInt(record.subtotal, 0);
+  const diskon = Math.min(subtotal, toSafeNonNegativeInt(record.diskon, 0));
   const total = Math.max(0, subtotal - diskon);
   const status = record.status === 'dibatalkan' ? 'dibatalkan' : 'selesai';
   const rawReason = typeof record.cancelReason === 'string' ? record.cancelReason.trim() : '';
   const cancelReason =
     status === 'dibatalkan' ? (rawReason || 'Dibatalkan').slice(0, 250) : null;
+  const safeCreatedAt = toSafeNonNegativeInt(record.createdAt, Date.now());
   const canceledAt =
     status === 'dibatalkan'
-      ? Math.max(0, Math.round(record.canceledAt ?? record.createdAt))
+      ? toSafeNonNegativeInt(record.canceledAt, safeCreatedAt)
+      : null;
+  const safeStaffId =
+    typeof record.staffId === 'string' && record.staffId.trim()
+      ? sanitizeSafeId(record.staffId.trim())
+      : null;
+  const safeStaffName =
+    typeof record.staffName === 'string' && record.staffName.trim()
+      ? record.staffName.trim().slice(0, 80)
       : null;
 
   return {
     id: safeId,
     ownerId: uid,
-    clientCreatedAt: Math.max(0, Math.round(record.createdAt)),
+    clientCreatedAt: safeCreatedAt,
     items,
     subtotal,
     diskon,
@@ -975,20 +1085,15 @@ function buildTransactionPayload(uid: string, record: TransactionRecord) {
       record.metodePembayaran === 'transfer' || record.metodePembayaran === 'qris'
         ? record.metodePembayaran
         : 'tunai',
-    jumlahBayar: Math.max(0, Math.round(record.jumlahBayar)),
-    kembalian: Math.max(0, Math.round(record.kembalian)),
+    jumlahBayar: toSafeNonNegativeInt(record.jumlahBayar, total),
+    kembalian: toSafeNonNegativeInt(record.kembalian, 0),
     status,
     canceledAt,
     cancelReason,
     stockRestored: Boolean(record.stockRestored),
-    staffId:
-      typeof record.staffId === 'string' && record.staffId.trim()
-        ? sanitizeSafeId(record.staffId.trim())
-        : null,
-    staffName:
-      typeof record.staffName === 'string' && record.staffName.trim()
-        ? record.staffName.trim().slice(0, 80)
-        : null,
+    // Sertakan staffId/staffName hanya jika terisi agar kompatibel dengan aturan lama maupun baru.
+    ...(safeStaffId ? {staffId: safeStaffId} : {}),
+    ...(safeStaffName ? {staffName: safeStaffName} : {}),
   };
 }
 
@@ -1962,7 +2067,18 @@ function isSameCloudTransaction(
 
 async function upsertTransactionDoc(uid: string, record: TransactionRecord): Promise<void> {
   const payload = buildTransactionPayload(uid, record);
-  if (payload.items.length === 0) return;
+  if (payload.items.length === 0) {
+    throw createCloudValidationError(
+      'Daftar item pada nota ini kosong atau tidak lengkap, sehingga belum bisa dikirim ke cloud. Data lokal tetap aman.',
+      'DT-KOSONG',
+    );
+  }
+  if (!Number.isFinite(payload.clientCreatedAt) || !Number.isFinite(payload.total)) {
+    throw createCloudValidationError(
+      'Nominal atau waktu pada nota ini tidak valid, sehingga belum bisa dikirim ke cloud. Data lokal tetap aman.',
+      'DT-INVALID',
+    );
+  }
 
   const path = `users/${uid}/transactions/${payload.id}`;
   const ref = doc(db, 'users', uid, 'transactions', payload.id);
@@ -2461,6 +2577,7 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
   let finalResult: FlushCloudResult = {
     hadFailures: false,
     quarantinedCount: 0,
+    quarantinedKeys: [],
     lastError: null,
   };
 
@@ -2468,8 +2585,10 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
     const result: FlushCloudResult = {
       hadFailures: false,
       quarantinedCount: 0,
+      quarantinedKeys: [],
       lastError: null,
     };
+    const quarantinedKeySet = new Set<string>();
     const user = auth.currentUser;
     if (!user || !user.emailVerified) return result;
     if (!hasPendingCloudChanges(user.uid)) return result;
@@ -2495,14 +2614,22 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
       clearFromOutbox: () => void,
     ) => {
       result.lastError = toFlushError(error);
-      if (isPermissionError(error) && !isTransientAuthOrNetworkError(error)) {
+      if (
+        (isPermissionError(error) || isCloudValidationError(error)) &&
+        !isTransientAuthOrNetworkError(error)
+      ) {
+        const diag = buildSyncIssueDiagnostic(error, quarantineInfo.kind, quarantineInfo.reason);
         // Karantina item yang ditolak aturan agar tidak menyumbat transaksi lain di antrean.
         recordSyncIssueAlert(uid, {
           ...quarantineInfo,
+          reason: diag.reason,
+          detailCode: diag.detailCode,
           detectedAt: Date.now(),
         });
         clearFromOutbox();
-        result.quarantinedCount += 1;
+        quarantinedKeySet.add(quarantineInfo.key);
+        result.quarantinedKeys = Array.from(quarantinedKeySet);
+        result.quarantinedCount = quarantinedKeySet.size;
         return;
       }
       result.hadFailures = true;
@@ -2778,7 +2905,9 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
                 kind: 'transaction',
                 itemId: id,
                 label: `Nota: ${id}`,
-                reason: 'Nota ini belum berhasil terkirim ke cloud. Data lokal tetap aman, silakan coba ulang.',
+                reason:
+                  'Nota ini belum berhasil terkirim ke cloud. Data lokal tetap aman, silakan coba ulang.',
+                txMeta: extractTxIssueMeta(record),
               },
               clearItem,
             );
@@ -2984,7 +3113,7 @@ export async function syncDeltaWithCloud(
     let partialIssuesCount = 0;
     if (hasPendingCloudChanges(uid)) {
       const flushResult = await flushPendingCloudChanges();
-      partialIssuesCount += flushResult.quarantinedCount;
+      partialIssuesCount += flushResult.quarantinedKeys.length;
     }
 
     const syncStartedAt = Date.now();
@@ -3373,7 +3502,14 @@ export async function syncAllWithCloud(options?: {
     }
 
     const flushResult = await flushPendingCloudChanges();
-    let partialIssuesCount = flushResult.quarantinedCount;
+    const issueKeys = new Set<string>(flushResult.quarantinedKeys);
+    const recordSyncIssueOnce = (alert: Omit<SyncIssueAlert, 'detectedAt'>) => {
+      recordSyncIssueAlert(uid, {
+        ...alert,
+        detectedAt: Date.now(),
+      });
+      issueKeys.add(alert.key);
+    };
 
     const uid = user.uid;
     const syncStartedAt = Date.now();
@@ -3410,27 +3546,30 @@ export async function syncAllWithCloud(options?: {
     const outboxAfterFlush = readOutbox(uid);
     let settingsToApplyLocally: StoreSettings | null = null;
     if (!storeSnap.exists()) {
-      if (hasConfiguredStoreSettings(latestLocalSettings)) {
+      if (hasConfiguredStoreSettings(latestLocalSettings) && !issueKeys.has('settings:store_profile')) {
         try {
           await upsertStoreProfileDoc(uid, latestLocalSettings);
         } catch (error) {
           if (isPermissionError(error) && !isTransientAuthOrNetworkError(error)) {
-            recordSyncIssueAlert(uid, {
+            const diag = buildSyncIssueDiagnostic(
+              error,
+              'settings',
+              'Pengaturan toko belum bisa diunggah. Coba simpan ulang atau periksa ukuran logo/banner.',
+            );
+            recordSyncIssueOnce({
               key: 'settings:store_profile',
               kind: 'settings',
               itemId: 'store_profile',
               label: 'Profil & tampilan toko',
-              reason:
-                'Pengaturan toko belum bisa diunggah. Coba simpan ulang atau periksa ukuran logo/banner.',
-              detectedAt: Date.now(),
+              reason: diag.reason,
+              detailCode: diag.detailCode,
             });
-            partialIssuesCount += 1;
           } else {
             throw error;
           }
         }
       }
-    } else if (!outboxAfterFlush.settingsDirty) {
+    } else if (!outboxAfterFlush.settingsDirty && !issueKeys.has('settings:store_profile')) {
       const cloudSettings = parseCloudStoreSettings(storeSnap.data(), latestLocalSettings);
       const localHasData = hasConfiguredStoreSettings(latestLocalSettings);
       const cloudHasData = hasConfiguredStoreSettings(cloudSettings);
@@ -3442,16 +3581,19 @@ export async function syncAllWithCloud(options?: {
           await upsertStoreProfileDoc(uid, latestLocalSettings);
         } catch (error) {
           if (isPermissionError(error) && !isTransientAuthOrNetworkError(error)) {
-            recordSyncIssueAlert(uid, {
+            const diag = buildSyncIssueDiagnostic(
+              error,
+              'settings',
+              'Pengaturan toko belum bisa diunggah. Coba simpan ulang atau periksa ukuran logo/banner.',
+            );
+            recordSyncIssueOnce({
               key: 'settings:store_profile',
               kind: 'settings',
               itemId: 'store_profile',
               label: 'Profil & tampilan toko',
-              reason:
-                'Pengaturan toko belum bisa diunggah. Coba simpan ulang atau periksa ukuran logo/banner.',
-              detectedAt: Date.now(),
+              reason: diag.reason,
+              detailCode: diag.detailCode,
             });
-            partialIssuesCount += 1;
           } else {
             throw error;
           }
@@ -3491,6 +3633,13 @@ export async function syncAllWithCloud(options?: {
     for (const localProduct of localSnapshot.products) {
       const safeId = sanitizeSafeId(localProduct.id);
       localProductById.set(safeId, localProduct);
+      if (
+        issueKeys.has(`product:${localProduct.id}`) ||
+        issueKeys.has(`product_patch:${localProduct.id}`) ||
+        issueKeys.has(`product_stock:${localProduct.id}`)
+      ) {
+        continue;
+      }
       const cloudRaw = cloudProductMap.get(safeId);
       if (!cloudRaw) {
         productsToUpload.push({item: localProduct, isNew: true});
@@ -3534,6 +3683,10 @@ export async function syncAllWithCloud(options?: {
       localTxById.set(safeId, localTx);
       // Jangan upload ulang transaksi lama di luar rentang 90 hari saat penarikan terbatas.
       if (!includeOlderTx && localTx.createdAt < txCutoffMs) continue;
+      // Jangan coba ulang transaksi yang baru saja dikarantina pada putaran yang sama.
+      if (issueKeys.has(`transaction:${localTx.id}`) || issueKeys.has(`transaction:${safeId}`)) {
+        continue;
+      }
       const cloudRaw = cloudTxMap.get(safeId);
       if (!cloudRaw) {
         txToUpload.push({item: localTx, isNew: true});
@@ -3582,6 +3735,7 @@ export async function syncAllWithCloud(options?: {
     for (const localSupplier of localSnapshot.suppliers ?? []) {
       const safeId = sanitizeSafeId(localSupplier.id);
       localSupplierById.set(safeId, localSupplier);
+      if (issueKeys.has(`supplier:${localSupplier.id}`)) continue;
       const cloudRaw = cloudSupplierMap.get(safeId);
       if (!cloudRaw) {
         suppliersToUpload.push({item: localSupplier, isNew: true});
@@ -3612,6 +3766,7 @@ export async function syncAllWithCloud(options?: {
       const safeId = sanitizeSafeId(localMovement.id);
       localMovementById.set(safeId, localMovement);
       if (!includeOlderTx && localMovement.createdAt < txCutoffMs) continue;
+      if (issueKeys.has(`stock_movement:${localMovement.id}`)) continue;
       if (!cloudMovementMap.has(safeId)) {
         movementsToUpload.push(localMovement);
       }
@@ -3686,15 +3841,19 @@ export async function syncAllWithCloud(options?: {
             uploadedProductsCount += 1;
           } catch (itemErr) {
             if (isPermissionError(itemErr) && !isTransientAuthOrNetworkError(itemErr)) {
-              recordSyncIssueAlert(uid, {
+              const diag = buildSyncIssueDiagnostic(
+                itemErr,
+                'product',
+                'Data produk ini belum berhasil dikirim. Periksa isi produk lalu coba ulang.',
+              );
+              recordSyncIssueOnce({
                 key: `product:${entry.item.id}`,
                 kind: 'product',
                 itemId: entry.item.id,
                 label: `Produk: ${entry.item.nama}`,
-                reason: 'Data produk ini belum berhasil dikirim. Periksa isi produk lalu coba ulang.',
-                detectedAt: Date.now(),
+                reason: diag.reason,
+                detailCode: diag.detailCode,
               });
-              partialIssuesCount += 1;
             } else {
               throw itemErr;
             }
@@ -3706,10 +3865,24 @@ export async function syncAllWithCloud(options?: {
     let uploadedTxCount = 0;
     for (let i = 0; i < txToUpload.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
       const chunk = txToUpload.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
+      const validChunk: Array<{item: TransactionRecord; isNew: boolean}> = [];
       const batch = writeBatch(db);
       for (const entry of chunk) {
         const payload = buildTransactionPayload(uid, entry.item);
-        if (payload.items.length === 0) continue;
+        if (payload.items.length === 0) {
+          recordSyncIssueOnce({
+            key: `transaction:${entry.item.id}`,
+            kind: 'transaction',
+            itemId: entry.item.id,
+            label: `Nota: ${entry.item.id}`,
+            reason:
+              'Daftar item pada nota ini kosong atau tidak lengkap, sehingga belum bisa dikirim ke cloud. Data lokal tetap aman.',
+            detailCode: 'DT-KOSONG',
+            txMeta: extractTxIssueMeta(entry.item),
+          });
+          continue;
+        }
+        validChunk.push(entry);
         const ref = doc(db, 'users', uid, 'transactions', payload.id);
         if (entry.isNew) {
           batch.set(ref, {
@@ -3727,28 +3900,41 @@ export async function syncAllWithCloud(options?: {
           });
         }
       }
+      if (validChunk.length === 0) continue;
       try {
         await batch.commit();
-        uploadedTxCount += chunk.length;
+        uploadedTxCount += validChunk.length;
+        for (const entry of validChunk) {
+          dismissSyncIssueAlert(`transaction:${entry.item.id}`, uid);
+        }
       } catch (error) {
         if (!isPermissionError(error) && isTransientAuthOrNetworkError(error)) {
           throw error;
         }
-        for (const entry of chunk) {
+        for (const entry of validChunk) {
           try {
             await upsertTransactionDoc(uid, entry.item);
             uploadedTxCount += 1;
+            dismissSyncIssueAlert(`transaction:${entry.item.id}`, uid);
           } catch (itemErr) {
-            if (isPermissionError(itemErr) && !isTransientAuthOrNetworkError(itemErr)) {
-              recordSyncIssueAlert(uid, {
+            if (
+              (isPermissionError(itemErr) || isCloudValidationError(itemErr)) &&
+              !isTransientAuthOrNetworkError(itemErr)
+            ) {
+              const diag = buildSyncIssueDiagnostic(
+                itemErr,
+                'transaction',
+                'Nota ini belum berhasil terkirim ke cloud. Data lokal tetap aman, silakan coba ulang.',
+              );
+              recordSyncIssueOnce({
                 key: `transaction:${entry.item.id}`,
                 kind: 'transaction',
                 itemId: entry.item.id,
                 label: `Nota: ${entry.item.id}`,
-                reason: 'Nota ini belum berhasil terkirim ke cloud. Data lokal tetap aman, silakan coba ulang.',
-                detectedAt: Date.now(),
+                reason: diag.reason,
+                detailCode: diag.detailCode,
+                txMeta: extractTxIssueMeta(entry.item),
               });
-              partialIssuesCount += 1;
             } else {
               throw itemErr;
             }
@@ -3791,15 +3977,19 @@ export async function syncAllWithCloud(options?: {
             await upsertSupplierDoc(uid, entry.item);
           } catch (itemErr) {
             if (isPermissionError(itemErr) && !isTransientAuthOrNetworkError(itemErr)) {
-              recordSyncIssueAlert(uid, {
+              const diag = buildSyncIssueDiagnostic(
+                itemErr,
+                'supplier',
+                'Data supplier belum berhasil dikirim. Silakan coba ulang.',
+              );
+              recordSyncIssueOnce({
                 key: `supplier:${entry.item.id}`,
                 kind: 'supplier',
                 itemId: entry.item.id,
                 label: `Supplier: ${entry.item.nama}`,
-                reason: 'Data supplier belum berhasil dikirim. Silakan coba ulang.',
-                detectedAt: Date.now(),
+                reason: diag.reason,
+                detailCode: diag.detailCode,
               });
-              partialIssuesCount += 1;
             } else {
               throw itemErr;
             }
@@ -3829,15 +4019,19 @@ export async function syncAllWithCloud(options?: {
             await createStockMovementDoc(uid, item);
           } catch (itemErr) {
             if (isPermissionError(itemErr) && !isTransientAuthOrNetworkError(itemErr)) {
-              recordSyncIssueAlert(uid, {
+              const diag = buildSyncIssueDiagnostic(
+                itemErr,
+                'stock_movement',
+                'Catatan riwayat stok belum berhasil dikirim. Silakan coba ulang.',
+              );
+              recordSyncIssueOnce({
                 key: `stock_movement:${item.id}`,
                 kind: 'stock_movement',
                 itemId: item.id,
                 label: `Riwayat stok: ${item.productName}`,
-                reason: 'Catatan riwayat stok belum berhasil dikirim. Silakan coba ulang.',
-                detectedAt: Date.now(),
+                reason: diag.reason,
+                detailCode: diag.detailCode,
               });
-              partialIssuesCount += 1;
             } else {
               throw itemErr;
             }
@@ -3861,7 +4055,7 @@ export async function syncAllWithCloud(options?: {
       uploadedTransactions: uploadedTxCount,
       downloadedTransactions: txToDownload.length,
       updatedSettings: settingsToApplyLocally,
-      partialIssuesCount,
+      partialIssuesCount: issueKeys.size,
     };
   })();
 
