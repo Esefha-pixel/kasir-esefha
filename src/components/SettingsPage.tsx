@@ -1018,34 +1018,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <>
           <div className="space-y-1.5">
             <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
-              Akun &amp; Shift
+              Operasional Harian
             </p>
             <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-              {!isStaffSession &&
-                renderMenuRow({
-                  key: 'lisensi',
-                  label: 'Lisensi',
-                  value: shortLicenseBadge,
-                  iconName: 'lisensi',
-                  onClick: () => setShowLicensePage(true),
-                })}
-              {hasFullAccess &&
-                !isStaffSession &&
-                onOpenMonitoring &&
-                renderMenuRow({
-                  key: 'monitoring',
-                  label: 'Monitoring & Staff',
-                  iconName: 'monitoring',
-                  onClick: () => onOpenMonitoring('monitoring'),
-                })}
-              {!isStaffSession &&
-                renderMenuRow({
-                  key: 'akun',
-                  label: 'Akun & Cloud',
-                  value: firebaseUser ? 'Terhubung' : undefined,
-                  iconName: 'akun',
-                  onClick: () => openSection('akun'),
-                })}
               {renderMenuRow({
                 key: 'shift_laci',
                 label: 'Shift & Laci Kasir',
@@ -1053,85 +1028,46 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 iconName: 'shift',
                 onClick: () => setShowShiftModal(true),
               })}
-              {isAdminUser &&
-                onOpenAdmin &&
+              {!isStaffSession &&
                 renderMenuRow({
-                  key: 'admin',
-                  label: 'Dashboard Admin',
-                  icon: ShieldCheck,
-                  onClick: onOpenAdmin,
+                  key: 'stock_in',
+                  label: 'Barang Masuk',
+                  value: 'Restok & modal',
+                  iconName: 'barang_masuk',
+                  onClick: () => setActiveStockView('stock_in'),
                 })}
-              {onSwitchCashier &&
+              {!isStaffSession &&
                 renderMenuRow({
-                  key: 'switch_cashier',
-                  label: 'Ganti Sesi Kasir',
-                  value: activeCashier?.staffName || undefined,
-                  icon: LogOut,
-                  onClick: onSwitchCashier,
+                  key: 'stock_out',
+                  label: 'Barang Keluar',
+                  value: 'Non-penjualan',
+                  iconName: 'barang_keluar',
+                  onClick: () => setActiveStockView('stock_out'),
                 })}
-            </div>
-            {isStaffSession && hasFullAccess && onDeltaSyncNow && (
-              <div className="bg-surface border border-line rounded-2xl p-3.5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-ink">Terakhir diperbarui</p>
-                  <p className="text-xs text-muted truncate font-kasir-num mt-0.5">
-                    {lastDeltaSyncAt || lastCloudSyncAt
-                      ? formatDateTimeId(lastDeltaSyncAt ?? lastCloudSyncAt ?? 0)
-                      : 'Belum pernah'}
-                  </p>
-                  <p
-                    className={`text-xs font-medium mt-0.5 ${
-                      !isOnline
-                        ? 'text-danger-fg'
-                        : hasPendingCloud
-                          ? 'text-warn-fg'
-                          : 'text-ok-fg'
-                    }`}
-                  >
-                    Status koneksi:{' '}
-                    {!isOnline
-                      ? 'Offline'
-                      : hasPendingCloud
-                        ? 'Menunggu sinkronisasi'
-                        : 'Terhubung'}
-                  </p>
-                  {cloudSyncStatus && (
-                    <p
-                      className={`text-xs font-medium mt-1 ${
-                        cloudSyncStatus.type === 'error' ? 'text-danger-fg' : 'text-ok-fg'
-                      }`}
-                    >
-                      {cloudSyncStatus.text}
-                    </p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={onDeltaSyncNow}
-                  disabled={isSyncingDelta || isSyncingCloud}
-                  className="min-h-[44px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-bold inline-flex items-center gap-1.5 hover:bg-accent-hover disabled:opacity-55 transition-colors shrink-0 cursor-pointer"
-                >
-                  <RefreshCw
-                    className={`w-4 h-4 shrink-0 ${isSyncingDelta ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  <span>{isSyncingDelta ? 'Menyegarkan...' : 'Segarkan'}</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
-              Usaha &amp; Tampilan
-            </p>
-            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-              {renderMenuRow({
-                key: 'profil',
-                label: 'Profil Usaha',
-                iconName: 'profil',
-                onClick: () => openSection('profil'),
-              })}
+              {!isStaffSession &&
+                renderMenuRow({
+                  key: 'stock_opname',
+                  label: 'Opname',
+                  value: 'Cek fisik stok',
+                  iconName: 'opname',
+                  onClick: () => setActiveStockView('opname'),
+                })}
+              {!isStaffSession &&
+                renderMenuRow({
+                  key: 'stock_mutasi',
+                  label: 'Riwayat Mutasi',
+                  value: 'Catatan stok',
+                  iconName: 'mutasi',
+                  onClick: () => setActiveStockView('laporan'),
+                })}
+              {!isStaffSession &&
+                renderMenuRow({
+                  key: 'stock_supplier',
+                  label: 'Supplier',
+                  value: 'Daftar pemasok',
+                  iconName: 'supplier',
+                  onClick: () => setActiveStockView('supplier'),
+                })}
               {renderMenuRow({
                 key: 'pelanggan',
                 label: 'Pelanggan & Member',
@@ -1151,6 +1087,26 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     openSection('operasional');
                   },
                 })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+              Profil &amp; Struk Toko
+            </p>
+            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+              {renderMenuRow({
+                key: 'profil',
+                label: 'Profil Usaha',
+                iconName: 'profil',
+                onClick: () => openSection('profil'),
+              })}
+              {renderMenuRow({
+                key: 'struk',
+                label: 'Pengaturan Struk',
+                iconName: 'struk',
+                onClick: () => setShowReceiptSettingsPage(true),
+              })}
               {!isStaffSession &&
                 renderMenuRow({
                   key: 'branding',
@@ -1158,6 +1114,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   iconName: 'branding',
                   onClick: () => openSection('branding'),
                 })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+              Tampilan Aplikasi
+            </p>
+            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
               {renderMenuRow({
                 key: 'gaya',
                 label: 'Gaya Tampilan',
@@ -1179,93 +1143,108 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 iconName: 'tampilan_kasir',
                 onClick: () => openSection('kasir'),
               })}
-              {renderMenuRow({
-                key: 'struk',
-                label: 'Pengaturan Struk',
-                iconName: 'struk',
-                onClick: () => setShowReceiptSettingsPage(true),
-              })}
             </div>
           </div>
 
-          {!isStaffSession && (
+          {(!isStaffSession || (isAdminUser && onOpenAdmin) || onSwitchCashier || (isStaffSession && hasFullAccess && onDeltaSyncNow)) && (
             <div className="space-y-1.5">
               <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
-                Stok &amp; Supplier
+                Akun &amp; Tim
               </p>
-              <div className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-                <div className="grid grid-cols-2 divide-x divide-line">
+              {(!isStaffSession || (isAdminUser && onOpenAdmin) || onSwitchCashier) && (
+                <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+                  {!isStaffSession &&
+                    renderMenuRow({
+                      key: 'lisensi',
+                      label: 'Lisensi',
+                      value: shortLicenseBadge,
+                      iconName: 'lisensi',
+                      onClick: () => setShowLicensePage(true),
+                    })}
+                  {hasFullAccess &&
+                    !isStaffSession &&
+                    onOpenMonitoring &&
+                    renderMenuRow({
+                      key: 'monitoring',
+                      label: 'Monitoring & Staff',
+                      iconName: 'monitoring',
+                      onClick: () => onOpenMonitoring('monitoring'),
+                    })}
+                  {!isStaffSession &&
+                    renderMenuRow({
+                      key: 'akun',
+                      label: 'Akun & Cloud',
+                      value: firebaseUser ? 'Terhubung' : undefined,
+                      iconName: 'akun',
+                      onClick: () => openSection('akun'),
+                    })}
+                  {isAdminUser &&
+                    onOpenAdmin &&
+                    renderMenuRow({
+                      key: 'admin',
+                      label: 'Dashboard Admin',
+                      icon: ShieldCheck,
+                      onClick: onOpenAdmin,
+                    })}
+                  {onSwitchCashier &&
+                    renderMenuRow({
+                      key: 'switch_cashier',
+                      label: 'Ganti Sesi Kasir',
+                      value: activeCashier?.staffName || undefined,
+                      icon: LogOut,
+                      onClick: onSwitchCashier,
+                    })}
+                </div>
+              )}
+              {isStaffSession && hasFullAccess && onDeltaSyncNow && (
+                <div className="bg-surface border border-line rounded-2xl p-3.5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ink">Terakhir diperbarui</p>
+                    <p className="text-xs text-muted truncate font-kasir-num mt-0.5">
+                      {lastDeltaSyncAt || lastCloudSyncAt
+                        ? formatDateTimeId(lastDeltaSyncAt ?? lastCloudSyncAt ?? 0)
+                        : 'Belum pernah'}
+                    </p>
+                    <p
+                      className={`text-xs font-medium mt-0.5 ${
+                        !isOnline
+                          ? 'text-danger-fg'
+                          : hasPendingCloud
+                            ? 'text-warn-fg'
+                            : 'text-ok-fg'
+                      }`}
+                    >
+                      Status koneksi:{' '}
+                      {!isOnline
+                        ? 'Offline'
+                        : hasPendingCloud
+                          ? 'Menunggu sinkronisasi'
+                          : 'Terhubung'}
+                    </p>
+                    {cloudSyncStatus && (
+                      <p
+                        className={`text-xs font-medium mt-1 ${
+                          cloudSyncStatus.type === 'error' ? 'text-danger-fg' : 'text-ok-fg'
+                        }`}
+                      >
+                        {cloudSyncStatus.text}
+                      </p>
+                    )}
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setActiveStockView('stock_in')}
-                    className="p-3.5 text-left flex flex-col gap-2.5 hover:bg-surface-subtle/70 active:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                    onClick={onDeltaSyncNow}
+                    disabled={isSyncingDelta || isSyncingCloud}
+                    className="min-h-[44px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-bold inline-flex items-center gap-1.5 hover:bg-accent-hover disabled:opacity-55 transition-colors shrink-0 cursor-pointer"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="w-8 h-8 rounded-xl bg-accent-soft/75 flex items-center justify-center shrink-0"
-                        aria-hidden="true"
-                      >
-                        <EsefhaIcon name="barang_masuk" variant="active" size={18} aria-hidden={true} />
-                      </span>
-                      <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-ink truncate">Barang Masuk</p>
-                      <p className="text-[11px] font-medium text-muted truncate">
-                        Restok &amp; HPP otomatis
-                      </p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveStockView('stock_out')}
-                    className="p-3.5 text-left flex flex-col gap-2.5 hover:bg-surface-subtle/70 active:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="w-8 h-8 rounded-xl bg-surface-subtle border border-line flex items-center justify-center shrink-0"
-                        aria-hidden="true"
-                      >
-                        <EsefhaIcon name="barang_keluar" variant="active" size={18} aria-hidden={true} />
-                      </span>
-                      <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-ink truncate">Barang Keluar</p>
-                      <p className="text-[11px] font-medium text-muted truncate">
-                        Non-penjualan
-                      </p>
-                    </div>
+                    <RefreshCw
+                      className={`w-4 h-4 shrink-0 ${isSyncingDelta ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span>{isSyncingDelta ? 'Menyegarkan...' : 'Segarkan'}</span>
                   </button>
                 </div>
-
-                <div className="border-t border-line grid grid-cols-3 divide-x divide-line bg-surface-subtle/35">
-                  <button
-                    type="button"
-                    onClick={() => setActiveStockView('opname')}
-                    className="min-h-[60px] px-2 py-2.5 flex flex-col items-center justify-center gap-1 hover:bg-surface-subtle active:bg-accent-soft/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-                  >
-                    <EsefhaIcon name="opname" variant="active" size={18} aria-hidden={true} />
-                    <span className="text-xs font-semibold text-ink truncate">Opname</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveStockView('laporan')}
-                    className="min-h-[60px] px-2 py-2.5 flex flex-col items-center justify-center gap-1 hover:bg-surface-subtle active:bg-accent-soft/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-                  >
-                    <EsefhaIcon name="mutasi" variant="active" size={18} aria-hidden={true} />
-                    <span className="text-xs font-semibold text-ink truncate">Mutasi</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveStockView('supplier')}
-                    className="min-h-[60px] px-2 py-2.5 flex flex-col items-center justify-center gap-1 hover:bg-surface-subtle active:bg-accent-soft/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-                  >
-                    <EsefhaIcon name="supplier" variant="active" size={18} aria-hidden={true} />
-                    <span className="text-xs font-semibold text-ink truncate">Supplier</span>
-                  </button>
-                </div>
-              </div>
+              )}
             </div>
           )}
 
