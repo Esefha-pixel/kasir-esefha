@@ -6,9 +6,11 @@ import {
   documentId,
   getDoc,
   getDocs,
+  increment,
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   startAfter,
@@ -63,6 +65,12 @@ import {
 
 const OUTBOX_STORAGE_PREFIX = 'kasir_esefha_cloud_outbox_v2_';
 const LAST_SYNC_STORAGE_PREFIX = 'kasir_esefha_cloud_last_sync_v2_';
+const LAST_DELTA_SYNC_STORAGE_PREFIX = 'kasir_esefha_cloud_delta_sync_v1_';
+const STOCK_REVIEW_ALERTS_PREFIX = 'kasir_esefha_stock_review_alerts_v1_';
+export const DELTA_OVERLAP_MS = 2 * 60 * 1000;
+export const FULL_SYNC_TX_LOOKBACK_DAYS = 90;
+export const FULL_SYNC_TX_LOOKBACK_MS = FULL_SYNC_TX_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
+
 const VALID_THEME_IDS = new Set<ThemeId>(THEMES.map((t) => t.id));
 const VALID_MOVEMENT_TYPES = new Set<StockMovementType>([
   'masuk',
@@ -74,6 +82,37 @@ const VALID_MOVEMENT_TYPES = new Set<StockMovementType>([
 ]);
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
+export const PRODUCT_EDITABLE_KEYS = [
+  'jenis',
+  'nama',
+  'kode',
+  'barcode',
+  'favorit',
+  'hargaJual',
+  'hargaModal',
+  'kategori',
+  'satuan',
+  'stok',
+  'stokMinimum',
+] as const;
+
+export type ProductEditableKey = (typeof PRODUCT_EDITABLE_KEYS)[number];
+const PRODUCT_EDITABLE_KEY_SET = new Set<string>(PRODUCT_EDITABLE_KEYS);
+
+export interface StockDeltaEntry {
+  delta: number;
+  productName: string;
+}
+
+export interface StockReviewAlert {
+  productId: string;
+  productName: string;
+  cloudStockBefore: number;
+  deltaApplied: number;
+  detectedAt: number;
+  reason: string;
+}
+
 interface CloudOutbox {
   settingsDirty: boolean;
   upsertProductIds: string[];
@@ -82,6 +121,8 @@ interface CloudOutbox {
   upsertSupplierIds: string[];
   deleteSupplierIds: string[];
   upsertStockMovementIds: string[];
+  pendingProductStockDeltas: Record<string, StockDeltaEntry>;
+  pendingProductPatches: Record<string, ProductEditableKey[]>;
   pendingResetMode: ResetMode | null;
   pendingFullUpload: boolean;
 }
@@ -95,17 +136,32 @@ export interface CloudSyncSummary {
   updatedSettings: StoreSettings | null;
 }
 
-const EMPTY_OUTBOX: CloudOutbox = {
-  settingsDirty: false,
-  upsertProductIds: [],
-  deleteProductIds: [],
-  upsertTransactionIds: [],
-  upsertSupplierIds: [],
-  deleteSupplierIds: [],
-  upsertStockMovementIds: [],
-  pendingResetMode: null,
-  pendingFullUpload: false,
-};
+export interface DeltaSyncSummary {
+  syncedAt: number;
+  downloadedProducts: number;
+  updatedSettings: StoreSettings | null;
+  staffList: StaffMemberRecord[] | null;
+  priceChangedCount: number;
+  priceChangedProducts: Array<{id: string; nama: string; oldPrice: number; newPrice: number}>;
+}
+
+function createEmptyOutbox(): CloudOutbox {
+  return {
+    settingsDirty: false,
+    upsertProductIds: [],
+    deleteProductIds: [],
+    upsertTransactionIds: [],
+    upsertSupplierIds: [],
+    deleteSupplierIds: [],
+    upsertStockMovementIds: [],
+    pendingProductStockDeltas: {},
+    pendingProductPatches: {},
+    pendingResetMode: null,
+    pendingFullUpload: false,
+  };
+}
+
+const EMPTY_OUTBOX: CloudOutbox = createEmptyOutbox();
 
 function isPermissionError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -135,9 +191,52 @@ function getActiveStorageUid(): string | null {
 }
 
 function parseOutboxJson(raw: string | null): CloudOutbox {
-  if (!raw) return {...EMPTY_OUTBOX};
+  if (!raw) return createEmptyOutbox();
   try {
     const parsed = JSON.parse(raw) as Partial<CloudOutbox>;
+    const rawDeltas = parsed.pendingProductStockDeltas;
+    const pendingProductStockDeltas: Record<string, StockDeltaEntry> = {};
+    if (rawDeltas && typeof rawDeltas === 'object' && !Array.isArray(rawDeltas)) {
+      for (const [key, val] of Object.entries(rawDeltas)) {
+        if (
+          val &&
+          typeof val === 'object' &&
+          typeof (val as StockDeltaEntry).delta === 'number' &&
+          Number.isFinite((val as StockDeltaEntry).delta) &&
+          (val as StockDeltaEntry).delta !== 0
+        ) {
+          pendingProductStockDeltas[key] = {
+            delta: Math.round((val as StockDeltaEntry).delta),
+            productName:
+              typeof (val as StockDeltaEntry).productName === 'string' &&
+              (val as StockDeltaEntry).productName.trim()
+                ? (val as StockDeltaEntry).productName.trim()
+                : 'Produk',
+          };
+        }
+      }
+    }
+
+    const rawPatches = parsed.pendingProductPatches;
+    const pendingProductPatches: Record<string, ProductEditableKey[]> = {};
+    if (rawPatches && typeof rawPatches === 'object' && !Array.isArray(rawPatches)) {
+      for (const [key, val] of Object.entries(rawPatches)) {
+        if (Array.isArray(val)) {
+          const validKeys = Array.from(
+            new Set(
+              val.filter(
+                (k): k is ProductEditableKey =>
+                  typeof k === 'string' && PRODUCT_EDITABLE_KEY_SET.has(k),
+              ),
+            ),
+          );
+          if (validKeys.length > 0) {
+            pendingProductPatches[key] = validKeys;
+          }
+        }
+      }
+    }
+
     return {
       settingsDirty: Boolean(parsed.settingsDirty),
       upsertProductIds: Array.isArray(parsed.upsertProductIds)
@@ -158,6 +257,8 @@ function parseOutboxJson(raw: string | null): CloudOutbox {
       upsertStockMovementIds: Array.isArray(parsed.upsertStockMovementIds)
         ? parsed.upsertStockMovementIds.filter((v): v is string => typeof v === 'string')
         : [],
+      pendingProductStockDeltas,
+      pendingProductPatches,
       pendingResetMode:
         parsed.pendingResetMode === 'transactions_only' ||
         parsed.pendingResetMode === 'transactions_and_products'
@@ -166,23 +267,23 @@ function parseOutboxJson(raw: string | null): CloudOutbox {
       pendingFullUpload: Boolean(parsed.pendingFullUpload),
     };
   } catch {
-    return {...EMPTY_OUTBOX};
+    return createEmptyOutbox();
   }
 }
 
 function readOutbox(uidOverride?: string | null): CloudOutbox {
-  if (typeof window === 'undefined') return {...EMPTY_OUTBOX};
+  if (typeof window === 'undefined') return createEmptyOutbox();
   const uid = uidOverride ?? getActiveStorageUid();
-  if (!uid) return {...EMPTY_OUTBOX};
+  if (!uid) return createEmptyOutbox();
   const scopedKey = `${OUTBOX_STORAGE_PREFIX}${uid}`;
   try {
     const raw = window.localStorage.getItem(scopedKey);
     if (raw) {
       return parseOutboxJson(raw);
     }
-    return {...EMPTY_OUTBOX};
+    return createEmptyOutbox();
   } catch {
-    return {...EMPTY_OUTBOX};
+    return createEmptyOutbox();
   }
 }
 
@@ -234,6 +335,81 @@ function setLastCloudSyncAt(ts: number, uidOverride?: string | null): void {
   }
 }
 
+export function getLastDeltaSyncAt(uidOverride?: string | null): number | null {
+  if (typeof window === 'undefined') return null;
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return null;
+  try {
+    const raw = window.localStorage.getItem(`${LAST_DELTA_SYNC_STORAGE_PREFIX}${uid}`);
+    if (!raw) return null;
+    const num = Number(raw);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  } catch {
+    return null;
+  }
+}
+
+function setLastDeltaSyncAt(ts: number, uidOverride?: string | null): void {
+  if (typeof window === 'undefined') return;
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
+  try {
+    window.localStorage.setItem(`${LAST_DELTA_SYNC_STORAGE_PREFIX}${uid}`, String(ts));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadStockReviewAlerts(uidOverride?: string | null): StockReviewAlert[] {
+  if (typeof window === 'undefined') return [];
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return [];
+  try {
+    const raw = window.localStorage.getItem(`${STOCK_REVIEW_ALERTS_PREFIX}${uid}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is StockReviewAlert =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as StockReviewAlert).productId === 'string' &&
+        typeof (item as StockReviewAlert).productName === 'string' &&
+        typeof (item as StockReviewAlert).detectedAt === 'number',
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveStockReviewAlerts(uid: string, alerts: StockReviewAlert[]): void {
+  if (typeof window === 'undefined' || !uid) return;
+  try {
+    window.localStorage.setItem(`${STOCK_REVIEW_ALERTS_PREFIX}${uid}`, JSON.stringify(alerts));
+  } catch {
+    // ignore
+  }
+}
+
+function recordStockReviewAlert(uid: string, alert: StockReviewAlert): void {
+  const existing = loadStockReviewAlerts(uid).filter((a) => a.productId !== alert.productId);
+  const next = [alert, ...existing].slice(0, 50);
+  saveStockReviewAlerts(uid, next);
+}
+
+export function dismissStockReviewAlert(productId: string, uidOverride?: string | null): void {
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
+  const next = loadStockReviewAlerts(uid).filter((a) => a.productId !== productId);
+  saveStockReviewAlerts(uid, next);
+}
+
+export function clearAllStockReviewAlerts(uidOverride?: string | null): void {
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
+  saveStockReviewAlerts(uid, []);
+}
+
 export function hasPendingCloudChanges(uidOverride?: string | null): boolean {
   const ob = readOutbox(uidOverride);
   return (
@@ -244,6 +420,8 @@ export function hasPendingCloudChanges(uidOverride?: string | null): boolean {
     ob.upsertSupplierIds.length > 0 ||
     ob.deleteSupplierIds.length > 0 ||
     ob.upsertStockMovementIds.length > 0 ||
+    Object.keys(ob.pendingProductStockDeltas).length > 0 ||
+    Object.keys(ob.pendingProductPatches).length > 0 ||
     ob.pendingResetMode !== null ||
     ob.pendingFullUpload
   );
@@ -1063,7 +1241,150 @@ async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Prom
   }
 }
 
-async function upsertProductDoc(uid: string, product: ProductItem): Promise<void> {
+function normalizeEditableProductValue(
+  key: ProductEditableKey,
+  value: unknown,
+): string | number | boolean | null {
+  switch (key) {
+    case 'jenis':
+      return value === 'jasa' ? 'jasa' : 'produk';
+    case 'nama':
+      return (typeof value === 'string' ? value.trim() : '') || 'Produk';
+    case 'kode':
+      return typeof value === 'string' ? value.slice(0, 64) : '';
+    case 'barcode':
+      return typeof value === 'string' ? value.slice(0, 80) : '';
+    case 'favorit':
+      return Boolean(value);
+    case 'hargaJual':
+      return typeof value === 'number' && Number.isFinite(value)
+        ? Math.max(0, Math.round(value))
+        : 0;
+    case 'hargaModal':
+      return typeof value === 'number' && Number.isFinite(value)
+        ? Math.max(0, Math.round(value))
+        : null;
+    case 'kategori':
+      return typeof value === 'string' ? value.slice(0, 64) : '';
+    case 'satuan':
+      return typeof value === 'string' ? value.slice(0, 40) : '';
+    case 'stok':
+      return typeof value === 'number' && Number.isFinite(value)
+        ? Math.max(0, Math.round(value))
+        : null;
+    case 'stokMinimum':
+      return typeof value === 'number' && Number.isFinite(value)
+        ? Math.max(0, Math.round(value))
+        : null;
+  }
+}
+
+function computeChangedProductKeys(
+  next: ProductItem,
+  previous: ProductItem,
+): ProductEditableKey[] {
+  const changed: ProductEditableKey[] = [];
+  for (const key of PRODUCT_EDITABLE_KEYS) {
+    const prevVal =
+      key === 'stok' || key === 'stokMinimum'
+        ? previous.jenis === 'jasa'
+          ? null
+          : normalizeEditableProductValue(key, previous[key])
+        : normalizeEditableProductValue(key, previous[key]);
+    const nextVal =
+      key === 'stok' || key === 'stokMinimum'
+        ? next.jenis === 'jasa'
+          ? null
+          : normalizeEditableProductValue(key, next[key])
+        : normalizeEditableProductValue(key, next[key]);
+    if (prevVal !== nextVal) {
+      changed.push(key);
+    }
+  }
+  return changed;
+}
+
+function buildProductDiffPatch(
+  payload: ReturnType<typeof buildProductPayload>,
+  existingData: Record<string, unknown>,
+  restrictToKeys?: ProductEditableKey[],
+): Record<string, unknown> {
+  const keys = restrictToKeys && restrictToKeys.length > 0 ? restrictToKeys : PRODUCT_EDITABLE_KEYS;
+  const patch: Record<string, unknown> = {};
+  for (const key of keys) {
+    const nextVal = payload[key];
+    const existingVal =
+      key === 'stok' || key === 'stokMinimum'
+        ? existingData.jenis === 'jasa'
+          ? null
+          : normalizeEditableProductValue(key, existingData[key])
+        : normalizeEditableProductValue(key, existingData[key]);
+    if (nextVal !== existingVal) {
+      patch[key] = nextVal;
+    }
+  }
+  return patch;
+}
+
+async function applyProductStockDeltaDoc(
+  uid: string,
+  productId: string,
+  productName: string,
+  delta: number,
+): Promise<void> {
+  const cleanDelta = Math.round(delta);
+  if (cleanDelta === 0) return;
+
+  const safeId = sanitizeSafeId(productId);
+  const path = `users/${uid}/products/${safeId}`;
+  const ref = doc(db, 'users', uid, 'products', safeId);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const data = snap.data() as Record<string, unknown>;
+      if (data.jenis === 'jasa') return;
+      if (typeof data.stok !== 'number' || !Number.isFinite(data.stok)) return;
+
+      const currentStock = Math.max(0, Math.round(data.stok));
+      const nowMs = Date.now();
+      const resulting = currentStock + cleanDelta;
+
+      if (resulting < 0) {
+        tx.update(ref, {
+          stok: 0,
+          clientUpdatedAt: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+        recordStockReviewAlert(uid, {
+          productId: safeId,
+          productName:
+            (typeof data.nama === 'string' && data.nama.trim()) || productName || 'Produk',
+          cloudStockBefore: currentStock,
+          deltaApplied: cleanDelta,
+          detectedAt: nowMs,
+          reason: `Pengurangan stok (${cleanDelta}) melebihi stok cloud (${currentStock}). Stok cloud disimpan sebagai 0 untuk dicek.`,
+        });
+      } else {
+        tx.update(ref, {
+          stok: increment(cleanDelta),
+          clientUpdatedAt: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+  } catch (error) {
+    if (isPermissionError(error)) handleFirestoreError(error, OperationType.UPDATE, path);
+    throw error;
+  }
+}
+
+async function upsertProductDoc(
+  uid: string,
+  product: ProductItem,
+  onlyChangedKeys?: ProductEditableKey[],
+): Promise<void> {
   const payload = buildProductPayload(uid, product);
   const path = `users/${uid}/products/${payload.id}`;
   const ref = doc(db, 'users', uid, 'products', payload.id);
@@ -1088,19 +1409,17 @@ async function upsertProductDoc(uid: string, product: ProductItem): Promise<void
       throw error;
     }
   } else {
+    const patch = buildProductDiffPatch(
+      payload,
+      snap.data() as Record<string, unknown>,
+      onlyChangedKeys,
+    );
+    if (Object.keys(patch).length === 0) {
+      return;
+    }
     try {
       await updateDoc(ref, {
-        jenis: payload.jenis,
-        nama: payload.nama,
-        kode: payload.kode,
-        barcode: payload.barcode,
-        favorit: payload.favorit,
-        hargaJual: payload.hargaJual,
-        hargaModal: payload.hargaModal,
-        kategori: payload.kategori,
-        satuan: payload.satuan,
-        stok: payload.stok,
-        stokMinimum: payload.stokMinimum,
+        ...patch,
         clientUpdatedAt: payload.clientUpdatedAt,
         updatedAt: serverTimestamp(),
       });
@@ -1244,6 +1563,7 @@ async function upsertTransactionDoc(uid: string, record: TransactionRecord): Pro
 async function listUserSubcollection(
   uid: string,
   subcollection: 'products' | 'transactions' | 'suppliers' | 'stock_movements',
+  options?: {sinceField?: 'clientUpdatedAt' | 'clientCreatedAt'; sinceMs?: number; exclusive?: boolean; beforeMs?: number},
 ): Promise<Map<string, Record<string, unknown>>> {
   const path = `users/${uid}/${subcollection}`;
   const colRef = collection(db, 'users', uid, subcollection);
@@ -1254,18 +1574,52 @@ async function listUserSubcollection(
   const maxPages = 20;
 
   for (let page = 0; page < maxPages; page += 1) {
-    const q: Query<DocumentData> = lastDoc
-      ? query(
-          colRef,
-          orderBy(documentId()),
-          startAfter(lastDoc),
-          limit(pageSize),
-        )
-      : query(
-          colRef,
-          orderBy(documentId()),
-          limit(pageSize),
-        );
+    let q: Query<DocumentData>;
+    if (options?.sinceField && typeof options.sinceMs === 'number') {
+      const op = options.exclusive ? '>' : '>=';
+      q = lastDoc
+        ? query(
+            colRef,
+            where(options.sinceField, op, options.sinceMs),
+            orderBy(options.sinceField),
+            startAfter(lastDoc),
+            limit(pageSize),
+          )
+        : query(
+            colRef,
+            where(options.sinceField, op, options.sinceMs),
+            orderBy(options.sinceField),
+            limit(pageSize),
+          );
+    } else if (options?.sinceField && typeof options.beforeMs === 'number') {
+      q = lastDoc
+        ? query(
+            colRef,
+            where(options.sinceField, '<', options.beforeMs),
+            orderBy(options.sinceField),
+            startAfter(lastDoc),
+            limit(pageSize),
+          )
+        : query(
+            colRef,
+            where(options.sinceField, '<', options.beforeMs),
+            orderBy(options.sinceField),
+            limit(pageSize),
+          );
+    } else {
+      q = lastDoc
+        ? query(
+            colRef,
+            orderBy(documentId()),
+            startAfter(lastDoc),
+            limit(pageSize),
+          )
+        : query(
+            colRef,
+            orderBy(documentId()),
+            limit(pageSize),
+          );
+    }
 
     let snap;
     try {
@@ -1403,6 +1757,37 @@ async function mirrorRestoredSnapshotToCloud(
   }
 }
 
+function mergePatchKeys(
+  ob: CloudOutbox,
+  productId: string,
+  keys: ProductEditableKey[],
+): void {
+  if (keys.length === 0) return;
+  const existing = ob.pendingProductPatches[productId] ?? [];
+  const merged = Array.from(new Set([...existing, ...keys]));
+  ob.pendingProductPatches[productId] = merged;
+}
+
+function addStockDelta(
+  ob: CloudOutbox,
+  productId: string,
+  delta: number,
+  productName: string,
+): void {
+  const cleanDelta = Math.round(delta);
+  if (cleanDelta === 0) return;
+  const prev = ob.pendingProductStockDeltas[productId];
+  const nextDelta = (prev?.delta ?? 0) + cleanDelta;
+  if (nextDelta === 0) {
+    delete ob.pendingProductStockDeltas[productId];
+  } else {
+    ob.pendingProductStockDeltas[productId] = {
+      delta: nextDelta,
+      productName: productName.trim() || prev?.productName || 'Produk',
+    };
+  }
+}
+
 function enqueueLocalEvent(event: LocalChangeEvent): void {
   const ob = readOutbox();
   switch (event.type) {
@@ -1412,12 +1797,26 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
     case 'product_upsert': {
       const id = event.product.id;
       ob.deleteProductIds = ob.deleteProductIds.filter((d) => d !== id);
-      if (!ob.upsertProductIds.includes(id)) ob.upsertProductIds.push(id);
+      if (event.previousProduct) {
+        const changedKeys = computeChangedProductKeys(event.product, event.previousProduct);
+        if (changedKeys.length > 0) {
+          if (changedKeys.includes('stok')) {
+            // Jika stok diubah manual via form edit produk, selaraskan dengan menghapus delta lama produk tsb.
+            delete ob.pendingProductStockDeltas[id];
+          }
+          mergePatchKeys(ob, id, changedKeys);
+        }
+      } else {
+        if (!ob.upsertProductIds.includes(id)) ob.upsertProductIds.push(id);
+        delete ob.pendingProductPatches[id];
+      }
       break;
     }
     case 'product_delete': {
       const id = event.productId;
       ob.upsertProductIds = ob.upsertProductIds.filter((u) => u !== id);
+      delete ob.pendingProductPatches[id];
+      delete ob.pendingProductStockDeltas[id];
       if (!ob.deleteProductIds.includes(id)) ob.deleteProductIds.push(id);
       break;
     }
@@ -1434,11 +1833,12 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
       break;
     }
     case 'stock_batch': {
-      for (const p of event.updatedProducts) {
-        if (!ob.upsertProductIds.includes(p.id)) ob.upsertProductIds.push(p.id);
-      }
       for (const m of event.stockMovements) {
         if (!ob.upsertStockMovementIds.includes(m.id)) ob.upsertStockMovementIds.push(m.id);
+        addStockDelta(ob, m.productId, m.delta, m.productName);
+        if (m.hargaModalBaru !== undefined && m.hargaModalBaru !== null) {
+          mergePatchKeys(ob, m.productId, ['hargaModal']);
+        }
       }
       break;
     }
@@ -1446,6 +1846,7 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
       for (const p of event.products) {
         ob.deleteProductIds = ob.deleteProductIds.filter((d) => d !== p.id);
         if (!ob.upsertProductIds.includes(p.id)) ob.upsertProductIds.push(p.id);
+        delete ob.pendingProductPatches[p.id];
       }
       break;
     }
@@ -1453,11 +1854,10 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
     case 'transaction_cancel': {
       const txId = event.transaction.id;
       if (!ob.upsertTransactionIds.includes(txId)) ob.upsertTransactionIds.push(txId);
-      for (const p of event.updatedProducts) {
-        if (!ob.upsertProductIds.includes(p.id)) ob.upsertProductIds.push(p.id);
-      }
+      // Transaksi TIDAK boleh menulis hargaJual/hargaModal/nama produk; hanya kirim delta stok via increment().
       for (const m of event.stockMovements ?? []) {
         if (!ob.upsertStockMovementIds.includes(m.id)) ob.upsertStockMovementIds.push(m.id);
+        addStockDelta(ob, m.productId, m.delta, m.productName);
       }
       break;
     }
@@ -1470,6 +1870,8 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
       ob.upsertSupplierIds = [];
       ob.deleteSupplierIds = [];
       ob.upsertStockMovementIds = [];
+      ob.pendingProductStockDeltas = {};
+      ob.pendingProductPatches = {};
       ob.pendingResetMode = null;
       break;
     case 'reset':
@@ -1479,6 +1881,8 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
         ob.upsertProductIds = [];
         ob.deleteProductIds = [];
         ob.upsertStockMovementIds = [];
+        ob.pendingProductStockDeltas = {};
+        ob.pendingProductPatches = {};
       }
       ob.pendingFullUpload = false;
       break;
@@ -1524,8 +1928,10 @@ export async function flushPendingCloudChanges(): Promise<void> {
 
       if (ob.pendingFullUpload) {
         await mirrorRestoredSnapshotToCloud(uid, snapshot);
-        writeOutbox({...EMPTY_OUTBOX}, uid);
-        setLastCloudSyncAt(Date.now(), uid);
+        writeOutbox(createEmptyOutbox(), uid);
+        const ts = Date.now();
+        setLastCloudSyncAt(ts, uid);
+        setLastDeltaSyncAt(ts, uid);
         continue;
       }
 
@@ -1557,6 +1963,49 @@ export async function flushPendingCloudChanges(): Promise<void> {
           }
           const latestOb = readOutbox(uid);
           latestOb.upsertProductIds = latestOb.upsertProductIds.filter((u) => u !== id);
+          writeOutbox(latestOb, uid);
+        }
+      }
+
+      const patchEntries = Object.entries(ob.pendingProductPatches);
+      if (patchEntries.length > 0) {
+        const productMap = new Map(snapshot.products.map((p) => [p.id, p]));
+        for (const [id, keys] of patchEntries) {
+          const product = productMap.get(id);
+          if (product && keys.length > 0) {
+            await upsertProductDoc(uid, product, keys);
+          }
+          const latestOb = readOutbox(uid);
+          const remaining = (latestOb.pendingProductPatches[id] ?? []).filter(
+            (k) => !keys.includes(k),
+          );
+          if (remaining.length > 0) {
+            latestOb.pendingProductPatches[id] = remaining;
+          } else {
+            delete latestOb.pendingProductPatches[id];
+          }
+          writeOutbox(latestOb, uid);
+        }
+      }
+
+      const deltaEntries = Object.entries(ob.pendingProductStockDeltas);
+      if (deltaEntries.length > 0) {
+        for (const [productId, entry] of deltaEntries) {
+          const deltaToFlush = entry.delta;
+          await applyProductStockDeltaDoc(uid, productId, entry.productName, deltaToFlush);
+          const latestOb = readOutbox(uid);
+          const current = latestOb.pendingProductStockDeltas[productId];
+          if (current) {
+            const remainingDelta = current.delta - deltaToFlush;
+            if (remainingDelta === 0) {
+              delete latestOb.pendingProductStockDeltas[productId];
+            } else {
+              latestOb.pendingProductStockDeltas[productId] = {
+                ...current,
+                delta: remainingDelta,
+              };
+            }
+          }
           writeOutbox(latestOb, uid);
         }
       }
@@ -1620,8 +2069,6 @@ export async function flushPendingCloudChanges(): Promise<void> {
           // Keep dirty flag so next sync retries
         }
       }
-
-      setLastCloudSyncAt(Date.now(), uid);
     }
   })();
 
@@ -1632,7 +2079,188 @@ export async function flushPendingCloudChanges(): Promise<void> {
   }
 }
 
-export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
+let activeDeltaPromise: Promise<DeltaSyncSummary> | null = null;
+
+export async function syncDeltaWithCloud(): Promise<DeltaSyncSummary> {
+  if (activeDeltaPromise) return activeDeltaPromise;
+
+  activeDeltaPromise = (async () => {
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified) {
+      throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
+    }
+
+    const status = getTrialStatus();
+    if (!status.hasFullAccess) {
+      return {
+        syncedAt: Date.now(),
+        downloadedProducts: 0,
+        updatedSettings: null,
+        staffList: [],
+        priceChangedCount: 0,
+        priceChangedProducts: [],
+      };
+    }
+
+    const uid = user.uid;
+    if (hasPendingCloudChanges(uid)) {
+      await flushPendingCloudChanges();
+    }
+
+    const syncStartedAt = Date.now();
+    const lastDeltaAt = getLastDeltaSyncAt(uid);
+    const cutoffMs =
+      lastDeltaAt !== null ? Math.max(0, lastDeltaAt - DELTA_OVERLAP_MS) : 0;
+
+    // Tarik hanya perubahan delta produk (clientUpdatedAt > cutoff), profil toko, dan daftar staff.
+    // Sengaja TIDAK menarik transactions atau stock_movements untuk menghemat kuota baca.
+    const [storeSnap, deltaProductMap, staffList] = await Promise.all([
+      getDoc(doc(db, 'users', uid, 'store', 'profile')).catch((error) => {
+        if (isPermissionError(error)) {
+          handleFirestoreError(error, OperationType.GET, `users/${uid}/store/profile`);
+        }
+        throw error;
+      }),
+      listUserSubcollection(uid, 'products', {
+        sinceField: 'clientUpdatedAt',
+        sinceMs: cutoffMs,
+        exclusive: true,
+      }),
+      listCloudStaff(uid).catch(() => null),
+    ]);
+
+    const localSnapshot = await exportAllDataSnapshot();
+    const outboxAfterFlush = readOutbox(uid);
+
+    const latestLocalSettings = localSnapshot.settings;
+    let settingsToApplyLocally: StoreSettings | null = null;
+    if (storeSnap.exists() && !outboxAfterFlush.settingsDirty) {
+      const cloudSettings = parseCloudStoreSettings(storeSnap.data(), latestLocalSettings);
+      if (
+        (latestLocalSettings.updatedAt === 0 && cloudSettings.updatedAt > 0) ||
+        cloudSettings.updatedAt > latestLocalSettings.updatedAt
+      ) {
+        const freshLocalSettings = await loadStoreSettings();
+        if (freshLocalSettings.updatedAt <= latestLocalSettings.updatedAt) {
+          settingsToApplyLocally = cloudSettings;
+        }
+      }
+    }
+
+    const dirtyProductIds = new Set<string>([
+      ...outboxAfterFlush.upsertProductIds,
+      ...outboxAfterFlush.deleteProductIds,
+      ...Object.keys(outboxAfterFlush.pendingProductPatches),
+      ...Object.keys(outboxAfterFlush.pendingProductStockDeltas),
+    ]);
+
+    const localProductById = new Map<string, ProductItem>();
+    for (const p of localSnapshot.products) {
+      localProductById.set(sanitizeSafeId(p.id), p);
+    }
+
+    const productsToDownload: ProductItem[] = [];
+    const priceChangedProducts: Array<{
+      id: string;
+      nama: string;
+      oldPrice: number;
+      newPrice: number;
+    }> = [];
+
+    for (const [cloudId, cloudRaw] of deltaProductMap.entries()) {
+      if (dirtyProductIds.has(cloudId)) continue;
+      const parsed = parseCloudProduct(cloudRaw);
+      if (!parsed) continue;
+      if (dirtyProductIds.has(parsed.id)) continue;
+
+      const local = localProductById.get(cloudId);
+      if (!local) {
+        productsToDownload.push(parsed);
+        continue;
+      }
+
+      if (parsed.updatedAt > local.updatedAt) {
+        if (Math.round(parsed.hargaJual) !== Math.round(local.hargaJual)) {
+          priceChangedProducts.push({
+            id: parsed.id,
+            nama: parsed.nama,
+            oldPrice: Math.round(local.hargaJual),
+            newPrice: Math.round(parsed.hargaJual),
+          });
+        }
+        productsToDownload.push(parsed);
+      }
+    }
+
+    if (settingsToApplyLocally || productsToDownload.length > 0) {
+      await mergeCloudSnapshotIntoLocal(
+        settingsToApplyLocally,
+        productsToDownload,
+        [],
+        [],
+        [],
+      );
+    }
+
+    setLastDeltaSyncAt(syncStartedAt, uid);
+
+    return {
+      syncedAt: syncStartedAt,
+      downloadedProducts: productsToDownload.length,
+      updatedSettings: settingsToApplyLocally,
+      staffList,
+      priceChangedCount: priceChangedProducts.length,
+      priceChangedProducts,
+    };
+  })();
+
+  try {
+    return await activeDeltaPromise;
+  } finally {
+    activeDeltaPromise = null;
+  }
+}
+
+export async function loadOlderTransactionsFromCloud(): Promise<number> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
+  }
+  const status = getTrialStatus();
+  if (!status.hasFullAccess) return 0;
+
+  const uid = user.uid;
+  const cutoff90Ms = Date.now() - FULL_SYNC_TX_LOOKBACK_MS;
+  const cloudTxMap = await listUserSubcollection(uid, 'transactions', {
+    sinceField: 'clientCreatedAt',
+    beforeMs: cutoff90Ms,
+  });
+  if (cloudTxMap.size === 0) return 0;
+
+  const localSnapshot = await exportAllDataSnapshot();
+  const localTxById = new Map<string, TransactionRecord>();
+  for (const tx of localSnapshot.transactions) {
+    localTxById.set(sanitizeSafeId(tx.id), tx);
+  }
+
+  const txToDownload: TransactionRecord[] = [];
+  for (const [cloudId, cloudRaw] of cloudTxMap.entries()) {
+    const localTx = localTxById.get(cloudId);
+    if (!localTx || (cloudRaw.status === 'dibatalkan' && localTx.status !== 'dibatalkan')) {
+      const parsed = parseCloudTransaction(cloudRaw);
+      if (parsed) txToDownload.push(parsed);
+    }
+  }
+
+  if (txToDownload.length > 0) {
+    await mergeCloudSnapshotIntoLocal(null, [], txToDownload, [], []);
+  }
+  return txToDownload.length;
+}
+
+export async function syncAllWithCloud(options?: {
+  includeOlderTransactions?: boolean;
+}): Promise<CloudSyncSummary> {
   if (activeSyncPromise) return activeSyncPromise;
 
   activeSyncPromise = (async () => {
@@ -1660,6 +2288,9 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
     await flushPendingCloudChanges();
 
     const uid = user.uid;
+    const syncStartedAt = Date.now();
+    const includeOlderTx = Boolean(options?.includeOlderTransactions);
+    const txCutoffMs = syncStartedAt - FULL_SYNC_TX_LOOKBACK_MS;
     const localSnapshot = await exportAllDataSnapshot();
 
     const storePath = `users/${uid}/store/profile`;
@@ -1672,9 +2303,19 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
     }
 
     const cloudProductMap = await listUserSubcollection(uid, 'products');
-    const cloudTxMap = await listUserSubcollection(uid, 'transactions');
+    const cloudTxMap = includeOlderTx
+      ? await listUserSubcollection(uid, 'transactions')
+      : await listUserSubcollection(uid, 'transactions', {
+          sinceField: 'clientCreatedAt',
+          sinceMs: txCutoffMs,
+        });
     const cloudSupplierMap = await listUserSubcollection(uid, 'suppliers');
-    const cloudMovementMap = await listUserSubcollection(uid, 'stock_movements');
+    const cloudMovementMap = includeOlderTx
+      ? await listUserSubcollection(uid, 'stock_movements')
+      : await listUserSubcollection(uid, 'stock_movements', {
+          sinceField: 'clientCreatedAt',
+          sinceMs: txCutoffMs,
+        });
 
     const latestLocalSettings = await loadStoreSettings();
     const outboxAfterFlush = readOutbox(uid);
@@ -1713,7 +2354,11 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
     }
 
     const productsToDownload: ProductItem[] = [];
-    const productsToUpload: Array<{item: ProductItem; isNew: boolean}> = [];
+    const productsToUpload: Array<{
+      item: ProductItem;
+      isNew: boolean;
+      patch?: Record<string, unknown>;
+    }> = [];
     const localProductById = new Map<string, ProductItem>();
 
     for (const localProduct of localSnapshot.products) {
@@ -1726,7 +2371,11 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
         const cloudUpdated =
           typeof cloudRaw.clientUpdatedAt === 'number' ? cloudRaw.clientUpdatedAt : 0;
         if (localProduct.updatedAt > cloudUpdated) {
-          productsToUpload.push({item: localProduct, isNew: false});
+          const payload = buildProductPayload(uid, localProduct);
+          const patch = buildProductDiffPatch(payload, cloudRaw);
+          if (Object.keys(patch).length > 0) {
+            productsToUpload.push({item: localProduct, isNew: false, patch});
+          }
         } else if (cloudUpdated > localProduct.updatedAt) {
           const parsed = parseCloudProduct(cloudRaw);
           if (parsed) productsToDownload.push(parsed);
@@ -1748,6 +2397,8 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
     for (const localTx of localSnapshot.transactions) {
       const safeId = sanitizeSafeId(localTx.id);
       localTxById.set(safeId, localTx);
+      // Jangan upload ulang transaksi lama di luar rentang 90 hari saat penarikan terbatas.
+      if (!includeOlderTx && localTx.createdAt < txCutoffMs) continue;
       const cloudRaw = cloudTxMap.get(safeId);
       if (!cloudRaw) {
         txToUpload.push({item: localTx, isNew: true});
@@ -1802,6 +2453,7 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
     for (const localMovement of localSnapshot.stockMovements ?? []) {
       const safeId = sanitizeSafeId(localMovement.id);
       localMovementById.set(safeId, localMovement);
+      if (!includeOlderTx && localMovement.createdAt < txCutoffMs) continue;
       if (!cloudMovementMap.has(safeId)) {
         movementsToUpload.push(localMovement);
       }
@@ -1850,19 +2502,9 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-        } else {
+        } else if (entry.patch && Object.keys(entry.patch).length > 0) {
           batch.update(ref, {
-            jenis: payload.jenis,
-            nama: payload.nama,
-            kode: payload.kode,
-            barcode: payload.barcode,
-            favorit: payload.favorit,
-            hargaJual: payload.hargaJual,
-            hargaModal: payload.hargaModal,
-            kategori: payload.kategori,
-            satuan: payload.satuan,
-            stok: payload.stok,
-            stokMinimum: payload.stokMinimum,
+            ...entry.patch,
             clientUpdatedAt: payload.clientUpdatedAt,
             updatedAt: serverTimestamp(),
           });
@@ -1967,8 +2609,9 @@ export async function syncAllWithCloud(): Promise<CloudSyncSummary> {
       }
     }
 
-    const syncedAt = Date.now();
-    setLastCloudSyncAt(syncedAt);
+    const syncedAt = syncStartedAt;
+    setLastCloudSyncAt(syncedAt, uid);
+    setLastDeltaSyncAt(syncedAt, uid);
     markOnlineVerified();
 
     return {

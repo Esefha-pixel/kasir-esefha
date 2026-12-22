@@ -123,12 +123,15 @@ interface SettingsPageProps {
   firebaseUser?: User | null;
   authReady?: boolean;
   isSyncingCloud?: boolean;
+  isSyncingDelta?: boolean;
   lastCloudSyncAt?: number | null;
+  lastDeltaSyncAt?: number | null;
   hasPendingCloud?: boolean;
   cloudSyncStatus?: {type: 'ok' | 'error'; text: string} | null;
   onGoogleSignIn?: () => void;
   onGoogleSignOut?: () => void;
   onSyncCloudNow?: () => void;
+  onDeltaSyncNow?: () => void;
   onOpenAdmin?: () => void;
   openLicenseNonce?: number;
   onConsumeLicenseNonce?: () => void;
@@ -174,12 +177,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   firebaseUser = null,
   authReady = true,
   isSyncingCloud = false,
+  isSyncingDelta = false,
   lastCloudSyncAt = null,
+  lastDeltaSyncAt = null,
   hasPendingCloud = false,
   cloudSyncStatus = null,
   onGoogleSignIn,
   onGoogleSignOut,
   onSyncCloudNow,
+  onDeltaSyncNow,
   onOpenAdmin,
   openLicenseNonce = 0,
   onConsumeLicenseNonce,
@@ -1023,6 +1029,39 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   onClick: onSwitchCashier,
                 })}
             </div>
+            {isStaffSession && hasFullAccess && onDeltaSyncNow && (
+              <div className="bg-surface border border-line rounded-2xl p-3.5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-ink">Terakhir diperbarui</p>
+                  <p className="text-xs text-muted truncate font-kasir-num mt-0.5">
+                    {lastDeltaSyncAt || lastCloudSyncAt
+                      ? formatDateTimeId(lastDeltaSyncAt ?? lastCloudSyncAt ?? 0)
+                      : 'Belum pernah'}
+                  </p>
+                  {cloudSyncStatus && (
+                    <p
+                      className={`text-xs font-medium mt-1 ${
+                        cloudSyncStatus.type === 'error' ? 'text-danger-fg' : 'text-ok-fg'
+                      }`}
+                    >
+                      {cloudSyncStatus.text}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={onDeltaSyncNow}
+                  disabled={isSyncingDelta || isSyncingCloud}
+                  className="min-h-[44px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-bold inline-flex items-center gap-1.5 hover:bg-accent-hover disabled:opacity-55 transition-colors shrink-0 cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`w-4 h-4 shrink-0 ${isSyncingDelta ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{isSyncingDelta ? 'Menyegarkan...' : 'Segarkan'}</span>
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">

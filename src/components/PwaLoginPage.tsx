@@ -33,6 +33,7 @@ import {
   verifyOwnerRecoveryKeyWithLockout,
 } from '../utils/ownerSecurity';
 import {
+  isStaffCacheStale,
   type ActiveCashierSession,
   type CachedLoginBranding,
   type StaffMemberRecord,
@@ -50,6 +51,7 @@ interface PwaLoginPageProps {
   isCloudSyncEnabled?: boolean;
   securityRevision?: number;
   onSyncOwnerSecurity?: () => Promise<{synced: boolean; error?: string}>;
+  onRefreshStaffCache?: () => Promise<StaffMemberRecord[]>;
   isSigningIn?: boolean;
   statusMessage?: string | null;
   onOwnerGoogleSignIn: () => void;
@@ -72,6 +74,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   isCloudSyncEnabled = false,
   securityRevision = 0,
   onSyncOwnerSecurity,
+  onRefreshStaffCache,
   isSigningIn = false,
   statusMessage = null,
   onOwnerGoogleSignIn,
@@ -231,14 +234,29 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       return;
     }
 
-    const found = activeStaff.find((s) => s.username.toLowerCase() === cleanUsername);
-    if (!found) {
-      setStaffError('Username staff tidak ditemukan atau sedang nonaktif.');
-      return;
-    }
-
     setIsVerifyingStaff(true);
     try {
+      let candidateList = activeStaff;
+      if (
+        onRefreshStaffCache &&
+        typeof navigator !== 'undefined' &&
+        navigator.onLine &&
+        isStaffCacheStale(effectiveOwnerUid, 5 * 60 * 1000)
+      ) {
+        try {
+          const freshStaff = await onRefreshStaffCache();
+          candidateList = freshStaff.filter((s) => s.isActive);
+        } catch {
+          // Gunakan cache lokal jika gagal terhubung ke cloud
+        }
+      }
+
+      const found = candidateList.find((s) => s.username.toLowerCase() === cleanUsername);
+      if (!found) {
+        setStaffError('Username staff tidak ditemukan atau sedang nonaktif.');
+        return;
+      }
+
       const ok = await verifyStaffPin(cleanPin, found.pinSalt, found.pinHash);
       if (!ok) {
         const failure = recordStaffPinFailure(effectiveOwnerUid, cleanUsername);

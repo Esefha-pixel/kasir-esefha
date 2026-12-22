@@ -33,6 +33,7 @@ export interface CachedLoginBranding {
 const LOGIN_BRANDING_KEY = 'kasir_esefha_login_branding_v1';
 const ACTIVE_CASHIER_KEY = 'kasir_esefha_active_cashier_v1';
 const STAFF_CACHE_PREFIX = 'kasir_esefha_staff_cache_v1_';
+const STAFF_CACHE_AT_PREFIX = 'kasir_esefha_staff_cache_at_v1_';
 
 export const DEFAULT_CASHIER_SESSION: ActiveCashierSession = {
   role: 'owner',
@@ -207,10 +208,36 @@ export function loadCachedStaffList(ownerUid: string | null | undefined): StaffM
   }
 }
 
-export function saveCachedStaffList(ownerUid: string | null | undefined, staff: StaffMemberRecord[]): void {
+export function getStaffCacheUpdatedAt(ownerUid: string | null | undefined): number | null {
+  if (typeof window === 'undefined' || !ownerUid) return null;
+  try {
+    const raw = window.localStorage.getItem(`${STAFF_CACHE_AT_PREFIX}${ownerUid}`);
+    if (!raw) return null;
+    const num = Number(raw);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isStaffCacheStale(
+  ownerUid: string | null | undefined,
+  maxAgeMs = 5 * 60 * 1000,
+): boolean {
+  const updatedAt = getStaffCacheUpdatedAt(ownerUid);
+  if (updatedAt === null) return true;
+  return Date.now() - updatedAt > maxAgeMs;
+}
+
+export function saveCachedStaffList(
+  ownerUid: string | null | undefined,
+  staff: StaffMemberRecord[],
+  fetchedAt: number = Date.now(),
+): void {
   if (typeof window === 'undefined' || !ownerUid) return;
   try {
     window.localStorage.setItem(`${STAFF_CACHE_PREFIX}${ownerUid}`, JSON.stringify(staff));
+    window.localStorage.setItem(`${STAFF_CACHE_AT_PREFIX}${ownerUid}`, String(fetchedAt));
   } catch {
     // ignore
   }

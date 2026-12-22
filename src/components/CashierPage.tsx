@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Banknote,
   Camera,
   ChevronRight,
@@ -46,6 +47,7 @@ import {ShiftModal} from './ShiftModal';
 
 interface CashierPageProps {
   isActive?: boolean;
+  dataRefreshNonce?: number;
   settings: StoreSettings;
   displayStyle?: DisplayStylePreference;
   onGoToProducts: () => void;
@@ -62,6 +64,7 @@ interface CashierPageProps {
 interface CartEntry {
   productId: string;
   qty: number;
+  priceAtAdd: number;
 }
 
 type DiscountMode = 'rp' | 'persen';
@@ -129,6 +132,7 @@ const OVERSCAN_ROWS = 4;
 
 export const CashierPage: React.FC<CashierPageProps> = ({
   isActive = true,
+  dataRefreshNonce = 0,
   settings,
   displayStyle = 'nyaman',
   onGoToProducts,
@@ -272,6 +276,13 @@ export const CashierPage: React.FC<CashierPageProps> = ({
     if (!isActive || isLoading) return;
     void refreshData();
   }, [isActive, isLoading, refreshData]);
+
+  useEffect(() => {
+    if (isLoading || dataRefreshNonce === 0) return;
+    void loadProducts().then((rows) => {
+      setProducts(rows);
+    });
+  }, [dataRefreshNonce, isLoading]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -443,16 +454,36 @@ export const CashierPage: React.FC<CashierPageProps> = ({
       .map((entry) => {
         const product = productMap.get(entry.productId);
         if (!product) return null;
-        const unitPrice = Math.max(0, Math.round(product.hargaJual));
+        // Pertahankan harga saat item dimasukkan agar tampilan keranjang tidak berubah mendadak di tengah transaksi.
+        const unitPrice = Math.max(0, Math.round(entry.priceAtAdd));
+        const latestPrice = Math.max(0, Math.round(product.hargaJual));
         return {
           product,
           qty: entry.qty,
           unitPrice,
+          latestPrice,
+          priceChanged: latestPrice !== unitPrice,
           lineTotal: unitPrice * entry.qty,
         };
       })
       .filter((row): row is NonNullable<typeof row> => row !== null);
   }, [cart, productMap]);
+
+  const priceChangeWarnings = useMemo(
+    () => detailedCart.filter((row) => row.priceChanged),
+    [detailedCart],
+  );
+
+  const applyLatestCartPrices = () => {
+    setCart((prev) =>
+      prev.map((entry) => {
+        const product = productMap.get(entry.productId);
+        if (!product) return entry;
+        return {...entry, priceAtAdd: Math.max(0, Math.round(product.hargaJual))};
+      }),
+    );
+    bumpTotalBar();
+  };
 
   const totalItemsCount = useMemo(
     () => detailedCart.reduce((sum, item) => sum + item.qty, 0),
@@ -525,7 +556,14 @@ export const CashierPage: React.FC<CashierPageProps> = ({
           e.productId === product.id ? {...e, qty: e.qty + 1} : e,
         );
       }
-      return [...prev, {productId: product.id, qty: 1}];
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          qty: 1,
+          priceAtAdd: Math.max(0, Math.round(product.hargaJual)),
+        },
+      ];
     });
     bumpTotalBar();
     return true;
@@ -551,7 +589,14 @@ export const CashierPage: React.FC<CashierPageProps> = ({
     setCart((prev) => {
       const exists = prev.some((e) => e.productId === productId);
       if (!exists) {
-        return [...prev, {productId, qty: cleanQty}];
+        return [
+          ...prev,
+          {
+            productId,
+            qty: cleanQty,
+            priceAtAdd: Math.max(0, Math.round(product.hargaJual)),
+          },
+        ];
       }
       return prev.map((e) => (e.productId === productId ? {...e, qty: cleanQty} : e));
     });
@@ -817,6 +862,36 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                     Buka Halaman Lisensi →
                   </button>
                 )}
+              </div>
+            )}
+
+            {priceChangeWarnings.length > 0 && (
+              <div
+                role="alert"
+                className="rounded-xl bg-warn-bg text-warn-fg border border-warn-line px-3 py-2.5 text-xs space-y-2"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-bold">Perubahan harga dari perangkat lain</p>
+                    <ul className="space-y-0.5">
+                      {priceChangeWarnings.map((item) => (
+                        <li key={item.product.id} className="truncate">
+                          Harga <span className="font-semibold">{item.product.nama}</span> berubah (
+                          <span className="font-kasir-num">{formatRupiah(item.unitPrice)}</span>{' '}
+                          ke <span className="font-kasir-num font-bold">{formatRupiah(item.latestPrice)}</span>)
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={applyLatestCartPrices}
+                  className="min-h-[38px] w-full rounded-lg border border-warn-line bg-surface text-ink px-3 text-xs font-bold hover:bg-surface-subtle transition-colors cursor-pointer"
+                >
+                  Perbarui ke Harga Terbaru
+                </button>
               </div>
             )}
 

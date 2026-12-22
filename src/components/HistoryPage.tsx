@@ -37,6 +37,7 @@ interface HistoryPageProps {
   displayStyle?: DisplayStylePreference;
   isDesktopView?: boolean;
   activeCashier?: ActiveCashierSession;
+  onLoadOlderTransactions?: () => Promise<number>;
 }
 
 type DateFilterMode = 'semua' | 'hari_ini' | '7_hari' | 'tanggal';
@@ -110,11 +111,13 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   displayStyle = 'nyaman',
   isDesktopView = false,
   activeCashier,
+  onLoadOlderTransactions,
 }) => {
   const canViewCashier = activeCashier?.role !== 'staff';
 
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
 
   const [searchId, setSearchId] = useState('');
   const [dateMode, setDateMode] = useState<DateFilterMode>('semua');
@@ -131,6 +134,27 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   const cancelingLockRef = useRef(false);
 
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const handleLoadOlder = async () => {
+    if (!onLoadOlderTransactions || isLoadingOlder) return;
+    setIsLoadingOlder(true);
+    try {
+      const added = await onLoadOlderTransactions();
+      if (added > 0) {
+        const refreshed = await loadTransactions();
+        setTransactions(refreshed);
+        setFeedback(`${added.toLocaleString('id-ID')} transaksi lama berhasil dimuat dari cloud.`);
+      } else {
+        setFeedback('Tidak ada transaksi lama tambahan di cloud (sebelum 90 hari).');
+      }
+    } catch (err) {
+      setFeedback(
+        err instanceof Error ? err.message : 'Gagal memuat transaksi lama dari cloud.',
+      );
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  };
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const topSpacerRef = useRef<HTMLDivElement | null>(null);
@@ -771,6 +795,21 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             </ul>
             <div ref={bottomSpacerRef} aria-hidden="true" />
           </div>
+        </div>
+      )}
+
+      {onLoadOlderTransactions && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => void handleLoadOlder()}
+            disabled={isLoadingOlder}
+            className="min-h-[44px] px-4 rounded-xl border border-line bg-surface text-xs sm:text-sm font-semibold text-muted hover:text-ink hover:border-accent/45 disabled:opacity-55 transition-colors cursor-pointer"
+          >
+            {isLoadingOlder
+              ? 'Memuat transaksi lama...'
+              : 'Muat transaksi lebih lama (sebelum 90 hari)'}
+          </button>
         </div>
       )}
 

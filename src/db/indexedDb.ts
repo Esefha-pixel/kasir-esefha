@@ -297,7 +297,7 @@ const SETTINGS_KEY = 'store_profile';
 
 export type LocalChangeEvent =
   | {type: 'settings'; settings: StoreSettings}
-  | {type: 'product_upsert'; product: ProductItem}
+  | {type: 'product_upsert'; product: ProductItem; previousProduct?: ProductItem}
   | {type: 'product_delete'; productId: string}
   | {
       type: 'transaction_create';
@@ -745,7 +745,7 @@ export async function saveProduct(input: ProductInput): Promise<ProductItem> {
       updatedAt: now,
     };
     demoMemoryDb.products.set(record.id, record);
-    emitLocalChange({type: 'product_upsert', product: record});
+    emitLocalChange({type: 'product_upsert', product: record, previousProduct: existing});
     return record;
   }
 
@@ -755,7 +755,7 @@ export async function saveProduct(input: ProductInput): Promise<ProductItem> {
     const tx = db.transaction(STORE_PRODUCTS, 'readwrite');
     const store = tx.objectStore(STORE_PRODUCTS);
 
-    const finalizeSave = (existingCreatedAt?: number) => {
+    const finalizeSave = (existing?: ProductItem) => {
       const trimmedKode = input.kode?.trim() ?? '';
       const trimmedBarcode = input.barcode?.trim() ?? '';
       const record: ProductItem = {
@@ -786,13 +786,13 @@ export async function saveProduct(input: ProductInput): Promise<ProductItem> {
                 Number.isFinite(input.stokMinimum)
               ? Math.max(0, Math.round(input.stokMinimum))
               : null,
-        createdAt: existingCreatedAt ?? now,
+        createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
 
       const putReq = store.put(record);
       putReq.onsuccess = () => {
-        emitLocalChange({type: 'product_upsert', product: record});
+        emitLocalChange({type: 'product_upsert', product: record, previousProduct: existing});
         resolve(record);
       };
       putReq.onerror = () => reject(putReq.error ?? new Error('Gagal menyimpan produk'));
@@ -802,7 +802,7 @@ export async function saveProduct(input: ProductInput): Promise<ProductItem> {
       const getReq = store.get(input.id);
       getReq.onsuccess = () => {
         const existing = getReq.result as ProductItem | undefined;
-        finalizeSave(existing?.createdAt);
+        finalizeSave(existing);
       };
       getReq.onerror = () => finalizeSave();
     } else if (!isUserLoggedIn()) {

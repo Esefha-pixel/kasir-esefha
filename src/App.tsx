@@ -60,12 +60,15 @@ import {
   ensureUserRootDocument,
   flushPendingCloudChanges,
   getLastCloudSyncAt,
+  getLastDeltaSyncAt,
   getTrialStatus,
   hasPendingCloudChanges,
   listCloudStaff,
+  loadOlderTransactionsFromCloud,
   processLocalChangeForCloud,
   pushStoreSettingsToCloudNow,
   syncAllWithCloud,
+  syncDeltaWithCloud,
   syncOwnerSecurityWithCloud,
   transferRegularDeviceBinding,
   type TrialStatusInfo,
@@ -313,10 +316,13 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
+  const [isSyncingDelta, setIsSyncingDelta] = useState(false);
   const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(() => getLastCloudSyncAt());
+  const [lastDeltaSyncAt, setLastDeltaSyncAt] = useState<number | null>(() => getLastDeltaSyncAt());
   const [hasPendingCloud, setHasPendingCloud] = useState<boolean>(() => hasPendingCloudChanges());
   const [trialStatus, setTrialStatus] = useState<TrialStatusInfo>(() => getTrialStatus());
   const [cloudSyncRevision, setCloudSyncRevision] = useState(0);
+  const [dataRefreshNonce, setDataRefreshNonce] = useState(0);
   const [ownerSecurityRevision, setOwnerSecurityRevision] = useState(0);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<{
     type: 'ok' | 'error';
@@ -408,16 +414,22 @@ export default function App() {
   const isFlushingLocalChangeRef = useRef(false);
   const isSavingProfileToCloudRef = useRef(false);
   const hasRunInitialSyncForUidRef = useRef<string | null>(null);
+  const pendingStaffEvictionRef = useRef<string | null>(null);
+  const activeCashierRef = useRef<ActiveCashierSession>(activeCashier);
+  const isSyncingCloudRef = useRef(isSyncingCloud);
   const colorModeRef = useRef(colorMode);
   const fontSizeRef = useRef(fontSize);
   const displayStyleRef = useRef(displayStyle);
   const isFontSizeManualRef = useRef(isFontSizeManual);
+  activeCashierRef.current = activeCashier;
+  isSyncingCloudRef.current = isSyncingCloud;
   colorModeRef.current = colorMode;
   fontSizeRef.current = fontSize;
   displayStyleRef.current = displayStyle;
   isFontSizeManualRef.current = isFontSizeManual;
 
   const isOnline = useOnlineStatus();
+  const wasOnlineRef = useRef(isOnline);
   const {needRefresh, isUpdating, applyUpdate} = usePWAUpdate();
 
   useEffect(() => {
@@ -857,6 +869,7 @@ export default function App() {
           const summary = await syncAllWithCloud();
           hasRunInitialSyncForUidRef.current = user.uid;
           setLastCloudSyncAt(summary.syncedAt);
+          setLastDeltaSyncAt(summary.syncedAt);
           setHasPendingCloud(hasPendingCloudChanges(user.uid));
           setTrialStatus(getTrialStatus());
           setOwnerSecurityRevision((prev) => prev + 1);
@@ -870,12 +883,14 @@ export default function App() {
             );
           }
           if (
-            (summary.downloadedProducts > 0 ||
-              summary.downloadedTransactions > 0 ||
-              summary.updatedSettings !== null) &&
-            !hasActiveTransactionRef.current
+            summary.downloadedProducts > 0 ||
+            summary.downloadedTransactions > 0 ||
+            summary.updatedSettings !== null
           ) {
-            setCloudSyncRevision((prev) => prev + 1);
+            setDataRefreshNonce((prev) => prev + 1);
+            if (!hasActiveTransactionRef.current) {
+              setCloudSyncRevision((prev) => prev + 1);
+            }
           }
           try {
             const remoteStaff = await listCloudStaff(user.uid);
@@ -948,6 +963,127 @@ export default function App() {
     },
     [isAdminUser, refreshCounts, rejectNonBusinessDesktopSession, setSessionEnteredPersisted],
   );
+
+  const evictStaffToLogin = useCallback(
+    (message: string) => {
+      pendingStaffEvictionRef.current = null;
+      clearActiveCashierSession();
+      const nextOwnerSession: ActiveCashierSession = {
+        ...DEFAULT_CASHIER_SESSION,
+        ownerUid: auth.currentUser?.uid ?? null,
+      };
+      setActiveCashier(nextOwnerSession);
+      setSessionEnteredPersisted(false);
+      setActiveTab('beranda');
+      setPwaLoginNotice(message);
+    },
+    [setSessionEnteredPersisted],
+  );
+
+  const runDeltaSync = useCallback(
+    async (showFeedback = false) => {
+      const user = auth.currentUser;
+      if (
+        !user ||
+        !user.emailVerified ||
+        isSwitchingAccountRef.current ||
+        isSyncingCloudRef.current ||
+        isFlushingLocalChangeRef.current ||
+        isSavingProfileToCloudRef.current ||
+        !navigator.onLine
+      ) {
+        return;
+      }
+      if (!getTrialStatus().hasFullAccess) return;
+
+      setIsSyncingDelta(true);
+      if (showFeedback) setCloudSyncStatus(null);
+      try {
+        const summary = await syncDeltaWithCloud();
+        hasRunInitialSyncForUidRef.current = user.uid;
+        setLastDeltaSyncAt(summary.syncedAt);
+        setHasPendingCloud(hasPendingCloudChanges(user.uid));
+
+        if (summary.updatedSettings) {
+          setSettings(summary.updatedSettings);
+          applyDisplayPreferencesToDocument(
+            summary.updatedSettings.themeId,
+            colorModeRef.current,
+            fontSizeRef.current,
+            displayStyleRef.current,
+          );
+        }
+
+        if (summary.downloadedProducts > 0 || summary.updatedSettings !== null) {
+          // Perbarui katalog kasir tanpa menghapus keranjang aktif
+          setDataRefreshNonce((prev) => prev + 1);
+          if (!hasActiveTransactionRef.current) {
+            setCloudSyncRevision((prev) => prev + 1);
+          }
+        }
+
+        if (summary.staffList !== null) {
+          setStaffList(summary.staffList);
+          const currentSession = activeCashierRef.current;
+          if (currentSession.role === 'staff' && currentSession.staffId) {
+            const matched = summary.staffList.find((s) => s.id === currentSession.staffId);
+            let evictReason: string | null = null;
+            if (!matched) {
+              evictReason =
+                'Akun staff Anda telah dihapus oleh Owner. Silakan hubungi Owner untuk informasi lebih lanjut.';
+            } else if (!matched.isActive) {
+              evictReason =
+                'Akun staff Anda telah dinonaktifkan oleh Owner. Silakan hubungi Owner untuk informasi lebih lanjut.';
+            }
+            if (evictReason) {
+              if (!hasActiveTransactionRef.current) {
+                evictStaffToLogin(evictReason);
+              } else {
+                pendingStaffEvictionRef.current = evictReason;
+              }
+            }
+          }
+        }
+
+        if (showFeedback) {
+          const text =
+            summary.downloadedProducts > 0 || summary.updatedSettings !== null
+              ? `Data diperbarui (${summary.downloadedProducts} perubahan produk diterima).`
+              : 'Data sudah paling baru.';
+          setCloudSyncStatus({type: 'ok', text});
+        }
+      } catch (error) {
+        if (showFeedback) {
+          const msg = getUserFriendlyErrorMessage(error);
+          if (msg) {
+            setCloudSyncStatus({type: 'error', text: msg});
+          }
+        }
+      } finally {
+        setIsSyncingDelta(false);
+        void refreshCounts();
+      }
+    },
+    [evictStaffToLogin, refreshCounts],
+  );
+
+  const handleRefreshStaffCache = useCallback(async (): Promise<StaffMemberRecord[]> => {
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified || !navigator.onLine) {
+      return loadCachedStaffList(user?.uid ?? null);
+    }
+    const remoteStaff = await listCloudStaff(user.uid);
+    setStaffList(remoteStaff);
+    return remoteStaff;
+  }, []);
+
+  const handleLoadOlderTransactions = useCallback(async (): Promise<number> => {
+    const count = await loadOlderTransactionsFromCloud();
+    if (count > 0) {
+      void refreshCounts();
+    }
+    return count;
+  }, [refreshCounts]);
 
   const handleRefreshEntitlement = useCallback(async () => {
     const user = auth.currentUser;
@@ -1199,7 +1335,13 @@ export default function App() {
             navigator.onLine &&
             hasRunInitialSyncForUidRef.current !== user.uid
           ) {
-            void runCloudSync(false);
+            const hasTimestamp =
+              getLastDeltaSyncAt(user.uid) !== null || getLastCloudSyncAt(user.uid) !== null;
+            if (hasTimestamp && getTrialStatus().hasFullAccess) {
+              void runDeltaSync(false);
+            } else {
+              void runCloudSync(false);
+            }
           } else {
             const cachedTrial = getTrialStatus();
             const isBisnisOrDevCached =
@@ -1281,22 +1423,48 @@ export default function App() {
     rejectNonBusinessDesktopSession,
     reloadLocalDataForActiveUid,
     runCloudSync,
+    runDeltaSync,
   ]);
 
   useEffect(() => {
     if (
-      authReady &&
-      firebaseUser &&
-      firebaseUser.emailVerified &&
-      isOnline &&
-      !isSyncingCloud &&
-      !isFlushingLocalChangeRef.current &&
-      !isSavingProfileToCloudRef.current &&
-      !isSwitchingAccountRef.current &&
-      ((trialStatus.hasFullAccess && hasPendingCloud) ||
-        hasRunInitialSyncForUidRef.current !== firebaseUser.uid)
+      !authReady ||
+      !firebaseUser ||
+      !firebaseUser.emailVerified ||
+      !isOnline ||
+      isSyncingCloud ||
+      isFlushingLocalChangeRef.current ||
+      isSavingProfileToCloudRef.current ||
+      isSwitchingAccountRef.current
     ) {
-      void runCloudSync(false);
+      return;
+    }
+
+    if (hasRunInitialSyncForUidRef.current !== firebaseUser.uid) {
+      const hasTimestamp =
+        getLastDeltaSyncAt(firebaseUser.uid) !== null ||
+        getLastCloudSyncAt(firebaseUser.uid) !== null;
+      if (hasTimestamp && trialStatus.hasFullAccess) {
+        void runDeltaSync(false);
+      } else {
+        void runCloudSync(false);
+      }
+      return;
+    }
+
+    if (trialStatus.hasFullAccess && hasPendingCloud) {
+      const currentUid = firebaseUser.uid;
+      isFlushingLocalChangeRef.current = true;
+      void flushPendingCloudChanges()
+        .then(() => {
+          setHasPendingCloud(hasPendingCloudChanges(currentUid));
+        })
+        .catch(() => {
+          setHasPendingCloud(hasPendingCloudChanges(currentUid));
+        })
+        .finally(() => {
+          isFlushingLocalChangeRef.current = false;
+        });
     }
   }, [
     authReady,
@@ -1306,6 +1474,73 @@ export default function App() {
     hasPendingCloud,
     isSyncingCloud,
     runCloudSync,
+    runDeltaSync,
+  ]);
+
+  // Penarikan delta berkala setiap 120 detik hanya saat aplikasi terlihat & online (berlaku untuk Owner & Staff)
+  useEffect(() => {
+    const canPollDelta =
+      authReady &&
+      Boolean(firebaseUser?.emailVerified) &&
+      trialStatus.hasFullAccess &&
+      isSessionEntered &&
+      activeCashier.role !== 'demo' &&
+      isOnline;
+
+    if (!canPollDelta) {
+      wasOnlineRef.current = isOnline;
+      return;
+    }
+
+    // Jika baru kembali online dari offline, segera tarik perubahan delta
+    if (!wasOnlineRef.current && isOnline && document.visibilityState === 'visible') {
+      void runDeltaSync(false);
+    }
+    wasOnlineRef.current = isOnline;
+
+    let intervalId: number | null = null;
+    const stopPolling = () => {
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
+    const startPolling = () => {
+      stopPolling();
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        intervalId = window.setInterval(() => {
+          if (document.visibilityState === 'visible' && navigator.onLine) {
+            void runDeltaSync(false);
+          }
+        }, 120_000);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (navigator.onLine) {
+          void runDeltaSync(false);
+        }
+        startPolling();
+      } else {
+        stopPolling();
+      }
+    };
+
+    startPolling();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      stopPolling();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [
+    authReady,
+    firebaseUser,
+    trialStatus.hasFullAccess,
+    isSessionEntered,
+    activeCashier.role,
+    isOnline,
+    runDeltaSync,
   ]);
 
   const handleSaveProfile = async (
@@ -1441,10 +1676,18 @@ export default function App() {
     });
   };
 
-  const handleTransactionStateChange = useCallback((active: boolean) => {
-    hasActiveTransactionRef.current = active;
-    setHasActiveTransaction(active);
-  }, []);
+  const handleTransactionStateChange = useCallback(
+    (active: boolean) => {
+      hasActiveTransactionRef.current = active;
+      setHasActiveTransaction(active);
+      if (!active && pendingStaffEvictionRef.current) {
+        const msg = pendingStaffEvictionRef.current;
+        pendingStaffEvictionRef.current = null;
+        evictStaffToLogin(msg);
+      }
+    },
+    [evictStaffToLogin],
+  );
 
   const handleCartSummaryChange = useCallback(
     (summary: {itemCount: number; grandTotal: number}) => {
@@ -1827,6 +2070,9 @@ export default function App() {
           isCloudSyncEnabled={trialStatus.hasFullAccess || isAdminUser}
           securityRevision={ownerSecurityRevision}
           onSyncOwnerSecurity={handleSyncOwnerSecurity}
+          onRefreshStaffCache={
+            trialStatus.hasFullAccess ? handleRefreshStaffCache : undefined
+          }
           isSigningIn={isSyncingCloud}
           statusMessage={pwaLoginNotice}
           onOwnerGoogleSignIn={() => void handleGoogleSignIn(false)}
@@ -2270,6 +2516,7 @@ export default function App() {
             <CashierPage
               key={`kasir-${loadedProfileUid ?? 'demo'}-${cloudSyncRevision}`}
               isActive={activeTab === 'kasir'}
+              dataRefreshNonce={dataRefreshNonce}
               settings={settings}
               displayStyle={displayStyle}
               onGoToProducts={() => setActiveTab('produk')}
@@ -2338,6 +2585,11 @@ export default function App() {
                   activeCashier={activeCashier}
                   subTabRequest={laporanSubTabRequest}
                   onConsumeSubTabRequest={() => setLaporanSubTabRequest(null)}
+                  onLoadOlderTransactions={
+                    trialStatus.hasFullAccess && firebaseUser?.emailVerified && isOnline
+                      ? handleLoadOlderTransactions
+                      : undefined
+                  }
                 />
               </Suspense>
             )}
@@ -2382,12 +2634,15 @@ export default function App() {
                   firebaseUser={firebaseUser}
                   authReady={authReady}
                   isSyncingCloud={isSyncingCloud}
+                  isSyncingDelta={isSyncingDelta}
                   lastCloudSyncAt={lastCloudSyncAt}
+                  lastDeltaSyncAt={lastDeltaSyncAt}
                   hasPendingCloud={hasPendingCloud}
                   cloudSyncStatus={cloudSyncStatus}
                   onGoogleSignIn={() => void handleGoogleSignIn(false)}
                   onGoogleSignOut={() => void handleGoogleSignOut()}
                   onSyncCloudNow={() => void runCloudSync(true)}
+                  onDeltaSyncNow={() => void runDeltaSync(true)}
                   onOpenAdmin={navigateToAdmin}
                   openLicenseNonce={openLicenseNonce}
                   onConsumeLicenseNonce={() => setOpenLicenseNonce(0)}

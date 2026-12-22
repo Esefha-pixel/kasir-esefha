@@ -15,6 +15,7 @@ interface LaporanPageProps {
   activeCashier?: ActiveCashierSession;
   subTabRequest?: {tab: LaporanSubTab; nonce: number} | null;
   onConsumeSubTabRequest?: () => void;
+  onLoadOlderTransactions?: () => Promise<number>;
 }
 
 export const LaporanPage: React.FC<LaporanPageProps> = ({
@@ -24,6 +25,7 @@ export const LaporanPage: React.FC<LaporanPageProps> = ({
   activeCashier,
   subTabRequest = null,
   onConsumeSubTabRequest,
+  onLoadOlderTransactions,
 }) => {
   const isStaffSession = activeCashier?.role === 'staff';
   const [subTab, setSubTab] = useState<LaporanSubTab>(() =>
@@ -85,6 +87,7 @@ export const LaporanPage: React.FC<LaporanPageProps> = ({
             displayStyle={displayStyle}
             isDesktopView={isDesktopView}
             activeCashier={activeCashier}
+            onLoadOlderTransactions={onLoadOlderTransactions}
           />
         )}
       </div>

@@ -13,7 +13,13 @@ import {
   type PaymentMethod,
   type TransactionRecord,
 } from '../db/indexedDb';
-import {formatRupiah} from '../utils/format';
+import {
+  clearAllStockReviewAlerts,
+  dismissStockReviewAlert,
+  loadStockReviewAlerts,
+  type StockReviewAlert,
+} from '../db/firebaseSync';
+import {formatDateTimeId, formatRupiah} from '../utils/format';
 import type {DisplayStylePreference} from '../utils/displayPreferences';
 
 interface ReportsPageProps {
@@ -192,6 +198,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({displayStyle = 'nyaman'
   });
   const [endDate, setEndDate] = useState<string>(() => toDateInputValue(new Date()));
   const [selectedBucketKey, setSelectedBucketKey] = useState<string | null>(null);
+  const [stockReviewAlerts, setStockReviewAlerts] = useState<StockReviewAlert[]>(() =>
+    loadStockReviewAlerts(),
+  );
 
   useEffect(() => {
     let active = true;
@@ -203,6 +212,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({displayStyle = 'nyaman'
       .finally(() => {
         if (active) setIsLoading(false);
       });
+    setStockReviewAlerts(loadStockReviewAlerts());
     return () => {
       active = false;
     };
@@ -415,6 +425,65 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({displayStyle = 'nyaman'
 
   return (
     <div className="font-kasir ui-stack">
+      {stockReviewAlerts.length > 0 && (
+        <section
+          role="alert"
+          aria-label="Produk perlu dicek stok"
+          className="rounded-2xl bg-warn-bg border border-warn-line p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <AlertCircle className="w-5 h-5 text-warn-fg shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-warn-fg">
+                  Stok perlu dicek ({stockReviewAlerts.length} produk)
+                </h3>
+                <p className="text-xs text-ink/85 mt-0.5">
+                  Transaksi dari perangkat ini membuat stok cloud di bawah 0, sehingga stok cloud
+                  disimpan sebagai 0 agar data tetap valid. Periksa stok fisik produk berikut.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                clearAllStockReviewAlerts();
+                setStockReviewAlerts([]);
+              }}
+              className="min-h-[38px] rounded-lg border border-warn-line bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
+            >
+              Bersihkan Semua
+            </button>
+          </div>
+          <ul className="divide-y divide-warn-line/50 rounded-xl bg-surface/85 border border-warn-line/60 overflow-hidden">
+            {stockReviewAlerts.map((alert) => (
+              <li
+                key={alert.productId}
+                className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-ink truncate">{alert.productName}</p>
+                  <p className="text-xs text-muted mt-0.5">
+                    Stok cloud sebelum: <span className="font-kasir-num font-semibold">{alert.cloudStockBefore}</span>
+                    {' · '}Selisih: <span className="font-kasir-num font-semibold">{alert.deltaApplied}</span>
+                    {' · '}<span className="font-kasir-num">{formatDateTimeId(alert.detectedAt)}</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissStockReviewAlert(alert.productId);
+                    setStockReviewAlerts(loadStockReviewAlerts());
+                  }}
+                  className="min-h-[38px] rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
+                >
+                  Tandai Sudah Dicek
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="space-y-2.5">
         <div
           className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
