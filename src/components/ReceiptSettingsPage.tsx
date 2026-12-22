@@ -68,7 +68,7 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
 
   const sampleTransaction = useMemo<TransactionRecord>(
     () => ({
-      id: 'TRX-CONTOH-001',
+      id: 'MN1501-001-K4',
       createdAt: new Date(2026, 0, 15, 10, 30).getTime(),
       items: [
         {

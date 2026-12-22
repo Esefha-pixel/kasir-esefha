@@ -2,9 +2,10 @@
 @custom-variant dark (&:where([data-color-mode="dark"], [data-color-mode="dark"] *));
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-kasir: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-kasir-num: "Barlow Semi Condensed", "Barlow", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-kasir: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-kasir-num: "Space Grotesk", "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
   --color-surface-subtle: var(--bg-surface-subtle);
@@ -504,6 +505,12 @@ html[data-font-size-override="sangat_besar"] {
       color 180ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+
   ::selection {
     background-color: var(--accent-soft);
     color: var(--accent-soft-text);
@@ -593,6 +600,10 @@ html[data-font-size-override="sangat_besar"] {
 
 .font-kasir {
   font-family: var(--font-kasir);
+}
+
+.font-kasir-display {
+  font-family: var(--font-display);
 }
 
 .font-kasir-num {

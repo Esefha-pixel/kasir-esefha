@@ -361,6 +361,7 @@ function createEmptyDemoMemoryDb(): DemoMemoryDatabase {
 }
 
 let demoMemoryDb: DemoMemoryDatabase = createEmptyDemoMemoryDb();
+let demoDailyTxSeq: {dateKey: string; seq: number} = {dateKey: '', seq: 0};
 let hasDeletedLegacyDemoIdb = false;
 
 export function deleteLegacyDemoIndexedDb(): void {
@@ -376,6 +377,7 @@ export function deleteLegacyDemoIndexedDb(): void {
 
 export function resetDemoMemoryDb(): void {
   demoMemoryDb = createEmptyDemoMemoryDb();
+  demoDailyTxSeq = {dateKey: '', seq: 0};
 }
 
 function getDatabaseName(): string {
@@ -568,16 +570,108 @@ function generateUniqueId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
-export function createTransactionId(): string {
-  const now = new Date();
+const SAFE_NOTA_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function getLocalNotaDateParts(now = new Date()): {dateKey: string; ddmm: string} {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
-  const suffix =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID().slice(0, 8).toUpperCase()
-      : Math.random().toString(36).slice(2, 10).toUpperCase();
-  return `TRX-${y}${m}${d}-${suffix}`;
+  return {
+    dateKey: `${y}-${m}-${d}`,
+    ddmm: `${d}${m}`,
+  };
+}
+
+function getNotaSequenceStorageKey(): string {
+  if (typeof window === 'undefined') return 'kasir_esefha_tx_seq_v1_local';
+  try {
+    const activeUid = window.localStorage.getItem('kasir_esefha_active_uid');
+    if (activeUid && activeUid !== 'demo' && activeUid.length > 0) {
+      return `kasir_esefha_tx_seq_v1_${activeUid}`;
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return 'kasir_esefha_tx_seq_v1_local';
+}
+
+function readCurrentDailySeq(dateKey: string): number {
+  if (isDemoStorageMode()) {
+    return demoDailyTxSeq.dateKey === dateKey ? demoDailyTxSeq.seq : 0;
+  }
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = window.localStorage.getItem(getNotaSequenceStorageKey());
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as {dateKey?: unknown; seq?: unknown};
+    if (
+      parsed.dateKey === dateKey &&
+      typeof parsed.seq === 'number' &&
+      Number.isFinite(parsed.seq) &&
+      parsed.seq >= 0
+    ) {
+      return Math.trunc(parsed.seq);
+    }
+  } catch {
+    // ignore corrupt/unavailable storage
+  }
+  return 0;
+}
+
+function advanceDailyTransactionSeq(committedTxId: string): void {
+  const {dateKey, ddmm} = getLocalNotaDateParts();
+  const current = readCurrentDailySeq(dateKey);
+  let next = current + 1;
+
+  const match = new RegExp(`^MN${ddmm}-(\\d+)-[A-Z0-9]{2}$`).exec(committedTxId);
+  if (match) {
+    const parsedSeq = Number.parseInt(match[1], 10);
+    if (Number.isFinite(parsedSeq) && parsedSeq > current) {
+      next = parsedSeq;
+    }
+  }
+
+  if (isDemoStorageMode()) {
+    demoDailyTxSeq = {dateKey, seq: next};
+    return;
+  }
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      getNotaSequenceStorageKey(),
+      JSON.stringify({dateKey, seq: next}),
+    );
+  } catch {
+    // ignore storage quota/write error
+  }
+}
+
+function generateSafeNotaSuffix(length = 2): string {
+  let out = '';
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(length);
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < length; i += 1) {
+      out += SAFE_NOTA_ALPHABET[bytes[i] % SAFE_NOTA_ALPHABET.length];
+    }
+    return out;
+  }
+  for (let i = 0; i < length; i += 1) {
+    out += SAFE_NOTA_ALPHABET[Math.floor(Math.random() * SAFE_NOTA_ALPHABET.length)];
+  }
+  return out;
+}
+
+export function getNotaDatePrefix(now = new Date()): string {
+  return `MN${getLocalNotaDateParts(now).ddmm}-`;
+}
+
+export function createTransactionId(): string {
+  const {dateKey, ddmm} = getLocalNotaDateParts();
+  const nextSeq = readCurrentDailySeq(dateKey) + 1;
+  const seqStr = String(nextSeq).padStart(3, '0');
+  const suffix = generateSafeNotaSuffix(2);
+  return `MN${ddmm}-${seqStr}-${suffix}`;
 }
 
 export async function loadProducts(): Promise<ProductItem[]> {
@@ -879,6 +973,7 @@ export async function createTransaction(
       demoMemoryDb.stockMovements.set(movement.id, movement);
     }
     demoMemoryDb.transactions.set(record.id, record);
+    advanceDailyTransactionSeq(record.id);
 
     emitLocalChange({
       type: 'transaction_create',
@@ -1011,6 +1106,7 @@ export async function createTransaction(
           putTxReq.onerror = () => fail('Gagal menyimpan transaksi ke IndexedDB.');
           putTxReq.onsuccess = () => {
             settled = true;
+            advanceDailyTransactionSeq(record.id);
             emitLocalChange({
               type: 'transaction_create',
               transaction: record,

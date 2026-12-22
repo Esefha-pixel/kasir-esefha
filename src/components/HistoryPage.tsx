@@ -273,7 +273,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           type="search"
           value={searchId}
           onChange={(e) => setSearchId(e.target.value)}
-          placeholder="Cari nomor transaksi (misal: TRX-...)"
+          placeholder="Cari nomor nota (misal: MN2212-001 atau TRX-...)"
           aria-label="Cari nomor transaksi"
           className="w-full ui-btn rounded-xl bg-surface border border-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] pl-10 pr-11 py-2 text-sm text-ink placeholder:text-muted/75 focus:outline-2 focus:outline-accent transition-colors"
         />

@@ -24,6 +24,7 @@ import {
   createTransactionId,
   DEMO_LIMITS,
   getActiveShift,
+  getNotaDatePrefix,
   loadProducts,
   loadTransactions,
   type CashierLayout,
@@ -166,6 +167,13 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [totalPulseKey, setTotalPulseKey] = useState(0);
   const [completedTx, setCompletedTx] = useState<TransactionRecord | null>(null);
+
+  useEffect(() => {
+    if (!isActive || isSubmitting || completedTx || cart.length > 0) return;
+    if (!txId.startsWith(getNotaDatePrefix())) {
+      setTxId(createTransactionId());
+    }
+  }, [isActive, isSubmitting, completedTx, cart.length, txId]);
   const [activeShift, setActiveShift] = useState<ShiftRecord | null>(null);
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerRecord | null>(null);
@@ -672,8 +680,14 @@ export const CashierPage: React.FC<CashierPageProps> = ({
     setIsSubmitting(true);
 
     try {
+      const effectiveTxId = txId.startsWith(getNotaDatePrefix())
+        ? txId
+        : createTransactionId();
+      if (effectiveTxId !== txId) {
+        setTxId(effectiveTxId);
+      }
       const saved = await createTransaction({
-        id: txId,
+        id: effectiveTxId,
         items: detailedCart.map((row) => ({
           productId: row.product.id,
           qty: row.qty,
