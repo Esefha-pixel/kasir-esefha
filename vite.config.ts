@@ -5,8 +5,12 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+export default defineConfig(({command}) => {
+  const appBuildId = command === 'build' ? new Date().toISOString() : 'dev';
   return {
+    define: {
+      __MEJANOTA_BUILD_ID__: JSON.stringify(appBuildId),
+    },
     plugins: [
       react(),
       tailwindcss(),

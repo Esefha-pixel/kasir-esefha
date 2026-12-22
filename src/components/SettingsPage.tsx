@@ -71,10 +71,12 @@ import {
   dismissTransactionReviewAlert,
   getTrialDaysRemaining,
   getTrialStatus,
+  isAutoRetryableSyncIssue,
   loadSyncIssueAlerts,
   loadTransactionReviewAlerts,
   registerSyncIssueListener,
   requeueAllSyncIssueAlerts,
+  SYNC_ISSUE_MAX_AUTO_RETRIES,
   type SyncIssueAlert,
   type TransactionReviewAlert,
 } from '../db/firebaseSync';
@@ -2487,12 +2489,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         disabled={isSyncingCloud || isSyncingDelta}
                         className="min-h-[40px] px-3 rounded-lg bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover disabled:opacity-60 transition-colors shrink-0 cursor-pointer"
                       >
-                        {isSyncingCloud ? 'Mengirim Ulang...' : 'Coba Kirim Ulang'}
+                        {isSyncingCloud || isSyncingDelta ? 'Mengirim Ulang...' : 'Coba Kirim Ulang'}
                       </button>
                     </div>
                     <ul className="space-y-2">
                       {syncIssueAlerts.map((alert) => {
                         const isCopied = copiedIssueKey === alert.key;
+                        const maxAttempts = alert.maxAttempts ?? SYNC_ISSUE_MAX_AUTO_RETRIES;
+                        const attemptCount = alert.attemptCount ?? 0;
+                        let retryNote = '';
+                        if (!isAutoRetryableSyncIssue(alert)) {
+                          retryNote = 'Perlu diperiksa sebelum dikirim ulang (tidak dicoba otomatis).';
+                        } else if (alert.retryExhausted) {
+                          retryNote = `Pengiriman otomatis selesai (${attemptCount}/${maxAttempts} percobaan). Tekan Coba Kirim Ulang bila kendala sudah teratasi.`;
+                        } else if (typeof alert.nextRetryAt === 'number') {
+                          if (alert.nextRetryAt <= Date.now()) {
+                            retryNote = `Dijadwalkan kirim ulang otomatis segera saat online (${attemptCount}/${maxAttempts} percobaan).`;
+                          } else {
+                            const retryTimeLabel = new Date(alert.nextRetryAt).toLocaleTimeString(
+                              'id-ID',
+                              {hour: '2-digit', minute: '2-digit'},
+                            );
+                            retryNote = `Dijadwalkan kirim ulang otomatis sekitar pukul ${retryTimeLabel} (${attemptCount}/${maxAttempts} percobaan).`;
+                          }
+                        } else {
+                          retryNote = 'Sedang dijadwalkan untuk dikirim ulang otomatis.';
+                        }
                         return (
                           <li
                             key={alert.key}
@@ -2520,6 +2542,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               )}
                               <p className="text-xs text-muted leading-snug">
                                 {alert.reason}
+                              </p>
+                              <p className="font-kasir-num text-[11px] font-medium text-warn-fg/90 leading-snug">
+                                {retryNote}
                               </p>
                             </div>
                             <div className="flex items-center gap-2">

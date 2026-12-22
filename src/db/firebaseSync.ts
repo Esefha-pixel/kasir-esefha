@@ -82,6 +82,22 @@ const DAILY_READS_STORAGE_PREFIX = 'kasir_esefha_firestore_reads_v1_';
 const STOCK_REVIEW_ALERTS_PREFIX = 'kasir_esefha_stock_review_alerts_v1_';
 const TX_REVIEW_ALERTS_PREFIX = 'kasir_esefha_tx_review_alerts_v1_';
 const SYNC_ISSUE_ALERTS_PREFIX = 'kasir_esefha_sync_issue_alerts_v1_';
+const SYNC_ISSUE_BUILD_VERSION_PREFIX = 'kasir_esefha_sync_issue_build_v1_';
+declare const __MEJANOTA_BUILD_ID__: string | undefined;
+const CURRENT_APP_BUILD_ID =
+  typeof __MEJANOTA_BUILD_ID__ === 'string' && __MEJANOTA_BUILD_ID__.trim()
+    ? __MEJANOTA_BUILD_ID__.trim()
+    : 'dev';
+
+export const SYNC_ISSUE_RETRY_BACKOFF_MS = [
+  60_000,
+  5 * 60_000,
+  15 * 60_000,
+  60 * 60_000,
+  3 * 60 * 60_000,
+] as const;
+export const SYNC_ISSUE_MAX_AUTO_RETRIES = SYNC_ISSUE_RETRY_BACKOFF_MS.length;
+
 export const DELTA_OVERLAP_MS = 2 * 60 * 1000;
 export const PROFILE_STAFF_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const DELTA_MIN_AUTO_GAP_MS = 5 * 1000;
@@ -170,6 +186,11 @@ export interface SyncIssueAlert {
   detectedAt: number;
   patchKeys?: ProductEditableKey[];
   stockDelta?: StockDeltaEntry;
+  attemptCount?: number;
+  maxAttempts?: number;
+  nextRetryAt?: number | null;
+  lastAttemptAt?: number | null;
+  retryExhausted?: boolean;
 }
 
 export interface FlushCloudResult {
@@ -295,14 +316,14 @@ function buildSyncIssueDiagnostic(
     if (op === OperationType.CREATE) {
       return {
         reason:
-          'Nota baru belum diizinkan masuk ke cloud. Data lokal tetap aman. Pastikan akun Bisnis aktif, lalu coba keluar & masuk ulang.',
+          'Nota baru belum diizinkan masuk ke cloud. Data lokal tetap aman. Pastikan akun Bisnis aktif; aplikasi akan mencoba mengirim ulang otomatis.',
         detailCode: 'CR-IZIN',
       };
     }
     if (op === OperationType.UPDATE) {
       return {
         reason:
-          'Perubahan status nota (misal pembatalan) belum diterima cloud. Data lokal tetap aman.',
+          'Perubahan status nota (misal pembatalan) belum diterima cloud. Data lokal tetap aman dan akan dicoba kirim ulang otomatis.',
         detailCode: 'UP-IZIN',
       };
     }
@@ -752,6 +773,14 @@ export function clearAllTransactionReviewAlerts(uidOverride?: string | null): vo
   saveTransactionReviewAlerts(uid, []);
 }
 
+export function isAutoRetryableSyncIssue(
+  alert: Pick<SyncIssueAlert, 'detailCode'>,
+): boolean {
+  const code = (alert.detailCode ?? '').trim().toUpperCase();
+  if (code.startsWith('DT-')) return false;
+  return !code || code.endsWith('-IZIN');
+}
+
 export function loadSyncIssueAlerts(uidOverride?: string | null): SyncIssueAlert[] {
   if (typeof window === 'undefined') return [];
   const uid = uidOverride ?? getActiveStorageUid();
@@ -784,9 +813,107 @@ function saveSyncIssueAlerts(uid: string, alerts: SyncIssueAlert[]): void {
   emitSyncIssueChange();
 }
 
+function buildScheduledSyncIssueAlert(
+  incoming: SyncIssueAlert,
+  existing: SyncIssueAlert | undefined,
+): SyncIssueAlert {
+  const now = incoming.detectedAt || Date.now();
+  if (!isAutoRetryableSyncIssue(incoming)) {
+    return {
+      ...incoming,
+      detectedAt: now,
+      attemptCount: 0,
+      maxAttempts: 0,
+      nextRetryAt: null,
+      lastAttemptAt: now,
+      retryExhausted: false,
+    };
+  }
+
+  if (!existing) {
+    return {
+      ...incoming,
+      detectedAt: now,
+      attemptCount: 0,
+      maxAttempts: SYNC_ISSUE_MAX_AUTO_RETRIES,
+      nextRetryAt: now + SYNC_ISSUE_RETRY_BACKOFF_MS[0],
+      lastAttemptAt: now,
+      retryExhausted: false,
+    };
+  }
+
+  if (existing.retryExhausted) {
+    return {
+      ...incoming,
+      detectedAt: existing.detectedAt || now,
+      attemptCount: SYNC_ISSUE_MAX_AUTO_RETRIES,
+      maxAttempts: SYNC_ISSUE_MAX_AUTO_RETRIES,
+      nextRetryAt: null,
+      lastAttemptAt: now,
+      retryExhausted: true,
+    };
+  }
+
+  const prevAttemptCount =
+    typeof existing.attemptCount === 'number' && Number.isFinite(existing.attemptCount)
+      ? Math.max(0, Math.floor(existing.attemptCount))
+      : 0;
+
+  // Baru saja di-reset manual, oleh pembaruan aplikasi, atau aktivasi lisensi
+  if (existing.nextRetryAt === null && prevAttemptCount === 0) {
+    return {
+      ...incoming,
+      detectedAt: existing.detectedAt || now,
+      attemptCount: 0,
+      maxAttempts: SYNC_ISSUE_MAX_AUTO_RETRIES,
+      nextRetryAt: now + SYNC_ISSUE_RETRY_BACKOFF_MS[0],
+      lastAttemptAt: now,
+      retryExhausted: false,
+    };
+  }
+
+  // Jika dicoba lebih awal lewat "Sinkronkan Sekarang" sebelum jadwal tiba, pertahankan sisa anggaran retry
+  if (typeof existing.nextRetryAt === 'number' && now < existing.nextRetryAt) {
+    return {
+      ...incoming,
+      detectedAt: existing.detectedAt || now,
+      attemptCount: prevAttemptCount,
+      maxAttempts: SYNC_ISSUE_MAX_AUTO_RETRIES,
+      nextRetryAt: existing.nextRetryAt,
+      lastAttemptAt: now,
+      retryExhausted: false,
+    };
+  }
+
+  const nextAttempt = prevAttemptCount + 1;
+  if (nextAttempt >= SYNC_ISSUE_MAX_AUTO_RETRIES) {
+    return {
+      ...incoming,
+      detectedAt: existing.detectedAt || now,
+      attemptCount: SYNC_ISSUE_MAX_AUTO_RETRIES,
+      maxAttempts: SYNC_ISSUE_MAX_AUTO_RETRIES,
+      nextRetryAt: null,
+      lastAttemptAt: now,
+      retryExhausted: true,
+    };
+  }
+
+  return {
+    ...incoming,
+    detectedAt: existing.detectedAt || now,
+    attemptCount: nextAttempt,
+    maxAttempts: SYNC_ISSUE_MAX_AUTO_RETRIES,
+    nextRetryAt: now + SYNC_ISSUE_RETRY_BACKOFF_MS[nextAttempt],
+    lastAttemptAt: now,
+    retryExhausted: false,
+  };
+}
+
 function recordSyncIssueAlert(uid: string, alert: SyncIssueAlert): void {
-  const existing = loadSyncIssueAlerts(uid).filter((a) => a.key !== alert.key);
-  const next = [alert, ...existing].slice(0, 30);
+  const allExisting = loadSyncIssueAlerts(uid);
+  const existing = allExisting.find((a) => a.key === alert.key);
+  const scheduled = buildScheduledSyncIssueAlert(alert, existing);
+  const next = [scheduled, ...allExisting.filter((a) => a.key !== alert.key)].slice(0, 30);
   saveSyncIssueAlerts(uid, next);
 }
 
@@ -803,72 +930,176 @@ export function clearAllSyncIssueAlerts(uidOverride?: string | null): void {
   saveSyncIssueAlerts(uid, []);
 }
 
-export function requeueAllSyncIssueAlerts(uidOverride?: string | null): number {
+function enqueueSyncIssueAlertToOutbox(ob: CloudOutbox, alert: SyncIssueAlert): boolean {
+  switch (alert.kind) {
+    case 'settings':
+      if (ob.settingsDirty) return false;
+      ob.settingsDirty = true;
+      return true;
+    case 'product':
+      if (alert.itemId && !ob.upsertProductIds.includes(alert.itemId)) {
+        ob.upsertProductIds.push(alert.itemId);
+        return true;
+      }
+      return false;
+    case 'product_delete':
+      if (alert.itemId && !ob.deleteProductIds.includes(alert.itemId)) {
+        ob.deleteProductIds.push(alert.itemId);
+        return true;
+      }
+      return false;
+    case 'product_patch':
+      if (alert.itemId && alert.patchKeys && alert.patchKeys.length > 0) {
+        const prev = ob.pendingProductPatches[alert.itemId] ?? [];
+        const merged = Array.from(new Set([...prev, ...alert.patchKeys]));
+        if (merged.length !== prev.length) {
+          ob.pendingProductPatches[alert.itemId] = merged;
+          return true;
+        }
+      }
+      return false;
+    case 'product_stock':
+      if (alert.itemId && alert.stockDelta && alert.stockDelta.delta !== 0) {
+        const prev = ob.pendingProductStockDeltas[alert.itemId];
+        const nextDelta = (prev?.delta ?? 0) + alert.stockDelta.delta;
+        if (nextDelta !== 0) {
+          ob.pendingProductStockDeltas[alert.itemId] = {
+            delta: nextDelta,
+            productName: alert.stockDelta.productName || prev?.productName || 'Produk',
+          };
+          return true;
+        }
+      }
+      return false;
+    case 'transaction':
+      if (alert.itemId && !ob.upsertTransactionIds.includes(alert.itemId)) {
+        ob.upsertTransactionIds.push(alert.itemId);
+        return true;
+      }
+      return false;
+    case 'supplier':
+      if (alert.itemId && !ob.upsertSupplierIds.includes(alert.itemId)) {
+        ob.upsertSupplierIds.push(alert.itemId);
+        return true;
+      }
+      return false;
+    case 'supplier_delete':
+      if (alert.itemId && !ob.deleteSupplierIds.includes(alert.itemId)) {
+        ob.deleteSupplierIds.push(alert.itemId);
+        return true;
+      }
+      return false;
+    case 'stock_movement':
+      if (alert.itemId && !ob.upsertStockMovementIds.includes(alert.itemId)) {
+        ob.upsertStockMovementIds.push(alert.itemId);
+        return true;
+      }
+      return false;
+  }
+}
+
+export function getNextSyncIssueRetryAt(uidOverride?: string | null): number | null {
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return null;
+  const alerts = loadSyncIssueAlerts(uid);
+  let earliest: number | null = null;
+  for (const alert of alerts) {
+    if (!isAutoRetryableSyncIssue(alert)) continue;
+    if (alert.retryExhausted) continue;
+    const maxAttempts = alert.maxAttempts ?? SYNC_ISSUE_MAX_AUTO_RETRIES;
+    const attempts = alert.attemptCount ?? 0;
+    if (attempts >= maxAttempts) continue;
+    // Alert lama sebelum fitur jadwal atau yang baru di-reset memiliki nextRetryAt === undefined -> segera coba
+    if (alert.nextRetryAt === null) continue;
+    const candidate = typeof alert.nextRetryAt === 'number' ? alert.nextRetryAt : Date.now();
+    if (earliest === null || candidate < earliest) {
+      earliest = candidate;
+    }
+  }
+  return earliest;
+}
+
+export function requeueEligibleSyncIssueAlerts(
+  uidOverride?: string | null,
+  nowMs: number = Date.now(),
+): number {
   const uid = uidOverride ?? getActiveStorageUid();
   if (!uid) return 0;
   const alerts = loadSyncIssueAlerts(uid);
   if (alerts.length === 0) return 0;
+
   const ob = readOutbox(uid);
+  let queuedCount = 0;
   for (const alert of alerts) {
-    switch (alert.kind) {
-      case 'settings':
-        ob.settingsDirty = true;
-        break;
-      case 'product':
-        if (alert.itemId && !ob.upsertProductIds.includes(alert.itemId)) {
-          ob.upsertProductIds.push(alert.itemId);
-        }
-        break;
-      case 'product_delete':
-        if (alert.itemId && !ob.deleteProductIds.includes(alert.itemId)) {
-          ob.deleteProductIds.push(alert.itemId);
-        }
-        break;
-      case 'product_patch':
-        if (alert.itemId && alert.patchKeys && alert.patchKeys.length > 0) {
-          const prev = ob.pendingProductPatches[alert.itemId] ?? [];
-          ob.pendingProductPatches[alert.itemId] = Array.from(
-            new Set([...prev, ...alert.patchKeys]),
-          );
-        }
-        break;
-      case 'product_stock':
-        if (alert.itemId && alert.stockDelta && alert.stockDelta.delta !== 0) {
-          const prev = ob.pendingProductStockDeltas[alert.itemId];
-          const nextDelta = (prev?.delta ?? 0) + alert.stockDelta.delta;
-          if (nextDelta !== 0) {
-            ob.pendingProductStockDeltas[alert.itemId] = {
-              delta: nextDelta,
-              productName: alert.stockDelta.productName || prev?.productName || 'Produk',
-            };
-          }
-        }
-        break;
-      case 'transaction':
-        if (alert.itemId && !ob.upsertTransactionIds.includes(alert.itemId)) {
-          ob.upsertTransactionIds.push(alert.itemId);
-        }
-        break;
-      case 'supplier':
-        if (alert.itemId && !ob.upsertSupplierIds.includes(alert.itemId)) {
-          ob.upsertSupplierIds.push(alert.itemId);
-        }
-        break;
-      case 'supplier_delete':
-        if (alert.itemId && !ob.deleteSupplierIds.includes(alert.itemId)) {
-          ob.deleteSupplierIds.push(alert.itemId);
-        }
-        break;
-      case 'stock_movement':
-        if (alert.itemId && !ob.upsertStockMovementIds.includes(alert.itemId)) {
-          ob.upsertStockMovementIds.push(alert.itemId);
-        }
-        break;
+    if (!isAutoRetryableSyncIssue(alert)) continue;
+    if (alert.retryExhausted) continue;
+    const maxAttempts = alert.maxAttempts ?? SYNC_ISSUE_MAX_AUTO_RETRIES;
+    const attempts = alert.attemptCount ?? 0;
+    if (attempts >= maxAttempts) continue;
+    if (alert.nextRetryAt === null) continue;
+    if (typeof alert.nextRetryAt === 'number' && nowMs < alert.nextRetryAt) continue;
+
+    if (enqueueSyncIssueAlertToOutbox(ob, alert)) {
+      queuedCount += 1;
     }
   }
+  if (queuedCount > 0) {
+    writeOutbox(ob, uid);
+    emitSyncIssueChange();
+  }
+  return queuedCount;
+}
+
+export function requeueAllSyncIssueAlerts(
+  uidOverride?: string | null,
+  options?: {onlyAutoRetryable?: boolean},
+): number {
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return 0;
+  const alerts = loadSyncIssueAlerts(uid);
+  if (alerts.length === 0) return 0;
+  const onlyAutoRetryable = Boolean(options?.onlyAutoRetryable);
+  const ob = readOutbox(uid);
+  let targetedCount = 0;
+
+  const updatedAlerts = alerts.map((alert) => {
+    if (onlyAutoRetryable && !isAutoRetryableSyncIssue(alert)) {
+      return alert;
+    }
+    enqueueSyncIssueAlertToOutbox(ob, alert);
+    targetedCount += 1;
+    return {
+      ...alert,
+      attemptCount: 0,
+      maxAttempts: isAutoRetryableSyncIssue(alert) ? SYNC_ISSUE_MAX_AUTO_RETRIES : 0,
+      nextRetryAt: null,
+      retryExhausted: false,
+    };
+  });
+
+  if (targetedCount === 0) return 0;
   writeOutbox(ob, uid);
-  emitSyncIssueChange();
-  return alerts.length;
+  saveSyncIssueAlerts(uid, updatedAlerts);
+  return targetedCount;
+}
+
+export function requeueSyncIssuesOnAppUpdateIfNeeded(uidOverride?: string | null): number {
+  if (typeof window === 'undefined') return 0;
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return 0;
+  const key = `${SYNC_ISSUE_BUILD_VERSION_PREFIX}${uid}`;
+  try {
+    const prevBuildId = window.localStorage.getItem(key);
+    if (prevBuildId === CURRENT_APP_BUILD_ID) {
+      return 0;
+    }
+    window.localStorage.setItem(key, CURRENT_APP_BUILD_ID);
+    const alerts = loadSyncIssueAlerts(uid);
+    if (alerts.length === 0) return 0;
+    return requeueAllSyncIssueAlerts(uid, {onlyAutoRetryable: true});
+  } catch {
+    return 0;
+  }
 }
 
 function getLocalTodayStartMs(): number {
@@ -1637,6 +1868,7 @@ export function getTrialDaysRemaining(): number {
 }
 
 export async function ensureUserRootDocument(user: User): Promise<TrialStatusInfo> {
+  const prevHadFullAccess = getTrialStatus().hasFullAccess;
   const userPath = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
   let snap;
@@ -1720,7 +1952,11 @@ export async function ensureUserRootDocument(user: User): Promise<TrialStatusInf
     }
   }
 
-  return getTrialStatus();
+  const nextStatus = getTrialStatus();
+  if (!prevHadFullAccess && nextStatus.hasFullAccess) {
+    requeueAllSyncIssueAlerts(user.uid, {onlyAutoRetryable: true});
+  }
+  return nextStatus;
 }
 
 async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Promise<void> {
@@ -2716,6 +2952,8 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
     const quarantinedKeySet = new Set<string>();
     const user = auth.currentUser;
     if (!user || !user.emailVerified) return result;
+    requeueSyncIssuesOnAppUpdateIfNeeded(user.uid);
+    requeueEligibleSyncIssueAlerts(user.uid);
     if (!hasPendingCloudChanges(user.uid)) return result;
 
     let status: TrialStatusInfo;
@@ -3241,7 +3479,9 @@ export async function syncDeltaWithCloud(
 
   activeDeltaPromise = (async () => {
     const uid = uidCheck;
-    if (hasPendingCloudChanges(uid)) {
+    const requeuedCount =
+      requeueSyncIssuesOnAppUpdateIfNeeded(uid) + requeueEligibleSyncIssueAlerts(uid);
+    if (requeuedCount > 0 || hasPendingCloudChanges(uid)) {
       await flushPendingCloudChanges();
     }
     const partialIssuesCount = loadSyncIssueAlerts(uid).length;

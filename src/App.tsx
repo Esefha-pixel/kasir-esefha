@@ -62,6 +62,7 @@ import {
   flushPendingCloudChanges,
   getLastCloudSyncAt,
   getLastDeltaSyncAt,
+  getNextSyncIssueRetryAt,
   getTodayEstimatedFirestoreReads,
   getTrialStatus,
   hasPendingCloudChanges,
@@ -69,6 +70,7 @@ import {
   loadOlderTransactionsFromCloud,
   processLocalChangeForCloud,
   pushStoreSettingsToCloudNow,
+  registerSyncIssueListener,
   syncAllWithCloud,
   syncDeltaWithCloud,
   syncOwnerSecurityWithCloud,
@@ -452,6 +454,13 @@ export default function App() {
   const isOnline = useOnlineStatus();
   const wasOnlineRef = useRef(isOnline);
   const {needRefresh, isUpdating, applyUpdate} = usePWAUpdate();
+  const [syncRetryNonce, setSyncRetryNonce] = useState(0);
+
+  useEffect(() => {
+    return registerSyncIssueListener(() => {
+      setSyncRetryNonce((prev) => prev + 1);
+    });
+  }, []);
 
   useEffect(() => {
     const handleDisplayMode = () => {
@@ -1532,6 +1541,66 @@ export default function App() {
     isSyncingCloud,
     runCloudSync,
     runDeltaSync,
+  ]);
+
+  // Jadwalkan kirim ulang otomatis untuk kendala izin (*-IZIN) dengan jeda bertahap
+  useEffect(() => {
+    if (
+      !authReady ||
+      !firebaseUser ||
+      !firebaseUser.emailVerified ||
+      !trialStatus.hasFullAccess ||
+      !isSessionEntered ||
+      activeCashier.role === 'demo' ||
+      !isOnline
+    ) {
+      return;
+    }
+
+    const currentUid = firebaseUser.uid;
+    const nextRetryAt = getNextSyncIssueRetryAt(currentUid);
+    if (nextRetryAt === null) return;
+
+    const delayMs = Math.max(1500, nextRetryAt - Date.now());
+    const timerId = window.setTimeout(() => {
+      if (
+        document.visibilityState !== 'visible' ||
+        !navigator.onLine ||
+        isSwitchingAccountRef.current ||
+        isSyncingCloudRef.current ||
+        isSyncingDeltaRef.current ||
+        isFlushingLocalChangeRef.current ||
+        isSavingProfileToCloudRef.current
+      ) {
+        return;
+      }
+      isFlushingLocalChangeRef.current = true;
+      void flushPendingCloudChanges()
+        .then(() => {
+          setHasPendingCloud(hasPendingCloudChanges(currentUid));
+        })
+        .catch(() => {
+          setHasPendingCloud(hasPendingCloudChanges(currentUid));
+        })
+        .finally(() => {
+          isFlushingLocalChangeRef.current = false;
+          setTodayFirestoreReads(getTodayEstimatedFirestoreReads(currentUid).reads);
+          void refreshCounts();
+        });
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [
+    authReady,
+    firebaseUser,
+    trialStatus.hasFullAccess,
+    isSessionEntered,
+    activeCashier.role,
+    isOnline,
+    syncRetryNonce,
+    refreshCounts,
   ]);
 
   // Sinkronkan hitungan perkiraan pembacaan Firestore lokal saat akun berubah
