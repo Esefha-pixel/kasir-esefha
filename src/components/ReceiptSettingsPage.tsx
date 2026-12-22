@@ -2,6 +2,7 @@ import {ArrowLeft, Eye, Image as ImageIcon, Printer, RotateCcw, Store, Type} fro
 import React, {useMemo, useState} from 'react';
 import type {StoreSettings, TransactionRecord} from '../db/indexedDb';
 import {
+  DEFAULT_RECEIPT_SETTINGS,
   loadReceiptSettings,
   MAX_RECEIPT_FOOTER_LENGTH,
   resetReceiptSettingsToDefault,
@@ -15,6 +16,7 @@ import {ReceiptPaperPreview} from './ReceiptModal';
 
 interface ReceiptSettingsPageProps {
   settings: StoreSettings;
+  isDemoMode?: boolean;
   onBack: () => void;
 }
 
@@ -54,9 +56,13 @@ const ToggleRow: React.FC<ToggleRowProps> = ({id, label, description, checked, o
   );
 };
 
-export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({settings, onBack}) => {
+export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
+  settings,
+  isDemoMode = false,
+  onBack,
+}) => {
   const [receiptSettings, setReceiptSettings] = useState<ReceiptSettings>(() =>
-    loadReceiptSettings(),
+    isDemoMode ? {...DEFAULT_RECEIPT_SETTINGS} : loadReceiptSettings(),
   );
   const [resetNotice, setResetNotice] = useState(false);
 
@@ -99,11 +105,16 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({setting
 
   const updateSettings = (patch: Partial<ReceiptSettings>) => {
     setResetNotice(false);
-    setReceiptSettings((prev) => saveReceiptSettings({...prev, ...patch}));
+    setReceiptSettings((prev) => {
+      const next = {...prev, ...patch};
+      return isDemoMode ? next : saveReceiptSettings(next);
+    });
   };
 
   const handleResetDefaults = () => {
-    const defaults = resetReceiptSettingsToDefault();
+    const defaults = isDemoMode
+      ? {...DEFAULT_RECEIPT_SETTINGS}
+      : resetReceiptSettingsToDefault();
     setReceiptSettings(defaults);
     setResetNotice(true);
   };
@@ -123,8 +134,9 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({setting
           <div className="min-w-0">
             <h2 className="text-lg font-bold tracking-tight text-ink truncate">Pengaturan Struk</h2>
             <p className="text-xs text-muted">
-              Berlaku untuk pratinjau, cetak hitam putih, dan bagikan ke WhatsApp. Disimpan di
-              perangkat ini.
+              {isDemoMode
+                ? 'Berlaku sementara untuk pratinjau, cetak, dan WhatsApp selama Mode Demo (hilang saat refresh).'
+                : 'Berlaku untuk pratinjau, cetak hitam putih, dan bagikan ke WhatsApp. Disimpan di perangkat ini.'}
             </p>
           </div>
         </div>

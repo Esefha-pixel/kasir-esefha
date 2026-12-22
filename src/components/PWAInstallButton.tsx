@@ -1,9 +1,11 @@
 import {Download, Smartphone, X} from 'lucide-react';
 import React, {useState} from 'react';
 import {usePWAInstall} from '../hooks/usePWAInstall';
+import {isDesktopPlatform} from '../utils/deviceIdentity';
 
 export const PWAInstallButton: React.FC = () => {
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
+  const isDesktop = isDesktopPlatform();
   const [showManualGuide, setShowManualGuide] = useState(false);
 
   if (isInstalled) {
@@ -43,7 +45,11 @@ export const PWAInstallButton: React.FC = () => {
           <div className="w-full max-w-sm bg-surface border border-line rounded-2xl text-ink p-5 space-y-4 shadow-xl">
             <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
               <h3 id="install-guide-title" className="text-base font-bold text-ink">
-                {isIOS ? 'Cara Pasang di iPhone / iPad' : 'Cara Pasang Aplikasi'}
+                {isIOS
+                  ? 'Cara Pasang di iPhone / iPad'
+                  : isDesktop
+                    ? 'Cara Pasang PWA Desktop'
+                    : 'Cara Pasang Aplikasi'}
               </h3>
               <button
                 type="button"
@@ -62,7 +68,7 @@ export const PWAInstallButton: React.FC = () => {
                 </li>
                 <li>
                   Ketuk tombol <strong className="text-ink">Bagikan (ikon kotak panah atas)</strong>{' '}
-                  di bilah bawah Safari.
+                  di bilah Safari.
                 </li>
                 <li>
                   Geser ke bawah lalu pilih{' '}
@@ -70,6 +76,21 @@ export const PWAInstallButton: React.FC = () => {
                 </li>
                 <li>
                   Ketuk <strong className="text-ink">Tambah</strong> di pojok kanan atas.
+                </li>
+              </ol>
+            ) : isDesktop ? (
+              <ol className="space-y-2.5 text-sm leading-relaxed text-muted list-decimal list-inside">
+                <li>
+                  Gunakan browser <strong className="text-ink">Chrome</strong> atau{' '}
+                  <strong className="text-ink">Edge</strong> di komputer.
+                </li>
+                <li>
+                  Klik ikon <strong className="text-ink">Instal aplikasi</strong> di sisi kanan bilah
+                  alamat URL, atau buka menu titik tiga <strong className="text-ink">(⋮)</strong>.
+                </li>
+                <li>
+                  Pilih <strong className="text-ink">Instal MejaNota</strong> agar aplikasi berjalan
+                  dalam jendela desktop.
                 </li>
               </ol>
             ) : (

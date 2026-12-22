@@ -1,3 +1,5 @@
+import {isDemoStorageMode} from '../db/indexedDb';
+
 export type ReceiptLogoSize = 'kecil' | 'sedang';
 export type ReceiptPaperWidth = '58mm' | '80mm';
 export type ReceiptFontSize = 'normal' | 'besar';
@@ -36,6 +38,12 @@ export const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
 };
 
 const RECEIPT_SETTINGS_STORAGE_KEY = 'kasir_esefha_receipt_settings_v1';
+
+let demoMemoryReceiptSettings: ReceiptSettings = {...DEFAULT_RECEIPT_SETTINGS};
+
+export function resetDemoReceiptSettings(): void {
+  demoMemoryReceiptSettings = {...DEFAULT_RECEIPT_SETTINGS};
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -94,6 +102,9 @@ export function normalizeReceiptSettings(raw: unknown): ReceiptSettings {
 }
 
 export function loadReceiptSettings(): ReceiptSettings {
+  if (isDemoStorageMode()) {
+    return {...demoMemoryReceiptSettings};
+  }
   if (typeof window === 'undefined') {
     return {...DEFAULT_RECEIPT_SETTINGS};
   }
@@ -109,6 +120,10 @@ export function loadReceiptSettings(): ReceiptSettings {
 
 export function saveReceiptSettings(next: ReceiptSettings): ReceiptSettings {
   const normalized = normalizeReceiptSettings(next);
+  if (isDemoStorageMode()) {
+    demoMemoryReceiptSettings = normalized;
+    return {...normalized};
+  }
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(RECEIPT_SETTINGS_STORAGE_KEY, JSON.stringify(normalized));

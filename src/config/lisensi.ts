@@ -44,17 +44,17 @@ export const PAKET_DASAR: PaketDasarConfig = {
   labelPromo: `Harga perkenalan sampai ${TANGGAL_PROMO}`,
   ringkasanMasaAktif: 'Tanpa biaya bulanan, berlaku selama aplikasi tersedia',
   fitur: [
-    'Kasir offline di aplikasi PWA',
+    'Kasir offline di aplikasi PWA (khusus HP & Tablet)',
     'Produk, jasa, dan transaksi',
     'Laporan penjualan dan struk',
     'Backup dan pulihkan manual',
     'Ubah nama dan logo toko sendiri (termasuk di Login Page)',
-    'Berlaku untuk 1 perangkat (data lokal, tanpa cloud)',
+    'Berlaku untuk 1 perangkat HP/Tablet (data lokal, tanpa cloud)',
     'Tanpa biaya langganan, berlaku selama aplikasi tersedia',
     'Update dan perbaikan error selama 12 bulan',
   ],
   catatanDetail:
-    'Sekali bayar tanpa biaya bulanan atau tahunan. Lisensi berlaku untuk 1 entitas usaha di 1 perangkat (data tersimpan lokal di perangkat tersebut tanpa sinkronisasi cloud), selama aplikasi PWA MejaNota tersedia dan dapat dioperasikan, termasuk pembaruan serta perbaikan error selama 12 bulan sejak pembelian.',
+    'Sekali bayar tanpa biaya bulanan atau tahunan. Lisensi berlaku untuk 1 entitas usaha di 1 perangkat mobile/tablet (HP Android, iPhone, atau Tablet; tidak termasuk komputer/browser web) dengan data tersimpan lokal di perangkat tersebut tanpa sinkronisasi cloud, selama aplikasi PWA MejaNota tersedia dan dapat dioperasikan, termasuk pembaruan serta perbaikan error selama 12 bulan sejak pembelian.',
   teksTombol: 'Pesan Akun Reguler',
   teksSudahAktif: 'Akun Reguler aktif',
 };
@@ -67,14 +67,14 @@ export const PAKET_TAHUNAN: PaketTahunanConfig = {
   ringkasanMasaAktif: 'Masa aktif 12 bulan, dapat diperpanjang',
   fitur: [
     'Semua fitur Akun Reguler',
-    'Akses penuh lewat Browser Web (Windows, Android, iOS) khusus Owner',
+    'Akses penuh lewat Browser Web & PWA Desktop (Windows, macOS, Linux, HP, Tablet) khusus Owner',
     'Sinkronisasi cloud otomatis antar perangkat',
     'Hingga 9 akun staff dengan login username dan PIN',
     'Dashboard monitoring penjualan dan pembatalan staff',
     'Custom header full branding dan background logo Login Page',
   ],
   catatanDetail:
-    'Masa aktif 12 bulan untuk 1 entitas usaha. Mencakup akses web browser khusus Owner, sinkronisasi cloud otomatis antar perangkat, hingga 9 akun staff dengan PIN, monitoring penjualan dan pembatalan, serta custom header banner dan background logo Login Page.',
+    'Masa aktif 12 bulan untuk 1 entitas usaha. Mencakup akses Browser Web dan PWA Desktop maupun mobile/tablet khusus Owner, sinkronisasi cloud otomatis antar perangkat, hingga 9 akun staff dengan PIN, monitoring penjualan dan pembatalan, serta custom header banner dan background logo Login Page.',
   teksTombol: 'Pesan Akun Bisnis',
   teksSudahAktif: 'Akun Bisnis aktif',
 };

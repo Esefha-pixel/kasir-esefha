@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import {saveLegalConsent} from '../config/hukum';
+import {isDesktopPlatform} from '../utils/deviceIdentity';
 import {verifyStaffPin} from '../utils/pinCrypto';
 import {
   formatLockoutRemaining,
@@ -403,8 +404,14 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
 
   const renderOwnerProtectedContent = (inModal = false) => {
     if (!isSignedInOwner) {
+      const isDesktop = isDesktopPlatform();
       return (
         <div className="space-y-3">
+          {isDesktop && (
+            <p className="text-[11px] text-muted leading-relaxed">
+              Masuk dengan Google di PWA Desktop khusus untuk <strong className="text-ink">Owner Akun Bisnis</strong>. Akun Trial dan Akun Reguler hanya tersedia melalui HP atau Tablet.
+            </p>
+          )}
           <LegalConsentCheckbox
             checked={isLegalAgreed}
             onChange={(checked) => {
@@ -424,7 +431,13 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
             className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{isSigningIn ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
+            <span>
+              {isSigningIn
+                ? 'Menghubungkan...'
+                : isDesktop
+                  ? 'Masuk dengan Google (Owner Bisnis)'
+                  : 'Masuk dengan Google'}
+            </span>
           </button>
         </div>
       );
@@ -991,8 +1004,11 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                       className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-xs sm:text-sm font-bold flex items-center justify-center gap-2 hover:border-ink/40 transition-colors cursor-pointer"
                     >
                       <PlayCircle className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
-                      <span>Coba Mode Demo (Offline)</span>
+                      <span>Coba Mode Demo</span>
                     </button>
+                    <p className="text-[11px] text-muted text-center leading-relaxed">
+                      Data demo hanya tersimpan sementara di memori untuk dicoba (tidak tersimpan di perangkat maupun cloud, dan hilang saat halaman dimuat ulang).
+                    </p>
                   </div>
                 )}
               </div>

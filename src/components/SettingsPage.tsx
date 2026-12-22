@@ -83,6 +83,7 @@ import {StockSupplierPage, type StockSupplierView} from './StockSupplierPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import type {EsefhaIconName} from './icons/EsefhaIconRegistry';
 import {OwnerSecuritySection} from './OwnerSecuritySection';
+import {isDesktopPlatform} from '../utils/deviceIdentity';
 import {saveReceiptSettings} from '../utils/receiptSettings';
 
 interface SettingsPageProps {
@@ -413,7 +414,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       firebaseUser && (status.isBusinessActive || status.isDeveloper || isAdminUser),
     );
     if (!firebaseUser) {
-      triggerSavedToast('Tersimpan sementara di Mode Demo');
+      triggerSavedToast('Tersimpan sementara (hilang saat refresh)');
       return;
     }
     if (!canSyncCloud) {
@@ -811,6 +812,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <div className="font-kasir animate-module-transition">
         <ReceiptSettingsPage
           settings={settings}
+          isDemoMode={!firebaseUser}
           onBack={() => setShowReceiptSettingsPage(false)}
         />
       </div>
@@ -1237,7 +1239,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             {hasFullAccess
               ? 'Data usaha disimpan di perangkat ini dan disinkronkan otomatis ke cloud.'
               : !firebaseUser
-                ? 'Mode Demo: data tersimpan sementara di browser perangkat ini.'
+                ? 'Mode Demo: data hanya tersimpan sementara di memori selama sesi aktif (hilang saat refresh), tidak disimpan di perangkat maupun cloud.'
                 : 'Data usaha disimpan lokal di perangkat ini. Buat cadangan JSON berkala agar aman.'}
           </p>
         </div>
@@ -2146,6 +2148,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <p className="text-xs text-muted">Memeriksa status akun Google...</p>
             ) : !firebaseUser ? (
               <div className="space-y-3">
+                {isDesktopPlatform() && (
+                  <p className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 text-xs text-muted leading-relaxed">
+                    Login Google di komputer/laptop khusus untuk <strong className="text-ink">Owner Akun Bisnis</strong>. Akun Trial dan Akun Reguler hanya tersedia lewat aplikasi PWA di HP atau Tablet.
+                  </p>
+                )}
                 <LegalConsentCheckbox
                   checked={isLegalAgreed}
                   onChange={(checked) => {
@@ -2165,7 +2172,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   className="w-full min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
+                  <span>
+                    {isSyncingCloud
+                      ? 'Menghubungkan...'
+                      : isDesktopPlatform()
+                        ? 'Masuk dengan Google (Owner Bisnis)'
+                        : 'Masuk dengan Google'}
+                  </span>
                 </button>
               </div>
             ) : (

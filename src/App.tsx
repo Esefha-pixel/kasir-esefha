@@ -70,17 +70,19 @@ import {
   transferRegularDeviceBinding,
   type TrialStatusInfo,
 } from './db/firebaseSync';
-import {clearRegularBindingCache} from './utils/deviceIdentity';
+import {clearRegularBindingCache, isDesktopPlatform} from './utils/deviceIdentity';
 import {
   clearDemoDatabase,
   DEFAULT_STORE_SETTINGS,
   DEMO_LIMITS,
+  deleteLegacyDemoIndexedDb,
   exportAllDataSnapshot,
   getDataCounts,
   getDemoMigrationSummary,
   loadStoreSettings,
   mergeDemoDataIntoCurrentDatabase,
   registerLocalChangeListener,
+  resetDemoMemoryDb,
   saveStoreSettings,
   type AllDatabaseSnapshot,
   type CashierLayout,
@@ -109,6 +111,8 @@ import {
 import {
   applyDisplayPreferencesToDocument,
   clearManualFontSizeOverride,
+  DEFAULT_COLOR_MODE,
+  DEFAULT_DISPLAY_STYLE,
   hasManualFontSizeOverride,
   loadColorModePreference,
   loadDisplayStylePreference,
@@ -122,6 +126,7 @@ import {
   type DisplayStylePreference,
   type FontSizePreference,
 } from './utils/displayPreferences';
+import {resetDemoReceiptSettings} from './utils/receiptSettings';
 import {
   clearActiveCashierSession,
   clearCachedLoginBranding,
@@ -214,6 +219,14 @@ function isEditableFocusTarget(el: Element | null): boolean {
 
 function loadSessionEntered(): boolean {
   if (typeof window === 'undefined') return false;
+  if (!hasPreviousGoogleLogin()) {
+    try {
+      window.localStorage.removeItem(SESSION_ENTERED_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    return false;
+  }
   try {
     return window.localStorage.getItem(SESSION_ENTERED_KEY) === '1';
   } catch {
@@ -256,7 +269,7 @@ function detectStandaloneMode(): boolean {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>(() =>
-    loadActiveCashierSession().role === 'staff' ? 'kasir' : 'beranda',
+    hasPreviousGoogleLogin() && loadActiveCashierSession().role === 'staff' ? 'kasir' : 'beranda',
   );
   const [monitoringSection, setMonitoringSection] = useState<'monitoring' | 'staff'>('monitoring');
   const [laporanSubTabRequest, setLaporanSubTabRequest] = useState<{
@@ -324,20 +337,27 @@ export default function App() {
 
   const [isStandaloneMode, setIsStandaloneMode] = useState<boolean>(() => detectStandaloneMode());
   const [isSessionEntered, setIsSessionEntered] = useState<boolean>(() => loadSessionEntered());
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => loadSidebarCollapsed());
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() =>
+    hasPreviousGoogleLogin() ? loadSidebarCollapsed() : false,
+  );
   const setSessionEnteredPersisted = useCallback((value: boolean) => {
     saveSessionEntered(value);
     setIsSessionEntered(value);
   }, []);
+  const isDemoModeRef = useRef(!hasPreviousGoogleLogin());
   const toggleSidebarCollapsed = useCallback(() => {
     setIsSidebarCollapsed((prev) => {
       const next = !prev;
-      saveSidebarCollapsed(next);
+      if (!isDemoModeRef.current) {
+        saveSidebarCollapsed(next);
+      }
       return next;
     });
   }, []);
   const [activeCashier, setActiveCashier] = useState<ActiveCashierSession>(() =>
-    loadActiveCashierSession(),
+    hasPreviousGoogleLogin()
+      ? loadActiveCashierSession()
+      : {...DEFAULT_CASHIER_SESSION, role: 'demo', staffName: 'Demo'},
   );
   const [cachedBranding, setCachedBranding] = useState<CachedLoginBranding>(() =>
     loadCachedLoginBranding(),
@@ -357,13 +377,17 @@ export default function App() {
     const hash = window.location.hash;
     return path === '/admin' || path.startsWith('/admin/') || hash === '#admin' || hash === '#/admin';
   });
-  const [colorMode, setColorMode] = useState<ColorModePreference>(() => loadColorModePreference());
-  const [fontSize, setFontSize] = useState<FontSizePreference>(() => loadFontSizePreference());
+  const [colorMode, setColorMode] = useState<ColorModePreference>(() =>
+    hasPreviousGoogleLogin() ? loadColorModePreference() : DEFAULT_COLOR_MODE,
+  );
+  const [fontSize, setFontSize] = useState<FontSizePreference>(() =>
+    hasPreviousGoogleLogin() ? loadFontSizePreference() : 'normal',
+  );
   const [isFontSizeManual, setIsFontSizeManual] = useState<boolean>(() =>
-    hasManualFontSizeOverride(),
+    hasPreviousGoogleLogin() ? hasManualFontSizeOverride() : false,
   );
   const [displayStyle, setDisplayStyle] = useState<DisplayStylePreference>(() =>
-    loadDisplayStylePreference(),
+    hasPreviousGoogleLogin() ? loadDisplayStylePreference() : DEFAULT_DISPLAY_STYLE,
   );
 
   const [loadedProfileUid, setLoadedProfileUid] = useState<string | null>(null);
@@ -377,9 +401,11 @@ export default function App() {
   const colorModeRef = useRef(colorMode);
   const fontSizeRef = useRef(fontSize);
   const displayStyleRef = useRef(displayStyle);
+  const isFontSizeManualRef = useRef(isFontSizeManual);
   colorModeRef.current = colorMode;
   fontSizeRef.current = fontSize;
   displayStyleRef.current = displayStyle;
+  isFontSizeManualRef.current = isFontSizeManual;
 
   const isOnline = useOnlineStatus();
   const {needRefresh, isUpdating, applyUpdate} = usePWAUpdate();
@@ -451,15 +477,23 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize, displayStyle);
-  }, [settings.themeId, colorMode, fontSize, displayStyle]);
+    const persistTheme = hasPreviousGoogleLogin() || Boolean(firebaseUser);
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize, displayStyle, {
+      persistLastTheme: persistTheme,
+      manualFontOverride: persistTheme ? isFontSizeManual : fontSize !== 'normal',
+    });
+  }, [settings.themeId, colorMode, fontSize, displayStyle, isFontSizeManual, firebaseUser]);
 
   useEffect(() => {
     if (colorMode !== 'ikut') return;
     return subscribeSystemColorMode(() => {
-      applyDisplayPreferencesToDocument(settings.themeId, 'ikut', fontSize, displayStyle);
+      const persistTheme = hasPreviousGoogleLogin() || Boolean(firebaseUser);
+      applyDisplayPreferencesToDocument(settings.themeId, 'ikut', fontSize, displayStyle, {
+        persistLastTheme: persistTheme,
+        manualFontOverride: persistTheme ? isFontSizeManual : fontSize !== 'normal',
+      });
     });
-  }, [colorMode, settings.themeId, fontSize, displayStyle]);
+  }, [colorMode, settings.themeId, fontSize, displayStyle, isFontSizeManual, firebaseUser]);
 
   // Sinkronkan cache branding untuk halaman Login PWA (berfungsi offline)
   // Jangan pernah menimpa cache dengan kosong/demo sebelum authReady dan DB akun termuat.
@@ -618,10 +652,13 @@ export default function App() {
 
   const reloadLocalDataForActiveUid = useCallback(async (expectedUid: string | null) => {
     try {
+      const isSignedAccount = Boolean(expectedUid && expectedUid !== 'demo');
       const [loaded, counts, reminder] = await Promise.all([
         loadStoreSettings(),
         getDataCounts(),
-        evaluateBackupReminder(),
+        isSignedAccount
+          ? evaluateBackupReminder()
+          : Promise.resolve({shouldRemind: false, daysSinceBackup: 0, hasNeverBackedUp: true}),
       ]);
       setSettings(loaded);
       applyDisplayPreferencesToDocument(
@@ -629,10 +666,16 @@ export default function App() {
         colorModeRef.current,
         fontSizeRef.current,
         displayStyleRef.current,
+        {
+          persistLastTheme: isSignedAccount,
+          manualFontOverride: isSignedAccount
+            ? isFontSizeManualRef.current
+            : fontSizeRef.current !== 'normal',
+        },
       );
       setBackupReminder(reminder);
       setDataCounts(counts);
-      const resolvedUid = expectedUid && expectedUid !== 'demo' ? expectedUid : 'demo';
+      const resolvedUid = isSignedAccount && expectedUid ? expectedUid : 'demo';
       loadedProfileUidRef.current = resolvedUid;
       setLoadedProfileUid(resolvedUid);
       return {loaded, counts};
@@ -643,19 +686,27 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    void requestPersistentStorage();
+    const hasLoggedAccount = hasPreviousGoogleLogin();
+    if (hasLoggedAccount) {
+      void requestPersistentStorage();
+    } else {
+      deleteLegacyDemoIndexedDb();
+    }
 
     (async () => {
       try {
         const storedUid =
-          typeof window !== 'undefined'
+          hasLoggedAccount && typeof window !== 'undefined'
             ? window.localStorage.getItem('kasir_esefha_active_uid')
             : null;
         const resolvedUid = storedUid && storedUid !== 'demo' ? storedUid : 'demo';
+        const isSignedAccount = resolvedUid !== 'demo';
         const [loaded, counts, reminder] = await Promise.all([
           loadStoreSettings(),
           getDataCounts(),
-          evaluateBackupReminder(),
+          isSignedAccount
+            ? evaluateBackupReminder()
+            : Promise.resolve({shouldRemind: false, daysSinceBackup: 0, hasNeverBackedUp: true}),
         ]);
         if (!active) return;
         setSettings(loaded);
@@ -664,6 +715,12 @@ export default function App() {
           colorModeRef.current,
           fontSizeRef.current,
           displayStyleRef.current,
+          {
+            persistLastTheme: isSignedAccount,
+            manualFontOverride: isSignedAccount
+              ? isFontSizeManualRef.current
+              : fontSizeRef.current !== 'normal',
+          },
         );
         setBackupReminder(reminder);
         setDataCounts(counts);
@@ -672,7 +729,7 @@ export default function App() {
 
         if (
           !isOnboardingDone() &&
-          !hasPreviousGoogleLogin() &&
+          !hasLoggedAccount &&
           resolvedUid === 'demo' &&
           loaded.updatedAt === 0 &&
           counts.productCount === 0 &&
@@ -703,6 +760,60 @@ export default function App() {
     }
   }, []);
 
+  const rejectNonBusinessDesktopSession = useCallback(
+    async (prevUid: string | null, messageContext: 'browser' | 'pwa') => {
+      isSwitchingAccountRef.current = true;
+      explicitSignOutRef.current = true;
+      try {
+        await signOutFromFirebase();
+      } catch {
+        // ignore signOut failure
+      }
+      hasRunInitialSyncForUidRef.current = null;
+      if (prevUid) {
+        setCashierDeviceMode(prevUid, false);
+        clearRegularBindingCache(prevUid);
+      }
+      setIsCashierDeviceMode(false);
+      setDeviceConflict(null);
+      setDeviceTransferError(null);
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem('kasir_esefha_has_logged_in');
+        window.localStorage.removeItem('kasir_esefha_active_uid');
+        window.localStorage.removeItem(SESSION_ENTERED_KEY);
+      }
+      clearCloudLocalState();
+      setHasPendingCloud(false);
+      setLastCloudSyncAt(null);
+      clearCachedLoginBranding();
+      setCachedBranding(loadCachedLoginBranding());
+      clearActiveCashierSession();
+      resetDemoMemoryDb();
+      resetDemoReceiptSettings();
+      setActiveCashier({...DEFAULT_CASHIER_SESSION, role: 'demo', staffName: 'Demo'});
+      setFirebaseUser(null);
+      setIsAdminUser(false);
+      setStaffList([]);
+      setTrialStatus(getTrialStatus());
+      setIsSessionEntered(false);
+      await reloadLocalDataForActiveUid(null);
+      const desktopMsg =
+        messageContext === 'browser'
+          ? 'Akun Trial dan Akun Reguler hanya tersedia di aplikasi PWA HP dan Tablet. Di komputer/laptop, hanya Akun Bisnis (atau Mode Demo di PWA Desktop) yang dapat digunakan.'
+          : 'Login Google di PWA Desktop khusus untuk Owner Akun Bisnis. Akun Trial dan Akun Reguler hanya tersedia di HP atau Tablet. Anda tetap dapat mencoba Mode Demo sementara di komputer ini.';
+      if (messageContext === 'browser') {
+        setBrowserAccessNotice(desktopMsg);
+        setPwaLoginNotice(null);
+      } else {
+        setPwaLoginNotice(desktopMsg);
+        setBrowserAccessNotice(null);
+      }
+      explicitSignOutRef.current = false;
+      isSwitchingAccountRef.current = false;
+    },
+    [reloadLocalDataForActiveUid],
+  );
+
   const runCloudSync = useCallback(
     async (showFeedback: boolean) => {
       const user = auth.currentUser;
@@ -711,12 +822,26 @@ export default function App() {
       if (showFeedback) setCloudSyncStatus(null);
 
       try {
+        let adminAllowed = isAdminUser;
         if (user.emailVerified) {
-          const adminAllowed = await checkIsAdmin(user.uid);
+          adminAllowed = await checkIsAdmin(user.uid);
           setIsAdminUser(adminAllowed);
         }
         const latestStatus = await ensureUserRootDocument(user);
         setTrialStatus(latestStatus);
+
+        const isBisnisOrDeveloper =
+          latestStatus.hasFullAccess ||
+          adminAllowed ||
+          latestStatus.accountTier === 'bisnis';
+
+        if (isDesktopPlatform() && !isBisnisOrDeveloper) {
+          await rejectNonBusinessDesktopSession(
+            user.uid,
+            detectStandaloneMode() ? 'pwa' : 'browser',
+          );
+          return;
+        }
 
         if (latestStatus.hasFullAccess) {
           const summary = await syncAllWithCloud();
@@ -757,7 +882,7 @@ export default function App() {
         } else {
           hasRunInitialSyncForUidRef.current = user.uid;
           setHasPendingCloud(false);
-          if (latestStatus.isRegularActive) {
+          if (latestStatus.isRegularActive && !isDesktopPlatform()) {
             const deviceCheck = await checkRegularDeviceBinding(user.uid);
             if (deviceCheck.status === 'blocked_other_device') {
               setDeviceTransferError(null);
@@ -811,7 +936,7 @@ export default function App() {
         void refreshCounts();
       }
     },
-    [refreshCounts],
+    [isAdminUser, refreshCounts, rejectNonBusinessDesktopSession, setSessionEnteredPersisted],
   );
 
   const handleRefreshEntitlement = useCallback(async () => {
@@ -876,10 +1001,36 @@ export default function App() {
 
   const finalizeOwnerSession = useCallback(
     async (user: User, showFeedback: boolean, fromBrowserGate = false) => {
+      const adminAllowed = user.emailVerified ? await checkIsAdmin(user.uid) : false;
+      setIsAdminUser(adminAllowed);
+
+      let latestStatus = getTrialStatus();
+      if (user.emailVerified && navigator.onLine) {
+        try {
+          latestStatus = await ensureUserRootDocument(user);
+        } catch {
+          latestStatus = getTrialStatus();
+        }
+      }
+
+      const isBisnisOrDeveloper =
+        latestStatus.hasFullAccess ||
+        adminAllowed ||
+        latestStatus.accountTier === 'bisnis';
+
+      if (isDesktopPlatform() && !isBisnisOrDeveloper) {
+        await rejectNonBusinessDesktopSession(
+          user.uid,
+          detectStandaloneMode() ? 'pwa' : 'browser',
+        );
+        return;
+      }
+
       if (typeof window !== 'undefined') {
         window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
         window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
       }
+      void requestPersistentStorage();
       setFirebaseUser(user);
       setDemoModal((prev) => ({...prev, isOpen: false}));
       setLastCloudSyncAt(getLastCloudSyncAt(user.uid));
@@ -897,20 +1048,7 @@ export default function App() {
       setActiveCashier(nextCashier);
       saveActiveCashierSession(nextCashier);
 
-      const adminAllowed = user.emailVerified ? await checkIsAdmin(user.uid) : false;
-      setIsAdminUser(adminAllowed);
-      setTrialStatus(getTrialStatus());
-
-      let latestStatus = getTrialStatus();
-      if (user.emailVerified && navigator.onLine) {
-        try {
-          latestStatus = await ensureUserRootDocument(user);
-          setTrialStatus(latestStatus);
-        } catch {
-          latestStatus = getTrialStatus();
-          setTrialStatus(latestStatus);
-        }
-      }
+      setTrialStatus(latestStatus);
 
       if (fromBrowserGate && !detectStandaloneMode()) {
         if (latestStatus.hasFullAccess || adminAllowed) {
@@ -918,7 +1056,7 @@ export default function App() {
           setSessionEnteredPersisted(true);
         } else {
           setBrowserAccessNotice(
-            'Akses browser web khusus untuk Owner Akun Bisnis aktif. Untuk Demo, Trial, atau Akun Reguler, silakan instal dan buka aplikasi PWA MejaNota di perangkatmu.',
+            'Akses browser web khusus untuk Owner Akun Bisnis aktif. Untuk Demo, silakan pasang dan buka aplikasi PWA MejaNota Desktop; untuk Trial atau Akun Reguler gunakan aplikasi PWA di HP atau Tablet.',
           );
           setSessionEnteredPersisted(false);
         }
@@ -935,7 +1073,13 @@ export default function App() {
       }
       void refreshCounts();
     },
-    [refreshCounts, reloadLocalDataForActiveUid, runCloudSync, setSessionEnteredPersisted],
+    [
+      refreshCounts,
+      rejectNonBusinessDesktopSession,
+      reloadLocalDataForActiveUid,
+      runCloudSync,
+      setSessionEnteredPersisted,
+    ],
   );
 
   const handleConfirmMigrateDemo = async () => {
@@ -1047,7 +1191,19 @@ export default function App() {
           ) {
             void runCloudSync(false);
           } else {
-            setTrialStatus(getTrialStatus());
+            const cachedTrial = getTrialStatus();
+            const isBisnisOrDevCached =
+              cachedTrial.hasFullAccess ||
+              adminAllowed ||
+              cachedTrial.accountTier === 'bisnis';
+            if (isDesktopPlatform() && !isBisnisOrDevCached) {
+              await rejectNonBusinessDesktopSession(
+                user.uid,
+                detectStandaloneMode() ? 'pwa' : 'browser',
+              );
+              return;
+            }
+            setTrialStatus(cachedTrial);
           }
         }
       } else {
@@ -1057,16 +1213,17 @@ export default function App() {
         if (explicitSignOutRef.current) {
           if (typeof window !== 'undefined') {
             window.localStorage.removeItem('kasir_esefha_has_logged_in');
-            window.localStorage.setItem('kasir_esefha_active_uid', 'demo');
+            window.localStorage.removeItem('kasir_esefha_active_uid');
           }
           clearCloudLocalState();
           setIsAdminUser(false);
           setTrialStatus(getTrialStatus());
           setStaffList([]);
         } else if (!hasPreviousGoogleLogin()) {
-          // Pengguna belum pernah masuk Google (murni mode demo)
+          // Pengguna belum pernah masuk Google (murni mode demo — tidak menyimpan data ke localStorage)
           if (typeof window !== 'undefined') {
-            window.localStorage.setItem('kasir_esefha_active_uid', 'demo');
+            window.localStorage.removeItem('kasir_esefha_active_uid');
+            window.localStorage.removeItem(SESSION_ENTERED_KEY);
           }
           setIsAdminUser(false);
           setTrialStatus(getTrialStatus());
@@ -1108,7 +1265,13 @@ export default function App() {
       unsubscribeAuth();
       unsubscribeLocal();
     };
-  }, [finalizeOwnerSession, refreshCounts, reloadLocalDataForActiveUid, runCloudSync]);
+  }, [
+    finalizeOwnerSession,
+    refreshCounts,
+    rejectNonBusinessDesktopSession,
+    reloadLocalDataForActiveUid,
+    runCloudSync,
+  ]);
 
   useEffect(() => {
     if (
@@ -1178,7 +1341,11 @@ export default function App() {
   };
 
   const handleSelectTheme = async (themeId: ThemeId) => {
-    applyDisplayPreferencesToDocument(themeId, colorMode, fontSize, displayStyle);
+    const persistPrefs = !isDemoModeRef.current;
+    applyDisplayPreferencesToDocument(themeId, colorMode, fontSize, displayStyle, {
+      persistLastTheme: persistPrefs,
+      manualFontOverride: persistPrefs ? isFontSizeManual : fontSize !== 'normal',
+    });
     if (!isLoaded) return;
     setSettings((prev) => ({...prev, themeId}));
     const updated = await saveStoreSettings({themeId});
@@ -1186,35 +1353,61 @@ export default function App() {
   };
 
   const handleSelectColorMode = (nextMode: ColorModePreference) => {
-    saveColorModePreference(nextMode);
+    const persistPrefs = !isDemoModeRef.current;
+    if (persistPrefs) {
+      saveColorModePreference(nextMode);
+    }
     setColorMode(nextMode);
-    applyDisplayPreferencesToDocument(settings.themeId, nextMode, fontSize, displayStyle);
+    applyDisplayPreferencesToDocument(settings.themeId, nextMode, fontSize, displayStyle, {
+      persistLastTheme: persistPrefs,
+      manualFontOverride: persistPrefs ? isFontSizeManual : fontSize !== 'normal',
+    });
   };
 
   const handleSelectFontSize = (nextSize: FontSizePreference) => {
-    saveFontSizePreference(nextSize, true);
+    const persistPrefs = !isDemoModeRef.current;
+    if (persistPrefs) {
+      saveFontSizePreference(nextSize, true);
+    }
     setFontSize(nextSize);
     setIsFontSizeManual(true);
-    applyDisplayPreferencesToDocument(settings.themeId, colorMode, nextSize, displayStyle);
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, nextSize, displayStyle, {
+      persistLastTheme: persistPrefs,
+      manualFontOverride: true,
+    });
   };
 
   const handleResetFontSizeOverride = () => {
-    clearManualFontSizeOverride();
+    const persistPrefs = !isDemoModeRef.current;
+    if (persistPrefs) {
+      clearManualFontSizeOverride();
+    }
     setFontSize('normal');
     setIsFontSizeManual(false);
-    applyDisplayPreferencesToDocument(settings.themeId, colorMode, 'normal', displayStyle);
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, 'normal', displayStyle, {
+      persistLastTheme: persistPrefs,
+      manualFontOverride: false,
+    });
   };
 
   const handleSelectDisplayStyle = (nextStyle: DisplayStylePreference) => {
-    const saved = saveDisplayStylePreference(nextStyle);
+    const persistPrefs = !isDemoModeRef.current;
+    const saved = persistPrefs ? saveDisplayStylePreference(nextStyle) : nextStyle;
     setDisplayStyle(saved);
-    applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize, saved);
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize, saved, {
+      persistLastTheme: persistPrefs,
+      manualFontOverride: persistPrefs ? isFontSizeManual : fontSize !== 'normal',
+    });
   };
 
   const handleResetDisplayStyle = () => {
-    const resetStyle = resetDisplayStylePreference();
+    const persistPrefs = !isDemoModeRef.current;
+    const resetStyle = persistPrefs ? resetDisplayStylePreference() : DEFAULT_DISPLAY_STYLE;
     setDisplayStyle(resetStyle);
-    applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize, resetStyle);
+    applyDisplayPreferencesToDocument(settings.themeId, colorMode, fontSize, resetStyle, {
+      persistLastTheme: persistPrefs,
+      manualFontOverride: persistPrefs ? isFontSizeManual : fontSize !== 'normal',
+    });
   };
 
   const handleSelectCashierLayout = async (cashierLayout: CashierLayout) => {
@@ -1225,8 +1418,12 @@ export default function App() {
   };
 
   const handleRestoreComplete = (restoredSettings: StoreSettings) => {
+    const persistPrefs = !isDemoModeRef.current;
     setSettings(restoredSettings);
-    applyDisplayPreferencesToDocument(restoredSettings.themeId, colorMode, fontSize, displayStyle);
+    applyDisplayPreferencesToDocument(restoredSettings.themeId, colorMode, fontSize, displayStyle, {
+      persistLastTheme: persistPrefs,
+      manualFontOverride: persistPrefs ? isFontSizeManual : fontSize !== 'normal',
+    });
   };
 
   const handleTransactionStateChange = useCallback((active: boolean) => {
@@ -1317,6 +1514,7 @@ export default function App() {
       if (typeof window !== 'undefined') {
         window.localStorage.removeItem('kasir_esefha_has_logged_in');
         window.localStorage.removeItem('kasir_esefha_active_uid');
+        window.localStorage.removeItem(SESSION_ENTERED_KEY);
       }
       clearCloudLocalState();
       setHasPendingCloud(false);
@@ -1324,6 +1522,12 @@ export default function App() {
       clearCachedLoginBranding();
       setCachedBranding(loadCachedLoginBranding());
       clearActiveCashierSession();
+      resetDemoMemoryDb();
+      resetDemoReceiptSettings();
+      setColorMode(DEFAULT_COLOR_MODE);
+      setFontSize('normal');
+      setIsFontSizeManual(false);
+      setDisplayStyle(DEFAULT_DISPLAY_STYLE);
       setActiveCashier({...DEFAULT_CASHIER_SESSION, role: 'demo', staffName: 'Demo'});
       setFirebaseUser(null);
       setIsAdminUser(false);
@@ -1402,6 +1606,23 @@ export default function App() {
   };
 
   const handleEnterDemoMode = () => {
+    deleteLegacyDemoIndexedDb();
+    resetDemoMemoryDb();
+    resetDemoReceiptSettings();
+    const freshSettings = {...DEFAULT_STORE_SETTINGS};
+    setSettings(freshSettings);
+    setDataCounts({productCount: 0, transactionCount: 0});
+    setColorMode(DEFAULT_COLOR_MODE);
+    setFontSize('normal');
+    setIsFontSizeManual(false);
+    setDisplayStyle(DEFAULT_DISPLAY_STYLE);
+    applyDisplayPreferencesToDocument(
+      freshSettings.themeId,
+      DEFAULT_COLOR_MODE,
+      'normal',
+      DEFAULT_DISPLAY_STYLE,
+      {persistLastTheme: false, manualFontOverride: false},
+    );
     const nextCashier: ActiveCashierSession = {
       role: 'demo',
       staffId: null,
@@ -1410,14 +1631,20 @@ export default function App() {
       ownerUid: null,
     };
     setActiveCashier(nextCashier);
-    saveActiveCashierSession(nextCashier);
-    setSessionEnteredPersisted(true);
+    // Mode Demo bersifat sementara di memori saja (tidak disimpan di localStorage)
+    setIsSessionEntered(true);
     setActiveTab('beranda');
   };
 
   const handleSwitchCashier = () => {
     setPwaLoginNotice(null);
     setActiveTab('beranda');
+    if (isDemoModeRef.current) {
+      resetDemoMemoryDb();
+      resetDemoReceiptSettings();
+      setSettings({...DEFAULT_STORE_SETTINGS});
+      setDataCounts({productCount: 0, transactionCount: 0});
+    }
     setSessionEnteredPersisted(false);
   };
 
@@ -1433,17 +1660,21 @@ export default function App() {
   }, [firebaseUser?.uid, cachedBranding.ownerUid]);
 
   const handleOnboardingSkip = () => {
-    markOnboardingDone();
+    if (!isDemoModeRef.current) {
+      markOnboardingDone();
+      void requestPersistentStorage();
+    }
     setShowOnboarding(false);
-    void requestPersistentStorage();
   };
 
   const handleOnboardingAddFirstProduct = () => {
-    markOnboardingDone();
+    if (!isDemoModeRef.current) {
+      markOnboardingDone();
+      void requestPersistentStorage();
+    }
     setShowOnboarding(false);
     setActiveTab('produk');
     setOpenAddProductNonce((prev) => prev + 1);
-    void requestPersistentStorage();
   };
 
   const handleQuickBackup = async () => {
@@ -1486,6 +1717,8 @@ export default function App() {
         : 'max-w-4xl';
   const hasRememberedGoogleSession = hasPreviousGoogleLogin();
   const isDemoMode = !firebaseUser && !hasRememberedGoogleSession;
+  isDemoModeRef.current = isDemoMode;
+  const isDesktopEnv = isDesktopPlatform();
   const isStaffSession = activeCashier.role === 'staff';
   const canAccessBusinessMonitoring =
     Boolean(firebaseUser) && (trialStatus.hasFullAccess || isAdminUser) && !isStaffSession;
@@ -1899,7 +2132,7 @@ export default function App() {
           </p>
         )}
 
-        {backupReminder.shouldRemind && !hasActiveTransaction && !showOnboarding && !isStaffSession && (
+        {backupReminder.shouldRemind && !isDemoMode && !hasActiveTransaction && !showOnboarding && !isStaffSession && (
           <div
             role="status"
             aria-live="polite"
@@ -1951,17 +2184,27 @@ export default function App() {
                 ·
               </span>
               <span className="text-ink font-kasir-num">
-                Maks. {DEMO_LIMITS.MAX_TRANSACTIONS} transaksi ({dataCounts.transactionCount}/{DEMO_LIMITS.MAX_TRANSACTIONS}) &bull; Maks. {DEMO_LIMITS.MAX_PRODUCTS} produk ({dataCounts.productCount}/{DEMO_LIMITS.MAX_PRODUCTS})
+                Sementara di memori (hilang saat refresh) &bull; Maks. {DEMO_LIMITS.MAX_TRANSACTIONS} transaksi ({dataCounts.transactionCount}/{DEMO_LIMITS.MAX_TRANSACTIONS}) &bull; Maks. {DEMO_LIMITS.MAX_PRODUCTS} produk ({dataCounts.productCount}/{DEMO_LIMITS.MAX_PRODUCTS})
               </span>
             </div>
-            <button
-              type="button"
-              onClick={handleFocusLoginScreen}
-              disabled={isSyncingCloud}
-              className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
-            >
-              {isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google & Mulai Trial 14 Hari'}
-            </button>
+            {isDesktopEnv ? (
+              <button
+                type="button"
+                onClick={handleOpenLicensePage}
+                className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
+              >
+                Lihat Paket Akun Bisnis
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleFocusLoginScreen}
+                disabled={isSyncingCloud}
+                className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
+              >
+                {isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google & Mulai Trial 14 Hari'}
+              </button>
+            )}
           </div>
         )}
 

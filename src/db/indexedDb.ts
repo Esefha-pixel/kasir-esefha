@@ -23,6 +23,19 @@ export function isUserLoggedIn(): boolean {
   }
 }
 
+export function isDemoStorageMode(): boolean {
+  if (auth.currentUser) return false;
+  if (typeof window === 'undefined') return true;
+  try {
+    const hasLoggedIn = window.localStorage.getItem('kasir_esefha_has_logged_in') === '1';
+    const activeUid = window.localStorage.getItem('kasir_esefha_active_uid');
+    if (!hasLoggedIn) return true;
+    return !activeUid || activeUid === 'demo';
+  } catch {
+    return true;
+  }
+}
+
 export type CashierLayout = 'daftar' | 'kotak';
 
 export interface StoreSettings {
@@ -325,6 +338,46 @@ function emitLocalChange(event: LocalChangeEvent): void {
   }
 }
 
+interface DemoMemoryDatabase {
+  settings: StoreSettings;
+  products: Map<string, ProductItem>;
+  transactions: Map<string, TransactionRecord>;
+  suppliers: Map<string, SupplierItem>;
+  stockMovements: Map<string, StockMovementItem>;
+  shifts: Map<string, ShiftRecord>;
+  customers: Map<string, CustomerRecord>;
+}
+
+function createEmptyDemoMemoryDb(): DemoMemoryDatabase {
+  return {
+    settings: {...DEFAULT_STORE_SETTINGS},
+    products: new Map(),
+    transactions: new Map(),
+    suppliers: new Map(),
+    stockMovements: new Map(),
+    shifts: new Map(),
+    customers: new Map(),
+  };
+}
+
+let demoMemoryDb: DemoMemoryDatabase = createEmptyDemoMemoryDb();
+let hasDeletedLegacyDemoIdb = false;
+
+export function deleteLegacyDemoIndexedDb(): void {
+  if (hasDeletedLegacyDemoIdb) return;
+  hasDeletedLegacyDemoIdb = true;
+  if (typeof indexedDB === 'undefined') return;
+  try {
+    indexedDB.deleteDatabase('kasir_esefha_db_demo');
+  } catch {
+    // ignore cleanup error
+  }
+}
+
+export function resetDemoMemoryDb(): void {
+  demoMemoryDb = createEmptyDemoMemoryDb();
+}
+
 function getDatabaseName(): string {
   if (typeof window === 'undefined') return 'kasir_esefha_db';
   try {
@@ -428,6 +481,10 @@ async function readStoreSettingsStrict(): Promise<StoreSettings> {
 }
 
 export async function loadStoreSettings(): Promise<StoreSettings> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    return {...demoMemoryDb.settings};
+  }
   try {
     return await readStoreSettingsStrict();
   } catch {
@@ -438,6 +495,24 @@ export async function loadStoreSettings(): Promise<StoreSettings> {
 export async function saveStoreSettings(
   partial: Partial<Omit<StoreSettings, 'id'>>,
 ): Promise<StoreSettings> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const current = demoMemoryDb.settings;
+    const next: StoreSettings = {
+      ...current,
+      ...partial,
+      id: 'store_profile',
+      namaUsaha:
+        partial.namaUsaha !== undefined
+          ? partial.namaUsaha.trim() || DEFAULT_STORE_SETTINGS.namaUsaha
+          : current.namaUsaha,
+      updatedAt: Date.now(),
+    };
+    demoMemoryDb.settings = next;
+    emitLocalChange({type: 'settings', settings: next});
+    return {...next};
+  }
+
   const current = await readStoreSettingsStrict();
   const next: StoreSettings = {
     ...current,
@@ -506,6 +581,10 @@ export function createTransactionId(): string {
 }
 
 export async function loadProducts(): Promise<ProductItem[]> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    return Array.from(demoMemoryDb.products.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
   try {
     const db = await openDatabase();
     return await new Promise<ProductItem[]>((resolve, reject) => {
@@ -529,6 +608,53 @@ export async function loadProducts(): Promise<ProductItem[]> {
 
 export async function saveProduct(input: ProductInput): Promise<ProductItem> {
   const now = Date.now();
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const existing = input.id ? demoMemoryDb.products.get(input.id) : undefined;
+    if (!input.id && demoMemoryDb.products.size >= DEMO_LIMITS.MAX_PRODUCTS) {
+      throw new DemoLimitError(
+        'product',
+        `Batas mode demo tercapai (maksimal ${DEMO_LIMITS.MAX_PRODUCTS} produk). Silakan login dengan Google untuk membuka akses penuh.`,
+      );
+    }
+    const trimmedKode = input.kode?.trim() ?? '';
+    const trimmedBarcode = input.barcode?.trim() ?? '';
+    const record: ProductItem = {
+      id: input.id ?? generateUniqueId('prd'),
+      jenis: input.jenis,
+      nama: input.nama.trim(),
+      ...(trimmedKode ? {kode: trimmedKode} : {}),
+      ...(trimmedBarcode ? {barcode: trimmedBarcode} : {}),
+      ...(input.favorit ? {favorit: true} : {}),
+      hargaJual: Math.max(0, Math.round(input.hargaJual)),
+      hargaModal:
+        input.hargaModal !== null && Number.isFinite(input.hargaModal)
+          ? Math.max(0, Math.round(input.hargaModal))
+          : null,
+      kategori: input.kategori.trim(),
+      satuan: input.satuan.trim(),
+      stok:
+        input.jenis === 'jasa'
+          ? null
+          : input.stok !== null && Number.isFinite(input.stok)
+            ? Math.max(0, Math.round(input.stok))
+            : null,
+      stokMinimum:
+        input.jenis === 'jasa'
+          ? null
+          : input.stokMinimum !== undefined &&
+              input.stokMinimum !== null &&
+              Number.isFinite(input.stokMinimum)
+            ? Math.max(0, Math.round(input.stokMinimum))
+            : null,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    demoMemoryDb.products.set(record.id, record);
+    emitLocalChange({type: 'product_upsert', product: record});
+    return record;
+  }
+
   const db = await openDatabase();
 
   return await new Promise<ProductItem>((resolve, reject) => {
@@ -610,6 +736,12 @@ export async function saveProduct(input: ProductInput): Promise<ProductItem> {
 }
 
 export async function deleteProduct(id: string): Promise<void> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    demoMemoryDb.products.delete(id);
+    emitLocalChange({type: 'product_delete', productId: id});
+    return;
+  }
   const db = await openDatabase();
   return await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_PRODUCTS, 'readwrite');
@@ -633,6 +765,128 @@ export async function createTransaction(
   }
   if (!input.items.length) {
     throw new Error('Keranjang masih kosong.');
+  }
+
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const existing = demoMemoryDb.transactions.get(input.id);
+    if (existing) {
+      return existing;
+    }
+    if (demoMemoryDb.transactions.size >= DEMO_LIMITS.MAX_TRANSACTIONS) {
+      throw new Error(
+        `Batas mode demo tercapai (maksimal ${DEMO_LIMITS.MAX_TRANSACTIONS} transaksi). Silakan login dengan Google untuk membuka akses penuh.`,
+      );
+    }
+
+    const aggregated = new Map<string, number>();
+    for (const line of input.items) {
+      const qty = Math.trunc(line.qty);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        throw new Error('Jumlah produk harus lebih dari nol.');
+      }
+      aggregated.set(line.productId, (aggregated.get(line.productId) ?? 0) + qty);
+    }
+
+    const lineItems: TransactionLineItem[] = [];
+    const productsToUpdate: ProductItem[] = [];
+    const movementsToCreate: StockMovementItem[] = [];
+
+    for (const [productId, qty] of aggregated.entries()) {
+      const product = demoMemoryDb.products.get(productId);
+      if (!product) {
+        throw new Error('Produk tidak ditemukan atau telah dihapus.');
+      }
+      if (product.jenis === 'produk' && product.stok !== null) {
+        if (product.stok < qty) {
+          throw new Error(`Stok "${product.nama}" tersisa ${product.stok}.`);
+        }
+        const before = Math.max(0, Math.trunc(product.stok));
+        const after = Math.max(0, before - qty);
+        const nowTs = Date.now();
+        productsToUpdate.push({
+          ...product,
+          stok: after,
+          updatedAt: nowTs,
+        });
+        movementsToCreate.push({
+          id: generateUniqueId('stk'),
+          productId: product.id,
+          productName: product.nama,
+          type: 'penjualan',
+          delta: -qty,
+          stokSebelum: before,
+          stokSesudah: after,
+          catatan: `Penjualan ${input.id}`,
+          createdAt: nowTs,
+        });
+      }
+      const hargaJual = Math.max(0, Math.round(product.hargaJual));
+      lineItems.push({
+        productId: product.id,
+        jenis: product.jenis,
+        namaSaatDijual: product.nama,
+        satuanSaatDijual: product.satuan,
+        hargaJualSaatDijual: hargaJual,
+        hargaModalSaatDijual:
+          product.hargaModal !== null ? Math.max(0, Math.round(product.hargaModal)) : null,
+        qty,
+        subtotal: hargaJual * qty,
+      });
+    }
+
+    const subtotal = lineItems.reduce((sum, item) => sum + item.subtotal, 0);
+    const rawDiscount = Math.max(0, Math.round(input.diskon));
+    const diskon = Math.min(subtotal, rawDiscount);
+    const total = Math.max(0, subtotal - diskon);
+    let jumlahBayar = total;
+    let kembalian = 0;
+
+    if (input.metodePembayaran === 'tunai') {
+      jumlahBayar = Math.max(0, Math.round(input.jumlahBayar));
+      if (jumlahBayar < total) {
+        throw new Error('Pembayaran tunai kurang dari total belanja.');
+      }
+      kembalian = jumlahBayar - total;
+    }
+
+    const now = Date.now();
+    const record: TransactionRecord = {
+      id: input.id,
+      createdAt: now,
+      items: lineItems,
+      subtotal,
+      diskon,
+      total,
+      metodePembayaran: input.metodePembayaran,
+      jumlahBayar,
+      kembalian,
+      status: 'selesai',
+      canceledAt: null,
+      cancelReason: null,
+      stockRestored: false,
+      staffId: input.staffId ?? null,
+      staffName: input.staffName ?? null,
+      customerId: input.customerId ?? null,
+      customerName: input.customerName ?? null,
+      shiftId: input.shiftId ?? null,
+    };
+
+    for (const updatedProduct of productsToUpdate) {
+      demoMemoryDb.products.set(updatedProduct.id, updatedProduct);
+    }
+    for (const movement of movementsToCreate) {
+      demoMemoryDb.stockMovements.set(movement.id, movement);
+    }
+    demoMemoryDb.transactions.set(record.id, record);
+
+    emitLocalChange({
+      type: 'transaction_create',
+      transaction: record,
+      updatedProducts: productsToUpdate,
+      stockMovements: movementsToCreate,
+    });
+    return record;
   }
 
   const db = await openDatabase();
@@ -848,6 +1102,10 @@ export async function createTransaction(
 }
 
 export async function loadTransactions(): Promise<TransactionRecord[]> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    return Array.from(demoMemoryDb.transactions.values()).sort((a, b) => b.createdAt - a.createdAt);
+  }
   try {
     const db = await openDatabase();
     return await new Promise<TransactionRecord[]>((resolve, reject) => {
@@ -876,6 +1134,69 @@ export async function cancelTransaction(
   const trimmedReason = reason.trim();
   if (!trimmedReason) {
     throw new Error('Alasan pembatalan wajib diisi.');
+  }
+
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const record = demoMemoryDb.transactions.get(transactionId);
+    if (!record) {
+      throw new Error('Transaksi tidak ditemukan.');
+    }
+    if (record.status === 'dibatalkan' || record.stockRestored === true) {
+      throw new Error('Transaksi ini sudah pernah dibatalkan.');
+    }
+    const qtyByProduct = new Map<string, number>();
+    for (const line of record.items) {
+      const q = Math.max(0, Math.trunc(line.qty));
+      if (q > 0) {
+        qtyByProduct.set(line.productId, (qtyByProduct.get(line.productId) ?? 0) + q);
+      }
+    }
+    const now = Date.now();
+    const restoredProducts: ProductItem[] = [];
+    const movementsToCreate: StockMovementItem[] = [];
+    for (const [productId, restoreQty] of qtyByProduct.entries()) {
+      const product = demoMemoryDb.products.get(productId);
+      if (product && product.jenis === 'produk' && product.stok !== null) {
+        const before = Math.max(0, Math.trunc(product.stok));
+        const after = before + restoreQty;
+        const updatedProduct: ProductItem = {
+          ...product,
+          stok: after,
+          updatedAt: now,
+        };
+        restoredProducts.push(updatedProduct);
+        demoMemoryDb.products.set(updatedProduct.id, updatedProduct);
+        const movement: StockMovementItem = {
+          id: generateUniqueId('stk'),
+          productId: product.id,
+          productName: product.nama,
+          type: 'batal_penjualan',
+          delta: restoreQty,
+          stokSebelum: before,
+          stokSesudah: after,
+          catatan: `Batal ${record.id}: ${trimmedReason}`.slice(0, 200),
+          createdAt: now,
+        };
+        movementsToCreate.push(movement);
+        demoMemoryDb.stockMovements.set(movement.id, movement);
+      }
+    }
+    const updatedRecord: TransactionRecord = {
+      ...record,
+      status: 'dibatalkan',
+      canceledAt: now,
+      cancelReason: trimmedReason,
+      stockRestored: true,
+    };
+    demoMemoryDb.transactions.set(updatedRecord.id, updatedRecord);
+    emitLocalChange({
+      type: 'transaction_cancel',
+      transaction: updatedRecord,
+      updatedProducts: restoredProducts,
+      stockMovements: movementsToCreate,
+    });
+    return updatedRecord;
   }
 
   const db = await openDatabase();
@@ -1022,6 +1343,12 @@ export interface AllDatabaseSnapshot {
 }
 
 export async function loadSuppliers(): Promise<SupplierItem[]> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    return Array.from(demoMemoryDb.suppliers.values()).sort((a, b) =>
+      a.nama.localeCompare(b.nama, 'id'),
+    );
+  }
   try {
     const db = await openDatabase();
     return await new Promise<SupplierItem[]>((resolve, reject) => {
@@ -1046,6 +1373,22 @@ export async function saveSupplier(input: SupplierInput): Promise<SupplierItem> 
     throw new Error('Nama supplier wajib diisi.');
   }
   const now = Date.now();
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const existing = input.id ? demoMemoryDb.suppliers.get(input.id) : undefined;
+    const record: SupplierItem = {
+      id: input.id ?? generateUniqueId('sup'),
+      nama: cleanName,
+      whatsapp: input.whatsapp.trim().slice(0, 30),
+      alamat: input.alamat.trim().slice(0, 240),
+      catatan: input.catatan.trim().slice(0, 250),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    demoMemoryDb.suppliers.set(record.id, record);
+    emitLocalChange({type: 'supplier_upsert', supplier: record});
+    return record;
+  }
   const db = await openDatabase();
   return await new Promise<SupplierItem>((resolve, reject) => {
     const tx = db.transaction(STORE_SUPPLIERS, 'readwrite');
@@ -1084,6 +1427,12 @@ export async function saveSupplier(input: SupplierInput): Promise<SupplierItem> 
 }
 
 export async function deleteSupplier(id: string): Promise<void> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    demoMemoryDb.suppliers.delete(id);
+    emitLocalChange({type: 'supplier_delete', supplierId: id});
+    return;
+  }
   const db = await openDatabase();
   return await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_SUPPLIERS, 'readwrite');
@@ -1098,6 +1447,12 @@ export async function deleteSupplier(id: string): Promise<void> {
 }
 
 export async function loadStockMovements(): Promise<StockMovementItem[]> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    return Array.from(demoMemoryDb.stockMovements.values()).sort(
+      (a, b) => b.createdAt - a.createdAt,
+    );
+  }
   try {
     const db = await openDatabase();
     return await new Promise<StockMovementItem[]>((resolve, reject) => {
@@ -1122,6 +1477,76 @@ export async function recordStockIn(input: RecordStockInInput): Promise<{
   const validItems = input.items.filter((item) => Number.isFinite(item.qty) && item.qty > 0);
   if (validItems.length === 0) {
     throw new Error('Tambahkan minimal satu produk dengan jumlah masuk lebih dari 0.');
+  }
+
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const now = Date.now();
+    const updatedProducts: ProductItem[] = [];
+    const stockMovements: StockMovementItem[] = [];
+    validItems.forEach((line, i) => {
+      const idx = i + 1;
+      const qty = Math.max(1, Math.round(line.qty));
+      const product = demoMemoryDb.products.get(line.productId);
+      if (!product || product.jenis === 'jasa') {
+        throw new Error('Produk tidak ditemukan atau merupakan layanan jasa.');
+      }
+      const before =
+        product.stok !== null && Number.isFinite(product.stok)
+          ? Math.max(0, Math.trunc(product.stok))
+          : 0;
+      const after = before + qty;
+      const effectiveHppMode: HppUpdateMode =
+        line.hppMode ?? (line.updateHargaModal ? 'replace' : 'none');
+      const hasNewModal =
+        line.hargaModalBaru !== null &&
+        Number.isFinite(line.hargaModalBaru) &&
+        line.hargaModalBaru >= 0;
+      let nextHargaModal = product.hargaModal;
+      if (hasNewModal) {
+        const cleanNewModal = Math.max(0, Math.round(line.hargaModalBaru as number));
+        if (effectiveHppMode === 'replace') {
+          nextHargaModal = cleanNewModal;
+        } else if (effectiveHppMode === 'average') {
+          if (product.hargaModal !== null && before > 0) {
+            const totalCost = before * product.hargaModal + qty * cleanNewModal;
+            nextHargaModal = Math.max(0, Math.round(totalCost / after));
+          } else {
+            nextHargaModal = cleanNewModal;
+          }
+        }
+      }
+      const updatedProduct: ProductItem = {
+        ...product,
+        stok: after,
+        hargaModal: nextHargaModal,
+        updatedAt: now + idx,
+      };
+      const movement: StockMovementItem = {
+        id: generateUniqueId('stk'),
+        productId: product.id,
+        productName: product.nama,
+        type: 'masuk',
+        delta: qty,
+        stokSebelum: before,
+        stokSesudah: after,
+        hargaModalBaru: hasNewModal ? Math.max(0, Math.round(line.hargaModalBaru as number)) : null,
+        supplierId: input.supplierId,
+        supplierName: input.supplierName ? input.supplierName.slice(0, 100) : null,
+        catatan: input.catatan.trim().slice(0, 200),
+        createdAt: now + idx,
+      };
+      updatedProducts.push(updatedProduct);
+      stockMovements.push(movement);
+    });
+    for (const p of updatedProducts) {
+      demoMemoryDb.products.set(p.id, p);
+    }
+    for (const m of stockMovements) {
+      demoMemoryDb.stockMovements.set(m.id, m);
+    }
+    emitLocalChange({type: 'stock_batch', updatedProducts, stockMovements});
+    return {updatedProducts, stockMovements};
   }
 
   const db = await openDatabase();
@@ -1252,6 +1677,56 @@ export async function recordStockOutBatch(input: RecordStockOutInput): Promise<{
   const cleanReason = input.alasan.trim() || (input.type === 'retur' ? 'Retur supplier' : 'Barang keluar');
   const noteText = [cleanReason, input.catatan.trim()].filter(Boolean).join(' · ').slice(0, 200);
 
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const now = Date.now();
+    const updatedProducts: ProductItem[] = [];
+    const stockMovements: StockMovementItem[] = [];
+    validItems.forEach((line, i) => {
+      const idx = i + 1;
+      const qty = Math.max(1, Math.round(line.qty));
+      const product = demoMemoryDb.products.get(line.productId);
+      if (!product || product.jenis === 'jasa') {
+        throw new Error('Produk tidak ditemukan atau merupakan layanan jasa.');
+      }
+      const before =
+        product.stok !== null && Number.isFinite(product.stok)
+          ? Math.max(0, Math.trunc(product.stok))
+          : 0;
+      const actualOut = Math.min(before, qty);
+      if (before <= 0) {
+        throw new Error(`Stok "${product.nama}" saat ini sudah 0.`);
+      }
+      const after = Math.max(0, before - actualOut);
+      const updatedProduct: ProductItem = {
+        ...product,
+        stok: after,
+        updatedAt: now + idx,
+      };
+      const movement: StockMovementItem = {
+        id: generateUniqueId('stk'),
+        productId: product.id,
+        productName: product.nama,
+        type: input.type,
+        delta: -actualOut,
+        stokSebelum: before,
+        stokSesudah: after,
+        catatan: noteText,
+        createdAt: now + idx,
+      };
+      updatedProducts.push(updatedProduct);
+      stockMovements.push(movement);
+    });
+    for (const p of updatedProducts) {
+      demoMemoryDb.products.set(p.id, p);
+    }
+    for (const m of stockMovements) {
+      demoMemoryDb.stockMovements.set(m.id, m);
+    }
+    emitLocalChange({type: 'stock_batch', updatedProducts, stockMovements});
+    return {updatedProducts, stockMovements};
+  }
+
   const db = await openDatabase();
   return await new Promise((resolve, reject) => {
     const tx = db.transaction([STORE_PRODUCTS, STORE_STOCK_MOVEMENTS], 'readwrite');
@@ -1359,6 +1834,55 @@ export async function recordStockOpnameBatch(input: RecordStockOpnameInput): Pro
     throw new Error('Tidak ada perubahan stok fisik untuk disimpan.');
   }
   const cleanNote = input.catatan.trim().slice(0, 200) || 'Stock opname berkala';
+
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const now = Date.now();
+    const updatedProducts: ProductItem[] = [];
+    const stockMovements: StockMovementItem[] = [];
+    validItems.forEach((line, i) => {
+      const idx = i + 1;
+      const targetQty = Math.max(0, Math.round(line.stokFisik));
+      const product = demoMemoryDb.products.get(line.productId);
+      if (!product || product.jenis === 'jasa') return;
+      const before =
+        product.stok !== null && Number.isFinite(product.stok)
+          ? Math.max(0, Math.trunc(product.stok))
+          : 0;
+      const delta = targetQty - before;
+      if (delta === 0) return;
+
+      const updatedProduct: ProductItem = {
+        ...product,
+        stok: targetQty,
+        updatedAt: now + idx,
+      };
+      const movement: StockMovementItem = {
+        id: generateUniqueId('stk'),
+        productId: product.id,
+        productName: product.nama,
+        type: 'opname',
+        delta,
+        stokSebelum: before,
+        stokSesudah: targetQty,
+        catatan: cleanNote,
+        createdAt: now + idx,
+      };
+      updatedProducts.push(updatedProduct);
+      stockMovements.push(movement);
+    });
+    if (updatedProducts.length === 0) {
+      throw new Error('Semua stok fisik sama dengan stok sistem. Tidak ada selisih.');
+    }
+    for (const p of updatedProducts) {
+      demoMemoryDb.products.set(p.id, p);
+    }
+    for (const m of stockMovements) {
+      demoMemoryDb.stockMovements.set(m.id, m);
+    }
+    emitLocalChange({type: 'stock_batch', updatedProducts, stockMovements});
+    return {updatedProducts, stockMovements};
+  }
 
   const db = await openDatabase();
   return await new Promise((resolve, reject) => {
@@ -1472,6 +1996,46 @@ export async function adjustProductStock(input: AdjustStockInput): Promise<{
     throw new Error('Angka stok tidak valid.');
   }
 
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const product = demoMemoryDb.products.get(input.productId);
+    if (!product || product.jenis === 'jasa') {
+      throw new Error('Produk tidak ditemukan atau merupakan layanan jasa.');
+    }
+    const before =
+      product.stok !== null && Number.isFinite(product.stok)
+        ? Math.max(0, Math.trunc(product.stok))
+        : 0;
+    const rawValue = Math.round(input.value);
+    const after = input.mode === 'set' ? Math.max(0, rawValue) : Math.max(0, before + rawValue);
+    const delta = after - before;
+    const now = Date.now();
+    const updatedProduct: ProductItem = {
+      ...product,
+      stok: after,
+      updatedAt: now,
+    };
+    const stockMovement: StockMovementItem = {
+      id: generateUniqueId('stk'),
+      productId: product.id,
+      productName: product.nama,
+      type: input.type,
+      delta,
+      stokSebelum: before,
+      stokSesudah: after,
+      catatan: cleanNote,
+      createdAt: now,
+    };
+    demoMemoryDb.products.set(updatedProduct.id, updatedProduct);
+    demoMemoryDb.stockMovements.set(stockMovement.id, stockMovement);
+    emitLocalChange({
+      type: 'stock_batch',
+      updatedProducts: [updatedProduct],
+      stockMovements: [stockMovement],
+    });
+    return {updatedProduct, stockMovement};
+  }
+
   const db = await openDatabase();
   return await new Promise((resolve, reject) => {
     const tx = db.transaction([STORE_PRODUCTS, STORE_STOCK_MOVEMENTS], 'readwrite');
@@ -1553,6 +2117,28 @@ export async function adjustProductStock(input: AdjustStockInput): Promise<{
 }
 
 export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    return {
+      settings: normalizeStoreRecord(demoMemoryDb.settings),
+      products: Array.from(demoMemoryDb.products.values()).sort(
+        (a, b) => b.updatedAt - a.updatedAt,
+      ),
+      transactions: Array.from(demoMemoryDb.transactions.values()).sort(
+        (a, b) => b.createdAt - a.createdAt,
+      ),
+      suppliers: Array.from(demoMemoryDb.suppliers.values()).sort((a, b) =>
+        a.nama.localeCompare(b.nama, 'id'),
+      ),
+      stockMovements: Array.from(demoMemoryDb.stockMovements.values()).sort(
+        (a, b) => b.createdAt - a.createdAt,
+      ),
+      shifts: Array.from(demoMemoryDb.shifts.values()).sort((a, b) => b.openedAt - a.openedAt),
+      customers: Array.from(demoMemoryDb.customers.values()).sort((a, b) =>
+        a.nama.localeCompare(b.nama, 'id'),
+      ),
+    };
+  }
   const db = await openDatabase();
   return await new Promise<AllDatabaseSnapshot>((resolve, reject) => {
     const tx = db.transaction(
@@ -1650,6 +2236,30 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
 export async function restoreAllDataSnapshot(
   snapshot: AllDatabaseSnapshot,
 ): Promise<StoreSettings> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    if (snapshot.products.length > DEMO_LIMITS.MAX_PRODUCTS) {
+      throw new DemoLimitError(
+        'product',
+        `Mode Demo dibatasi maksimal ${DEMO_LIMITS.MAX_PRODUCTS} produk. Masuk dengan akun berlisensi untuk memulihkan seluruh backup.`,
+      );
+    }
+    if (snapshot.transactions.length > DEMO_LIMITS.MAX_TRANSACTIONS) {
+      throw new DemoLimitError(
+        'transaction',
+        `Mode Demo dibatasi maksimal ${DEMO_LIMITS.MAX_TRANSACTIONS} transaksi. Masuk dengan akun berlisensi untuk memulihkan seluruh backup.`,
+      );
+    }
+    demoMemoryDb.settings = normalizeStoreRecord(snapshot.settings);
+    demoMemoryDb.products = new Map(snapshot.products.map((p) => [p.id, p]));
+    demoMemoryDb.transactions = new Map(snapshot.transactions.map((t) => [t.id, t]));
+    demoMemoryDb.suppliers = new Map((snapshot.suppliers ?? []).map((s) => [s.id, s]));
+    demoMemoryDb.stockMovements = new Map((snapshot.stockMovements ?? []).map((m) => [m.id, m]));
+    demoMemoryDb.shifts = new Map((snapshot.shifts ?? []).map((s) => [s.id, s]));
+    demoMemoryDb.customers = new Map((snapshot.customers ?? []).map((c) => [c.id, c]));
+    emitLocalChange({type: 'restore', snapshot});
+    return demoMemoryDb.settings;
+  }
   const db = await openDatabase();
   return await new Promise<StoreSettings>((resolve, reject) => {
     const tx = db.transaction(
@@ -1754,6 +2364,41 @@ export async function appendProductsSnapshot(
   if (products.length === 0) {
     return {added: 0, updated: 0, total: 0};
   }
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    let added = 0;
+    let updated = 0;
+    const savedProducts: ProductItem[] = [];
+    const now = Date.now();
+    for (const item of products) {
+      const exists = demoMemoryDb.products.has(item.id);
+      if (!exists && demoMemoryDb.products.size >= DEMO_LIMITS.MAX_PRODUCTS) {
+        throw new DemoLimitError(
+          'product',
+          `Batas mode demo tercapai (maksimal ${DEMO_LIMITS.MAX_PRODUCTS} produk).`,
+        );
+      }
+      const normalized: ProductItem = {
+        ...item,
+        createdAt:
+          typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+            ? item.createdAt
+            : now,
+        updatedAt: now,
+      };
+      if (exists) {
+        updated += 1;
+      } else {
+        added += 1;
+      }
+      demoMemoryDb.products.set(normalized.id, normalized);
+      savedProducts.push(normalized);
+    }
+    if (savedProducts.length > 0) {
+      emitLocalChange({type: 'products_batch', products: savedProducts});
+    }
+    return {added, updated, total: savedProducts.length};
+  }
   const db = await openDatabase();
   return await new Promise<{added: number; updated: number; total: number}>((resolve, reject) => {
     const tx = db.transaction(STORE_PRODUCTS, 'readwrite');
@@ -1819,6 +2464,13 @@ export interface DataCounts {
 }
 
 export async function getDataCounts(): Promise<DataCounts> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    return {
+      productCount: demoMemoryDb.products.size,
+      transactionCount: demoMemoryDb.transactions.size,
+    };
+  }
   const db = await openDatabase();
   return await new Promise<DataCounts>((resolve, reject) => {
     const tx = db.transaction([STORE_PRODUCTS, STORE_TRANSACTIONS], 'readonly');
@@ -1847,6 +2499,18 @@ export async function getDataCounts(): Promise<DataCounts> {
 }
 
 export async function resetStoreData(mode: ResetMode): Promise<void> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    demoMemoryDb.transactions.clear();
+    demoMemoryDb.shifts.clear();
+    if (mode === 'transactions_and_products') {
+      demoMemoryDb.products.clear();
+      demoMemoryDb.stockMovements.clear();
+      demoMemoryDb.customers.clear();
+    }
+    emitLocalChange({type: 'reset', mode});
+    return;
+  }
   const db = await openDatabase();
   const stores =
     mode === 'transactions_only'
@@ -2032,139 +2696,30 @@ export interface DemoMigrationSummary {
 }
 
 export async function getDemoMigrationSummary(): Promise<DemoMigrationSummary> {
-  const db = await openDatabaseByName('kasir_esefha_db_demo');
-  const snapshot = await new Promise<AllDatabaseSnapshot>((resolve, reject) => {
-    const tx = db.transaction(
-      [
-        STORE_SETTINGS,
-        STORE_PRODUCTS,
-        STORE_TRANSACTIONS,
-        STORE_SUPPLIERS,
-        STORE_STOCK_MOVEMENTS,
-        STORE_SHIFTS,
-        STORE_CUSTOMERS,
-      ],
-      'readonly',
-    );
-    let settingsResult: Partial<StoreSettings> | undefined;
-    let productsResult: ProductItem[] = [];
-    let transactionsResult: TransactionRecord[] = [];
-    let suppliersResult: SupplierItem[] = [];
-    let movementsResult: StockMovementItem[] = [];
-    let shiftsResult: ShiftRecord[] = [];
-    let customersResult: CustomerRecord[] = [];
-
-    tx.objectStore(STORE_SETTINGS).get(SETTINGS_KEY).onsuccess = (ev) => {
-      settingsResult = (ev.target as IDBRequest).result as Partial<StoreSettings> | undefined;
-    };
-    tx.objectStore(STORE_PRODUCTS).getAll().onsuccess = (ev) => {
-      const res = (ev.target as IDBRequest).result;
-      productsResult = Array.isArray(res) ? (res as ProductItem[]) : [];
-    };
-    tx.objectStore(STORE_TRANSACTIONS).getAll().onsuccess = (ev) => {
-      const res = (ev.target as IDBRequest).result;
-      transactionsResult = Array.isArray(res) ? (res as TransactionRecord[]) : [];
-    };
-    tx.objectStore(STORE_SUPPLIERS).getAll().onsuccess = (ev) => {
-      const res = (ev.target as IDBRequest).result;
-      suppliersResult = Array.isArray(res) ? (res as SupplierItem[]) : [];
-    };
-    tx.objectStore(STORE_STOCK_MOVEMENTS).getAll().onsuccess = (ev) => {
-      const res = (ev.target as IDBRequest).result;
-      movementsResult = Array.isArray(res) ? (res as StockMovementItem[]) : [];
-    };
-    tx.objectStore(STORE_SHIFTS).getAll().onsuccess = (ev) => {
-      const res = (ev.target as IDBRequest).result;
-      shiftsResult = Array.isArray(res) ? (res as ShiftRecord[]) : [];
-    };
-    tx.objectStore(STORE_CUSTOMERS).getAll().onsuccess = (ev) => {
-      const res = (ev.target as IDBRequest).result;
-      customersResult = Array.isArray(res) ? (res as CustomerRecord[]) : [];
-    };
-
-    tx.onerror = () => reject(tx.error ?? new Error('Gagal membaca data demo.'));
-    tx.onabort = () => reject(new Error('Pembacaan data demo dibatalkan.'));
-    tx.oncomplete = () => {
-      db.close();
-      resolve({
-        settings: normalizeStoreRecord(settingsResult),
-        products: productsResult,
-        transactions: transactionsResult,
-        suppliers: suppliersResult,
-        stockMovements: movementsResult,
-        shifts: shiftsResult,
-        customers: customersResult,
-      });
-    };
-  });
-
+  // Mode Demo kini murni sementara di memori (RAM) dan tidak disimpan di perangkat maupun dimigrasi ke akun resmi.
+  deleteLegacyDemoIndexedDb();
+  const snapshot: AllDatabaseSnapshot = {
+    settings: {...DEFAULT_STORE_SETTINGS},
+    products: [],
+    transactions: [],
+    suppliers: [],
+    stockMovements: [],
+    shifts: [],
+    customers: [],
+  };
   return {
     snapshot,
-    productCount: snapshot.products.length,
-    transactionCount: snapshot.transactions.length,
-    supplierCount: snapshot.suppliers?.length ?? 0,
-    hasConfiguredProfile: hasCustomStoreProfileData(snapshot.settings),
+    productCount: 0,
+    transactionCount: 0,
+    supplierCount: 0,
+    hasConfiguredProfile: false,
   };
 }
 
 export async function clearDemoDatabase(): Promise<StoreSettings> {
-  const db = await openDatabaseByName('kasir_esefha_db_demo');
-  return await new Promise<StoreSettings>((resolve, reject) => {
-    const tx = db.transaction(
-      [
-        STORE_SETTINGS,
-        STORE_PRODUCTS,
-        STORE_TRANSACTIONS,
-        STORE_SUPPLIERS,
-        STORE_STOCK_MOVEMENTS,
-        STORE_SHIFTS,
-        STORE_CUSTOMERS,
-      ],
-      'readwrite',
-    );
-    let settled = false;
-
-    tx.onerror = () => {
-      if (!settled) {
-        settled = true;
-        reject(tx.error ?? new Error('Gagal mereset data lokal demo.'));
-      }
-    };
-    tx.onabort = () => {
-      if (!settled) {
-        settled = true;
-        reject(new Error('Reset data demo dibatalkan.'));
-      }
-    };
-    tx.oncomplete = () => {
-      db.close();
-      if (!settled) {
-        settled = true;
-        resolve({...DEFAULT_STORE_SETTINGS});
-      }
-    };
-
-    try {
-      tx.objectStore(STORE_SETTINGS).clear();
-      tx.objectStore(STORE_PRODUCTS).clear();
-      tx.objectStore(STORE_TRANSACTIONS).clear();
-      tx.objectStore(STORE_SUPPLIERS).clear();
-      tx.objectStore(STORE_STOCK_MOVEMENTS).clear();
-      tx.objectStore(STORE_SHIFTS).clear();
-      tx.objectStore(STORE_CUSTOMERS).clear();
-      tx.objectStore(STORE_SETTINGS).put({...DEFAULT_STORE_SETTINGS});
-    } catch {
-      if (!settled) {
-        settled = true;
-        try {
-          tx.abort();
-        } catch {
-          // ignore
-        }
-        reject(new Error('Gagal membersihkan data demo perangkat.'));
-      }
-    }
-  });
+  resetDemoMemoryDb();
+  deleteLegacyDemoIndexedDb();
+  return {...DEFAULT_STORE_SETTINGS};
 }
 
 export async function mergeDemoDataIntoCurrentDatabase(
@@ -2246,6 +2801,10 @@ export function computeShiftLiveStats(
 }
 
 export async function loadShifts(): Promise<ShiftRecord[]> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    return Array.from(demoMemoryDb.shifts.values()).sort((a, b) => b.openedAt - a.openedAt);
+  }
   try {
     const db = await openDatabase();
     return await new Promise<ShiftRecord[]>((resolve, reject) => {
@@ -2274,6 +2833,33 @@ export async function openShift(input: {
   staffId?: string | null;
   note?: string;
 }): Promise<ShiftRecord> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const hasOpen = Array.from(demoMemoryDb.shifts.values()).some((s) => s.status === 'open');
+    if (hasOpen) {
+      throw new Error('Masih ada shift kasir yang aktif. Tutup shift sebelumnya terlebih dahulu.');
+    }
+    const now = Date.now();
+    const record: ShiftRecord = {
+      id: generateUniqueId('shf'),
+      status: 'open',
+      openedAt: now,
+      closedAt: null,
+      openedBy: input.openedBy.trim().slice(0, 80) || 'Owner',
+      staffId: input.staffId ?? null,
+      openingCash: Math.max(0, Math.round(input.openingCash)),
+      countedCash: null,
+      expectedCash: null,
+      difference: null,
+      cashSales: 0,
+      nonCashSales: 0,
+      totalSales: 0,
+      transactionCount: 0,
+      note: (input.note ?? '').trim().slice(0, 200),
+    };
+    demoMemoryDb.shifts.set(record.id, record);
+    return record;
+  }
   const db = await openDatabase();
   return await new Promise<ShiftRecord>((resolve, reject) => {
     const tx = db.transaction(STORE_SHIFTS, 'readwrite');
@@ -2348,6 +2934,38 @@ export async function closeShift(input: {
   countedCash: number;
   note?: string;
 }): Promise<ShiftRecord> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const shift = demoMemoryDb.shifts.get(input.shiftId);
+    if (!shift) {
+      throw new Error('Data shift tidak ditemukan.');
+    }
+    if (shift.status === 'closed') {
+      throw new Error('Shift ini sudah ditutup.');
+    }
+    const now = Date.now();
+    const txRows = Array.from(demoMemoryDb.transactions.values());
+    const tempClosed: ShiftRecord = {...shift, closedAt: now};
+    const liveStats = computeShiftLiveStats(tempClosed, txRows);
+    const countedCash = Math.max(0, Math.round(input.countedCash));
+    const difference = countedCash - liveStats.expectedCash;
+    const cleanNote = (input.note ?? shift.note ?? '').trim().slice(0, 200);
+    const updated: ShiftRecord = {
+      ...shift,
+      status: 'closed',
+      closedAt: now,
+      countedCash,
+      expectedCash: liveStats.expectedCash,
+      difference,
+      cashSales: liveStats.cashSales,
+      nonCashSales: liveStats.nonCashSales,
+      totalSales: liveStats.totalSales,
+      transactionCount: liveStats.transactionCount,
+      note: cleanNote,
+    };
+    demoMemoryDb.shifts.set(updated.id, updated);
+    return updated;
+  }
   const db = await openDatabase();
   return await new Promise<ShiftRecord>((resolve, reject) => {
     const tx = db.transaction([STORE_SHIFTS, STORE_TRANSACTIONS], 'readwrite');
@@ -2430,6 +3048,12 @@ export async function closeShift(input: {
 }
 
 export async function loadCustomers(): Promise<CustomerRecord[]> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    return Array.from(demoMemoryDb.customers.values()).sort((a, b) =>
+      a.nama.localeCompare(b.nama, 'id'),
+    );
+  }
   try {
     const db = await openDatabase();
     return await new Promise<CustomerRecord[]>((resolve, reject) => {
@@ -2456,6 +3080,21 @@ export async function saveCustomer(input: CustomerInput): Promise<CustomerRecord
     ? Math.max(0, Math.min(100, Math.round(input.diskonPersen)))
     : 0;
   const now = Date.now();
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const existing = input.id ? demoMemoryDb.customers.get(input.id) : undefined;
+    const record: CustomerRecord = {
+      id: input.id ?? generateUniqueId('cust'),
+      nama: cleanName,
+      whatsapp: input.whatsapp.trim().slice(0, 30),
+      diskonPersen: cleanDiscount,
+      catatan: input.catatan.trim().slice(0, 250),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    demoMemoryDb.customers.set(record.id, record);
+    return record;
+  }
   const db = await openDatabase();
 
   return await new Promise<CustomerRecord>((resolve, reject) => {
@@ -2492,6 +3131,11 @@ export async function saveCustomer(input: CustomerInput): Promise<CustomerRecord
 }
 
 export async function deleteCustomer(id: string): Promise<void> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    demoMemoryDb.customers.delete(id);
+    return;
+  }
   const db = await openDatabase();
   return await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_CUSTOMERS, 'readwrite');

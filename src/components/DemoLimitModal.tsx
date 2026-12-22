@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import {saveLegalConsent} from '../config/hukum';
 import {DEMO_LIMITS} from '../db/indexedDb';
+import {isDesktopPlatform} from '../utils/deviceIdentity';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 
 interface DemoLimitModalProps {
@@ -37,6 +38,7 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
 
   if (!isOpen) return null;
 
+  const isDesktop = isDesktopPlatform();
   const isTransaction = reason === 'transaction';
   const limitNumber = isTransaction
     ? DEMO_LIMITS.MAX_TRANSACTIONS
@@ -81,17 +83,19 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
 
         <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2">
           <p className="text-sm font-semibold text-ink leading-relaxed">
-            Ini mode demo. Silakan login dengan Google untuk menyimpan data Anda dan memulai trial 14 hari gratis.
+            {isDesktop
+              ? 'Batas Mode Demo tercapai. Masuk dengan Google khusus Owner Akun Bisnis aktif, atau lanjutkan pakai Akun Reguler / Trial melalui HP dan Tablet.'
+              : 'Ini Mode Demo. Silakan masuk dengan Google di HP atau Tablet untuk memulai trial 14 hari dan menyimpan data secara permanen.'}
           </p>
           <p className="text-xs text-muted leading-relaxed">
-            Pada mode demo, Anda dibatasi maksimal {limitNumber}{' '}
-            {isTransaction ? 'transaksi' : 'produk/jasa'} yang disimpan secara lokal di perangkat ini.
+            Pada Mode Demo, Anda dibatasi maksimal {limitNumber}{' '}
+            {isTransaction ? 'transaksi' : 'produk/jasa'}. Data demo hanya berada sementara di memori sesi aktif (tidak disimpan di perangkat maupun cloud) dan akan hilang saat halaman dimuat ulang.
           </p>
         </div>
 
         <div className="space-y-2 pt-1 text-xs sm:text-sm">
           <p className="font-bold text-ink text-xs uppercase tracking-wider text-muted">
-            Keuntungan Masuk dengan Google:
+            {isDesktop ? 'Akses Akun Resmi:' : 'Keuntungan Masuk dengan Google:'}
           </p>
           <ul className="space-y-2 text-ink">
             <li className="flex items-start gap-2">
@@ -103,13 +107,21 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
             <li className="flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 text-ok-fg shrink-0 mt-0.5" />
               <span>
-                <strong>Masa trial 14 hari gratis</strong> otomatis aktif sejak pertama kali login.
+                {isDesktop ? (
+                  <>
+                    <strong>Akun Reguler &amp; Trial 14 hari</strong> tersedia di aplikasi PWA HP dan Tablet.
+                  </>
+                ) : (
+                  <>
+                    <strong>Masa trial 14 hari gratis</strong> otomatis aktif sejak pertama kali login di HP atau Tablet.
+                  </>
+                )}
               </span>
             </li>
             <li className="flex items-start gap-2">
               <Cloud className="w-4 h-4 text-accent shrink-0 mt-0.5" />
               <span>
-                <strong>Data demo otomatis tersinkron</strong> ke cloud, aman jika HP rusak atau ganti perangkat.
+                <strong>Akun Bisnis</strong> mendukung akses penuh di komputer/browser web serta sinkronisasi cloud multi-perangkat &amp; staff kasir.
               </span>
             </li>
           </ul>
@@ -136,7 +148,13 @@ export const DemoLimitModal: React.FC<DemoLimitModalProps> = ({
             className="w-full min-h-[48px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <LogIn className="w-4 h-4" />
-            <span>{isSigningIn ? 'Menghubungkan...' : 'Masuk dengan Google & Mulai Trial'}</span>
+            <span>
+              {isSigningIn
+                ? 'Menghubungkan...'
+                : isDesktop
+                  ? 'Masuk dengan Google (Owner Bisnis)'
+                  : 'Masuk dengan Google & Mulai Trial'}
+            </span>
           </button>
 
           <button

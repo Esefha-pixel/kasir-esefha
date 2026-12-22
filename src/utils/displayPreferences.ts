@@ -179,11 +179,23 @@ export function applyDisplayPreferencesToDocument(
   colorMode: ColorModePreference,
   fontSize: FontSizePreference,
   displayStyle: DisplayStylePreference = loadDisplayStylePreference(),
+  options?: {
+    persistLastTheme?: boolean;
+    manualFontOverride?: boolean;
+  },
 ): EffectiveColorMode {
   const theme = getThemeById(themeId);
   const effectiveMode = resolveEffectiveColorMode(colorMode, theme.id);
-  const manualFontOverride = hasManualFontSizeOverride();
-  saveLastThemeId(theme.id);
+  const persistLastTheme = options?.persistLastTheme ?? true;
+  const manualFontOverride =
+    options?.manualFontOverride !== undefined
+      ? options.manualFontOverride
+      : persistLastTheme
+        ? hasManualFontSizeOverride()
+        : fontSize !== 'normal';
+  if (persistLastTheme) {
+    saveLastThemeId(theme.id);
+  }
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement;

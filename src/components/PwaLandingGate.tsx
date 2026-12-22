@@ -12,6 +12,7 @@ import {
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {PAKET_DASAR, PAKET_TAHUNAN, buildWhatsAppOrderUrl} from '../config/lisensi';
 import {saveLegalConsent} from '../config/hukum';
+import {isDesktopPlatform} from '../utils/deviceIdentity';
 import {BrandLogo} from './BrandLogo';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 
@@ -52,6 +53,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
   onDismissNotice,
 }) => {
   const {isInstallable, isIOS, install} = usePWAInstall();
+  const isDesktop = isDesktopPlatform();
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [showOwnerLogin, setShowOwnerLogin] = useState(Boolean(accessNotice));
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
@@ -118,7 +120,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
               </h1>
 
               <p className="text-[15px] text-[#334155] leading-relaxed max-w-[54ch]">
-                Aplikasi kasir PWA yang cepat, teliti, dan praktis. Catat penjualan, kelola produk, cetak struk rapi, dan pantau bisnis langsung dari HP, tablet, atau laptop tanpa instalasi rumit.
+                Aplikasi kasir PWA yang cepat, teliti, dan praktis. Catat penjualan, kelola produk, dan cetak struk rapi dari HP &amp; tablet (Akun Reguler/Trial), atau kelola penuh lewat komputer &amp; browser web dengan Akun Bisnis. Pasang PWA Desktop untuk mencoba Mode Demo sementara.
               </p>
             </div>
 
@@ -131,7 +133,9 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                 <Download className="w-5 h-5 shrink-0" aria-hidden="true" />
                 <span className="flex flex-col items-start leading-tight text-left">
                   <span className="text-sm font-bold">Pasang Aplikasi</span>
-                  <span className="text-[11px] font-medium text-blue-100">(Android / PWA)</span>
+                  <span className="text-[11px] font-medium text-blue-100">
+                    {isDesktop ? '(PWA Desktop)' : '(HP & Tablet / PWA)'}
+                  </span>
                 </span>
               </button>
 
@@ -298,7 +302,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
             </h1>
 
             <p className="text-[13.5px] sm:text-sm text-[#243B5A] font-medium leading-relaxed">
-              Aplikasi kasir PWA yang cepat, teliti, dan praktis. Catat penjualan, kelola produk, cetak struk rapi, dan pantau bisnis dari HP, tablet, atau laptop.
+              Aplikasi kasir PWA yang cepat, teliti, dan praktis. Catat penjualan, kelola produk, dan cetak struk rapi dari HP atau tablet, serta akses komputer/web penuh dengan Akun Bisnis.
             </p>
 
             <button
@@ -307,7 +311,11 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
               className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-[0_8px_20px_rgba(22,82,229,0.28)] whitespace-nowrap"
             >
               <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Pasang Aplikasi (Android / PWA)</span>
+              <span>
+                {isDesktop
+                  ? 'Pasang Aplikasi (PWA Desktop)'
+                  : 'Pasang Aplikasi (HP & Tablet PWA)'}
+              </span>
             </button>
           </div>
 
@@ -418,7 +426,11 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
           <div className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-xl text-left">
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
               <h3 id="pwa-guide-title" className="text-base font-bold text-[#0B1D39]">
-                {isIOS ? 'Pasang di iPhone / iPad' : 'Pasang di HP Android'}
+                {isIOS
+                  ? 'Pasang di iPhone / iPad'
+                  : isDesktop
+                    ? 'Pasang PWA Desktop'
+                    : 'Pasang di HP / Tablet Android'}
               </h3>
               <button
                 type="button"
@@ -435,17 +447,34 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                   Buka tautan ini di <strong className="text-[#0B1D39]">Safari</strong>.
                 </li>
                 <li>
-                  Ketuk ikon <strong className="text-[#0B1D39]">Bagikan</strong> di bilah bawah.
+                  Ketuk ikon <strong className="text-[#0B1D39]">Bagikan</strong> di bilah bawah atau atas.
                 </li>
                 <li>
                   Pilih <strong className="text-[#0B1D39]">Tambah ke Layar Utama</strong>, lalu ketuk{' '}
                   <strong className="text-[#0B1D39]">Tambah</strong>.
                 </li>
               </ol>
+            ) : isDesktop ? (
+              <ol className="space-y-2 text-xs sm:text-sm text-slate-600 list-decimal list-inside leading-relaxed">
+                <li>
+                  Buka halaman ini menggunakan browser{' '}
+                  <strong className="text-[#0B1D39]">Chrome</strong> atau{' '}
+                  <strong className="text-[#0B1D39]">Microsoft Edge</strong> di komputer.
+                </li>
+                <li>
+                  Klik ikon <strong className="text-[#0B1D39]">Instal aplikasi</strong> di sisi kanan
+                  kolom alamat URL, atau buka menu titik tiga <strong className="text-[#0B1D39]">(&#8942;)</strong>.
+                </li>
+                <li>
+                  Pilih <strong className="text-[#0B1D39]">Instal MejaNota</strong> agar terbuka sebagai
+                  aplikasi desktop (termasuk untuk mencoba Mode Demo sementara).
+                </li>
+              </ol>
             ) : (
               <ol className="space-y-2 text-xs sm:text-sm text-slate-600 list-decimal list-inside leading-relaxed">
                 <li>
-                  Buka tautan ini di browser <strong className="text-[#0B1D39]">Chrome</strong> HP Androidmu.
+                  Buka tautan ini di browser <strong className="text-[#0B1D39]">Chrome</strong> HP atau
+                  Tablet Androidmu.
                 </li>
                 <li>
                   Ketuk ikon titik tiga <strong className="text-[#0B1D39]">(&#8942;)</strong> di pojok kanan atas.
@@ -524,7 +553,9 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
             </button>
 
             <p className="text-[11px] text-slate-500 text-center leading-relaxed">
-              Bukan Akun Bisnis? Tutup jendela ini dan pasang MejaNota di perangkatmu sebagai aplikasi PWA.
+              {isDesktop
+                ? 'Akun Trial dan Akun Reguler hanya tersedia melalui aplikasi PWA di HP atau Tablet. Untuk mencoba Mode Demo sementara di komputer, pasang PWA Desktop terlebih dahulu.'
+                : 'Bukan Akun Bisnis? Tutup jendela ini dan pasang MejaNota di HP atau Tablet sebagai aplikasi PWA untuk memakai Trial 14 hari atau Akun Reguler.'}
             </p>
           </div>
         </div>

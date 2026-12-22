@@ -35,6 +35,45 @@ export function getOrCreateDeviceId(): string {
   }
 }
 
+export function isDesktopPlatform(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return false;
+  }
+
+  const ua = (navigator.userAgent || '').toLowerCase();
+  const nav = navigator as Navigator & {
+    userAgentData?: {mobile?: boolean; platform?: string};
+  };
+
+  // HP dan Tablet Android/iOS selalu dihitung sebagai perangkat mobile
+  if (/android|iphone|ipod|ipad|iemobile|opera mini|mobile/i.test(ua)) {
+    return false;
+  }
+
+  // iPadOS Safari modern melaporkan "Macintosh", tetapi memiliki layar sentuh multi-touch
+  if (/macintosh|mac os x/i.test(ua) && (navigator.maxTouchPoints ?? 0) > 1) {
+    return false;
+  }
+
+  if (nav.userAgentData?.mobile === true) {
+    return false;
+  }
+
+  if (/windows|macintosh|mac os x|cros/i.test(ua)) {
+    return true;
+  }
+
+  if (/linux/i.test(ua)) {
+    const isCoarsePointer =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches &&
+      !window.matchMedia('(any-pointer: fine)').matches;
+    return !isCoarsePointer;
+  }
+
+  return false;
+}
+
 export function getCurrentDeviceLabel(): string {
   if (typeof navigator === 'undefined') return 'Perangkat PWA';
   const ua = navigator.userAgent || '';
@@ -42,8 +81,9 @@ export function getCurrentDeviceLabel(): string {
   let os = 'Perangkat';
   if (/android/i.test(ua)) os = 'Android';
   else if (/iphone/i.test(ua)) os = 'iPhone';
-  else if (/ipad/i.test(ua)) os = 'iPad';
-  else if (/windows/i.test(ua)) os = 'Windows';
+  else if (/ipad/i.test(ua) || (/macintosh/i.test(ua) && (navigator.maxTouchPoints ?? 0) > 1)) {
+    os = 'iPad';
+  } else if (/windows/i.test(ua)) os = 'Windows';
   else if (/mac os x|macintosh/i.test(ua)) os = 'macOS';
   else if (/linux/i.test(ua)) os = 'Linux';
 
