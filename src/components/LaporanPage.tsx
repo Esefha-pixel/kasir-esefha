@@ -11,6 +11,7 @@ export type LaporanSubTab = 'laporan' | 'riwayat';
 interface LaporanPageProps {
   settings: StoreSettings;
   displayStyle?: DisplayStylePreference;
+  isDesktopView?: boolean;
   activeCashier?: ActiveCashierSession;
   subTabRequest?: {tab: LaporanSubTab; nonce: number} | null;
   onConsumeSubTabRequest?: () => void;
@@ -19,6 +20,7 @@ interface LaporanPageProps {
 export const LaporanPage: React.FC<LaporanPageProps> = ({
   settings,
   displayStyle = 'nyaman',
+  isDesktopView = false,
   activeCashier,
   subTabRequest = null,
   onConsumeSubTabRequest,
@@ -78,7 +80,12 @@ export const LaporanPage: React.FC<LaporanPageProps> = ({
         {subTab === 'laporan' ? (
           <ReportsPage displayStyle={displayStyle} />
         ) : (
-          <HistoryPage settings={settings} displayStyle={displayStyle} />
+          <HistoryPage
+            settings={settings}
+            displayStyle={displayStyle}
+            isDesktopView={isDesktopView}
+            activeCashier={activeCashier}
+          />
         )}
       </div>
     </div>

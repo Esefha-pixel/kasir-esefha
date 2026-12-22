@@ -83,7 +83,10 @@ import {StockSupplierPage, type StockSupplierView} from './StockSupplierPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import type {EsefhaIconName} from './icons/EsefhaIconRegistry';
 import {OwnerSecuritySection} from './OwnerSecuritySection';
-import {isDesktopPlatform} from '../utils/deviceIdentity';
+import {
+  isDesktopPlatform,
+  type LayoutModePreference,
+} from '../utils/deviceIdentity';
 import {saveReceiptSettings} from '../utils/receiptSettings';
 
 interface SettingsPageProps {
@@ -112,6 +115,8 @@ interface SettingsPageProps {
   displayStyle?: DisplayStylePreference;
   onSelectDisplayStyle?: (style: DisplayStylePreference) => void;
   onResetDisplayStyle?: () => void;
+  layoutMode?: LayoutModePreference;
+  onSelectLayoutMode?: (mode: LayoutModePreference) => void;
   onRestoreComplete: (restoredSettings: StoreSettings) => void;
   onBackupCompleted?: () => void;
   onOpenHelp?: () => void;
@@ -161,6 +166,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   displayStyle = 'nyaman',
   onSelectDisplayStyle,
   onResetDisplayStyle,
+  layoutMode = 'otomatis',
+  onSelectLayoutMode,
   onRestoreComplete,
   onBackupCompleted,
   onOpenHelp,
@@ -870,6 +877,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const activeThemeShortLabel = getThemeById(settings.themeId).shortName;
   const activeStyleLabel =
     displayStyle === 'ringkas' ? 'Ringkas' : displayStyle === 'besar' ? 'Besar' : 'Nyaman';
+  const activeLayoutModeLabel =
+    layoutMode === 'desktop' ? 'Desktop' : layoutMode === 'seluler' ? 'Seluler' : 'Otomatis';
   const activeLayoutLabel = settings.cashierLayout === 'kotak' ? 'Kotak' : 'Daftar';
   const shortLicenseBadge = isDeveloper
     ? 'Developer'
@@ -1044,7 +1053,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               {renderMenuRow({
                 key: 'gaya',
                 label: 'Gaya Tampilan',
-                value: activeStyleLabel,
+                value: `${activeStyleLabel} · ${activeLayoutModeLabel}`,
                 iconName: 'gaya',
                 onClick: () => openSection('gaya'),
               })}
@@ -1804,6 +1813,48 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 Gaya tampilan dikembalikan ke Nyaman (bawaan).
               </p>
             )}
+          </div>
+
+          <div className="border-t border-line pt-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-muted">Tata letak</p>
+              <span className="text-[11px] text-muted">
+                {layoutMode === 'otomatis'
+                  ? `Otomatis (${isDesktopPlatform() ? 'Desktop' : 'Seluler'})`
+                  : layoutMode === 'desktop'
+                    ? 'Dipilih manual: Desktop'
+                    : 'Dipilih manual: Seluler'}
+              </span>
+            </div>
+            <p className="text-xs text-muted leading-snug">
+              Pilih tampilan daftar pada menu Produk dan Riwayat di perangkat ini.
+            </p>
+            <div className="grid grid-cols-3 ui-gap">
+              {(
+                [
+                  {key: 'otomatis', label: 'Otomatis'},
+                  {key: 'seluler', label: 'Seluler'},
+                  {key: 'desktop', label: 'Desktop'},
+                ] as const
+              ).map((option) => {
+                const isSelected = layoutMode === option.key;
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    onClick={() => onSelectLayoutMode?.(option.key)}
+                    aria-pressed={isSelected}
+                    className={`min-h-[44px] ui-btn rounded-xl px-2 py-2 flex items-center justify-center border text-xs font-bold text-center leading-tight min-w-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                      isSelected
+                        ? 'bg-accent text-accent-fg border-accent'
+                        : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>

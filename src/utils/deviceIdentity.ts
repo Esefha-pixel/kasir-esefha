@@ -74,6 +74,44 @@ export function isDesktopPlatform(): boolean {
   return false;
 }
 
+export type LayoutModePreference = 'otomatis' | 'seluler' | 'desktop';
+
+const LAYOUT_MODE_STORAGE_KEY = 'kasir_esefha_layout_mode_v1';
+
+export function normalizeLayoutModePreference(raw: unknown): LayoutModePreference {
+  if (raw === 'seluler' || raw === 'desktop' || raw === 'otomatis') {
+    return raw;
+  }
+  return 'otomatis';
+}
+
+export function loadLayoutModePreference(): LayoutModePreference {
+  if (typeof window === 'undefined') return 'otomatis';
+  try {
+    return normalizeLayoutModePreference(window.localStorage.getItem(LAYOUT_MODE_STORAGE_KEY));
+  } catch {
+    return 'otomatis';
+  }
+}
+
+export function saveLayoutModePreference(mode: LayoutModePreference): LayoutModePreference {
+  const normalized = normalizeLayoutModePreference(mode);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LAYOUT_MODE_STORAGE_KEY, normalized);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return normalized;
+}
+
+export function resolveIsDesktopView(pref: LayoutModePreference = loadLayoutModePreference()): boolean {
+  if (pref === 'desktop') return true;
+  if (pref === 'seluler') return false;
+  return isDesktopPlatform();
+}
+
 export function getCurrentDeviceLabel(): string {
   if (typeof navigator === 'undefined') return 'Perangkat PWA';
   const ua = navigator.userAgent || '';

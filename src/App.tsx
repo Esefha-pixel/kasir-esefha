@@ -70,7 +70,14 @@ import {
   transferRegularDeviceBinding,
   type TrialStatusInfo,
 } from './db/firebaseSync';
-import {clearRegularBindingCache, isDesktopPlatform} from './utils/deviceIdentity';
+import {
+  clearRegularBindingCache,
+  isDesktopPlatform,
+  loadLayoutModePreference,
+  resolveIsDesktopView,
+  saveLayoutModePreference,
+  type LayoutModePreference,
+} from './utils/deviceIdentity';
 import {
   clearDemoDatabase,
   DEFAULT_STORE_SETTINGS,
@@ -388,6 +395,9 @@ export default function App() {
   );
   const [displayStyle, setDisplayStyle] = useState<DisplayStylePreference>(() =>
     hasPreviousGoogleLogin() ? loadDisplayStylePreference() : DEFAULT_DISPLAY_STYLE,
+  );
+  const [layoutMode, setLayoutMode] = useState<LayoutModePreference>(() =>
+    hasPreviousGoogleLogin() ? loadLayoutModePreference() : 'otomatis',
   );
 
   const [loadedProfileUid, setLoadedProfileUid] = useState<string | null>(null);
@@ -1417,6 +1427,11 @@ export default function App() {
     setSettings(updated);
   };
 
+  const handleSelectLayoutMode = (mode: LayoutModePreference) => {
+    const next = isDemoModeRef.current ? mode : saveLayoutModePreference(mode);
+    setLayoutMode(next);
+  };
+
   const handleRestoreComplete = (restoredSettings: StoreSettings) => {
     const persistPrefs = !isDemoModeRef.current;
     setSettings(restoredSettings);
@@ -1709,16 +1724,18 @@ export default function App() {
       : (NAV_ITEMS.find((item) => item.key === activeTab) ??
         NAV_ITEMS.find((item) => item.key === 'kasir') ??
         NAV_ITEMS[0]);
-  const containerWidthClass =
-    activeTab === 'kasir'
-      ? 'max-w-6xl min-[1024px]:max-w-[1380px]'
-      : activeTab === 'beranda' || activeTab === 'laporan' || activeTab === 'monitoring'
-        ? 'max-w-6xl'
-        : 'max-w-4xl';
   const hasRememberedGoogleSession = hasPreviousGoogleLogin();
   const isDemoMode = !firebaseUser && !hasRememberedGoogleSession;
   isDemoModeRef.current = isDemoMode;
   const isDesktopEnv = isDesktopPlatform();
+  const isDesktopView = resolveIsDesktopView(layoutMode);
+  const containerWidthClass = isDesktopView
+    ? 'max-w-[1280px]'
+    : activeTab === 'kasir'
+      ? 'max-w-6xl min-[1024px]:max-w-[1380px]'
+      : activeTab === 'beranda' || activeTab === 'laporan' || activeTab === 'monitoring'
+        ? 'max-w-6xl'
+        : 'max-w-4xl';
   const isStaffSession = activeCashier.role === 'staff';
   const canAccessBusinessMonitoring =
     Boolean(firebaseUser) && (trialStatus.hasFullAccess || isAdminUser) && !isStaffSession;
@@ -1736,7 +1753,8 @@ export default function App() {
     isLoaded &&
     activeTab !== 'kasir' &&
     !hasBlockingOverlay &&
-    !isFormInputFocused;
+    !isFormInputFocused &&
+    (!isDesktopView || kasirCartSummary.itemCount > 0);
 
   if (isAdminRoute) {
     return (
@@ -2299,6 +2317,8 @@ export default function App() {
               <ProductsPage
                 key={`produk-${cloudSyncRevision}`}
                 displayStyle={displayStyle}
+                isDesktopView={isDesktopView}
+                activeCashier={activeCashier}
                 initialOpenAddNonce={openAddProductNonce}
                 onInitialAddHandled={() => setOpenAddProductNonce(0)}
                 isTrialExpired={trialStatus.isWriteLocked}
@@ -2314,6 +2334,7 @@ export default function App() {
                   key={`laporan-${cloudSyncRevision}`}
                   settings={settings}
                   displayStyle={displayStyle}
+                  isDesktopView={isDesktopView}
                   activeCashier={activeCashier}
                   subTabRequest={laporanSubTabRequest}
                   onConsumeSubTabRequest={() => setLaporanSubTabRequest(null)}
@@ -2353,6 +2374,8 @@ export default function App() {
                   displayStyle={displayStyle}
                   onSelectDisplayStyle={handleSelectDisplayStyle}
                   onResetDisplayStyle={handleResetDisplayStyle}
+                  layoutMode={layoutMode}
+                  onSelectLayoutMode={handleSelectLayoutMode}
                   onRestoreComplete={handleRestoreComplete}
                   onBackupCompleted={handleBackupCompleted}
                   onOpenHelp={() => setIsHelpOpen(true)}

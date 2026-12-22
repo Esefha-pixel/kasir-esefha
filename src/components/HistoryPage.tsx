@@ -1,10 +1,17 @@
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Calendar,
+  CheckCircle2,
   ChevronRight,
+  Eye,
+  Printer,
   ReceiptText,
   Search,
   X,
+  XCircle,
 } from 'lucide-react';
 import React, {
   useEffect,
@@ -22,14 +29,30 @@ import {
 } from '../db/indexedDb';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
 import type {DisplayStylePreference} from '../utils/displayPreferences';
+import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {ReceiptModal} from './ReceiptModal';
 
 interface HistoryPageProps {
   settings: StoreSettings;
   displayStyle?: DisplayStylePreference;
+  isDesktopView?: boolean;
+  activeCashier?: ActiveCashierSession;
 }
 
 type DateFilterMode = 'semua' | 'hari_ini' | '7_hari' | 'tanggal';
+type HistorySortField =
+  | 'default'
+  | 'id'
+  | 'createdAt'
+  | 'kasir'
+  | 'metode'
+  | 'items'
+  | 'total'
+  | 'status';
+type SortDirection = 'asc' | 'desc';
+
+const ID_COLLATOR = new Intl.Collator('id-ID', {sensitivity: 'base', numeric: true});
+const DESKTOP_TABLE_HEADER_HEIGHT = 44;
 
 const HISTORY_ROW_METRICS: Record<
   DisplayStylePreference,
@@ -85,13 +108,19 @@ function paymentMethodLabel(method: PaymentMethod): string {
 export const HistoryPage: React.FC<HistoryPageProps> = ({
   settings,
   displayStyle = 'nyaman',
+  isDesktopView = false,
+  activeCashier,
 }) => {
+  const canViewCashier = activeCashier?.role !== 'staff';
+
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const [searchId, setSearchId] = useState('');
   const [dateMode, setDateMode] = useState<DateFilterMode>('semua');
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateString());
+  const [sortField, setSortField] = useState<HistorySortField>('default');
+  const [sortDir, setSortDir] = useState<SortDirection>('desc');
 
   const [selectedTx, setSelectedTx] = useState<TransactionRecord | null>(null);
   const [receiptTx, setReceiptTx] = useState<TransactionRecord | null>(null);
@@ -124,25 +153,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     };
   }, []);
 
-  useEffect(() => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
-
-    const updateHeight = () => {
-      setViewportHeight(el.clientHeight || 420);
-    };
-
-    updateHeight();
-
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(updateHeight);
-      observer.observe(el);
-      return () => observer.disconnect();
-    }
-
-    window.addEventListener('resize', updateHeight);
-    return () => window.removeEventListener('resize', updateHeight);
-  }, [isLoading, transactions.length]);
+  // ResizeObserver dipindahkan ke bawah agar terhubung saat mode daftar atau tabel berganti.
 
   const filteredTransactions = useMemo(() => {
     const query = searchId.trim().toLowerCase();
@@ -178,17 +189,96 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   }, [transactions, searchId, dateMode, selectedDate]);
 
   useEffect(() => {
+    if (!canViewCashier && sortField === 'kasir') {
+      setSortField('default');
+    }
+  }, [canViewCashier, sortField]);
+
+  const sortedTransactions = useMemo(() => {
+    if (!isDesktopView || sortField === 'default') {
+      return filteredTransactions;
+    }
+
+    const dir = sortDir === 'asc' ? 1 : -1;
+    const itemQtyTotal = (tx: TransactionRecord) =>
+      tx.items.reduce((sum, item) => sum + item.qty, 0);
+    const cashierName = (tx: TransactionRecord) => tx.staffName?.trim() || 'Owner';
+    const txStatusRank = (tx: TransactionRecord) =>
+      (tx.status ?? 'selesai') === 'dibatalkan' ? 1 : 0;
+
+    const next = [...filteredTransactions];
+    next.sort((a, b) => {
+      let cmp = 0;
+      switch (sortField) {
+        case 'id':
+          cmp = ID_COLLATOR.compare(a.id, b.id) * dir;
+          break;
+        case 'createdAt':
+          cmp = (a.createdAt - b.createdAt) * dir;
+          break;
+        case 'kasir':
+          cmp = ID_COLLATOR.compare(cashierName(a), cashierName(b)) * dir;
+          break;
+        case 'metode':
+          cmp =
+            ID_COLLATOR.compare(
+              paymentMethodLabel(a.metodePembayaran),
+              paymentMethodLabel(b.metodePembayaran),
+            ) * dir;
+          break;
+        case 'items':
+          cmp = (itemQtyTotal(a) - itemQtyTotal(b)) * dir;
+          break;
+        case 'total':
+          cmp = (a.total - b.total) * dir;
+          break;
+        case 'status':
+          cmp = (txStatusRank(a) - txStatusRank(b)) * dir;
+          break;
+      }
+      if (cmp !== 0) return cmp;
+      return b.createdAt - a.createdAt;
+    });
+    return next;
+  }, [filteredTransactions, isDesktopView, sortField, sortDir]);
+
+  const hasVisibleHistoryRows = sortedTransactions.length > 0;
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    const updateHeight = () => {
+      setViewportHeight(el.clientHeight || 420);
+    };
+
+    updateHeight();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, [isLoading, transactions.length, hasVisibleHistoryRows, isDesktopView]);
+
+  useEffect(() => {
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
     }
     setScrollTop(0);
-  }, [searchId, dateMode, selectedDate]);
+  }, [searchId, dateMode, selectedDate, sortField, sortDir, isDesktopView]);
 
   const rowMetrics = HISTORY_ROW_METRICS[displayStyle];
   const rowHeight = rowMetrics.height;
-  const totalCount = filteredTransactions.length;
-  const startIndex = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN_ROWS);
-  const visibleCapacity = Math.ceil(viewportHeight / rowHeight);
+  const activeHeaderHeight = isDesktopView ? DESKTOP_TABLE_HEADER_HEIGHT : 0;
+  const totalCount = sortedTransactions.length;
+  const bodyScrollTop = Math.max(0, scrollTop - activeHeaderHeight);
+  const bodyViewportHeight = Math.max(0, viewportHeight - activeHeaderHeight);
+  const startIndex = Math.max(0, Math.floor(bodyScrollTop / rowHeight) - OVERSCAN_ROWS);
+  const visibleCapacity = Math.ceil(bodyViewportHeight / rowHeight);
   const endIndex = Math.min(totalCount, startIndex + visibleCapacity + OVERSCAN_ROWS * 2);
 
   const topSpacerHeight = startIndex * rowHeight;
@@ -204,9 +294,18 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   }, [topSpacerHeight, bottomSpacerHeight]);
 
   const visibleTransactions = useMemo(
-    () => filteredTransactions.slice(startIndex, endIndex),
-    [filteredTransactions, startIndex, endIndex],
+    () => sortedTransactions.slice(startIndex, endIndex),
+    [sortedTransactions, startIndex, endIndex],
   );
+
+  const toggleSort = (field: Exclude<HistorySortField, 'default'>) => {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir(field === 'createdAt' ? 'desc' : 'asc');
+    }
+  };
 
   const openDetail = (tx: TransactionRecord) => {
     setSelectedTx(tx);
@@ -324,9 +423,16 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             })}
           </div>
 
-          <p className="font-kasir-num text-right text-xs font-medium text-muted whitespace-nowrap shrink-0 pr-1">
-            {filteredTransactions.length.toLocaleString('id-ID')} / {transactions.length.toLocaleString('id-ID')}
-          </p>
+          {isDesktopView ? (
+            <p className="font-kasir-num text-right text-xs font-medium text-muted whitespace-nowrap shrink-0 pr-1">
+              {sortedTransactions.length.toLocaleString('id-ID')} dari{' '}
+              {transactions.length.toLocaleString('id-ID')} transaksi
+            </p>
+          ) : (
+            <p className="font-kasir-num text-right text-xs font-medium text-muted whitespace-nowrap shrink-0 pr-1">
+              {filteredTransactions.length.toLocaleString('id-ID')} / {transactions.length.toLocaleString('id-ID')}
+            </p>
+          )}
         </div>
 
         {dateMode === 'tanggal' && (
@@ -416,6 +522,201 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             Tampilkan Semua
           </button>
         </section>
+      ) : isDesktopView ? (
+        <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] overflow-hidden">
+          <div
+            ref={scrollContainerRef}
+            role="table"
+            aria-label="Tabel riwayat transaksi"
+            aria-rowcount={sortedTransactions.length}
+            onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+            className="h-[calc(100dvh-16rem)] min-h-[360px] overflow-auto overscroll-contain"
+          >
+            <div className={canViewCashier ? 'min-w-[1040px]' : 'min-w-[920px]'}>
+              <div
+                role="rowgroup"
+                className="sticky top-0 z-10 bg-surface-subtle border-b border-line"
+              >
+                <div
+                  role="row"
+                  className={`grid ${
+                    canViewCashier
+                      ? 'grid-cols-[minmax(145px,1.25fr)_minmax(160px,1.35fr)_minmax(115px,1fr)_minmax(110px,0.9fr)_minmax(100px,0.85fr)_minmax(125px,1fr)_minmax(122px,1fr)_104px]'
+                      : 'grid-cols-[minmax(155px,1.35fr)_minmax(175px,1.45fr)_minmax(115px,0.95fr)_minmax(105px,0.9fr)_minmax(130px,1.05fr)_minmax(126px,1.05fr)_104px]'
+                  } h-[44px] items-center text-xs font-bold uppercase tracking-wider text-muted`}
+                >
+                  {(
+                    [
+                      {field: 'id', label: 'Nomor', align: 'left'},
+                      {field: 'createdAt', label: 'Tanggal dan Jam', align: 'left'},
+                      ...(canViewCashier
+                        ? [{field: 'kasir', label: 'Kasir', align: 'left'} as const]
+                        : []),
+                      {field: 'metode', label: 'Metode Bayar', align: 'left'},
+                      {field: 'items', label: 'Jumlah Item', align: 'right'},
+                      {field: 'total', label: 'Total', align: 'right'},
+                      {field: 'status', label: 'Status', align: 'left'},
+                    ] as const
+                  ).map((col) => {
+                    const isSorted = sortField === col.field;
+                    const ariaSort = isSorted
+                      ? sortDir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : 'none';
+                    return (
+                      <div key={col.field} role="columnheader" aria-sort={ariaSort} className="h-full">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(col.field)}
+                          className={`w-full h-full min-h-[44px] px-3 flex items-center gap-1.5 hover:text-ink hover:bg-surface/60 transition-colors cursor-pointer ${
+                            col.align === 'right' ? 'justify-end text-right' : 'justify-start text-left'
+                          } ${isSorted ? 'text-ink' : 'text-muted'}`}
+                        >
+                          <span className="truncate">{col.label}</span>
+                          {sortField !== col.field ? (
+                            <ArrowUpDown className="w-3.5 h-3.5 opacity-45 shrink-0" aria-hidden="true" />
+                          ) : sortDir === 'asc' ? (
+                            <ArrowUp className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
+                          ) : (
+                            <ArrowDown className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                  <div
+                    role="columnheader"
+                    className="h-full px-3 flex items-center justify-center text-center"
+                  >
+                    Aksi
+                  </div>
+                </div>
+              </div>
+
+              <div role="rowgroup" className="divide-y divide-line">
+                <div ref={topSpacerRef} aria-hidden="true" />
+                {visibleTransactions.map((tx, offset) => {
+                  const rowIndex = startIndex + offset;
+                  const isCanceled = (tx.status ?? 'selesai') === 'dibatalkan';
+                  const totalItems = tx.items.reduce((sum, item) => sum + item.qty, 0);
+                  const kasirName = tx.staffName?.trim() || 'Owner';
+
+                  return (
+                    <div
+                      key={tx.id}
+                      role="row"
+                      aria-rowindex={rowIndex + 1}
+                      tabIndex={0}
+                      onClick={() => openDetail(tx)}
+                      onKeyDown={(e) => {
+                        if (e.target instanceof HTMLElement && e.target.closest('button')) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openDetail(tx);
+                        }
+                      }}
+                      style={{height: `${rowHeight}px`}}
+                      className={`grid ${
+                        canViewCashier
+                          ? 'grid-cols-[minmax(145px,1.25fr)_minmax(160px,1.35fr)_minmax(115px,1fr)_minmax(110px,0.9fr)_minmax(100px,0.85fr)_minmax(125px,1fr)_minmax(122px,1fr)_104px]'
+                          : 'grid-cols-[minmax(155px,1.35fr)_minmax(175px,1.45fr)_minmax(115px,0.95fr)_minmax(105px,0.9fr)_minmax(130px,1.05fr)_minmax(126px,1.05fr)_104px]'
+                      } items-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+                        isCanceled
+                          ? 'bg-danger-bg/35 hover:bg-danger-bg/55'
+                          : 'hover:bg-surface-subtle/60'
+                      }`}
+                    >
+                      <div
+                        role="cell"
+                        className={`px-3 min-w-0 font-kasir-num text-sm font-bold truncate ${
+                          isCanceled ? 'line-through text-danger-fg' : 'text-ink'
+                        }`}
+                      >
+                        {tx.id}
+                      </div>
+
+                      <div
+                        role="cell"
+                        className="px-3 min-w-0 font-kasir-num text-xs text-muted truncate"
+                      >
+                        {formatDateTimeId(tx.createdAt)}
+                      </div>
+
+                      {canViewCashier && (
+                        <div role="cell" className="px-3 min-w-0 text-xs font-medium text-ink truncate">
+                          {kasirName}
+                        </div>
+                      )}
+
+                      <div role="cell" className="px-3 min-w-0 text-xs font-medium text-ink truncate">
+                        {paymentMethodLabel(tx.metodePembayaran)}
+                      </div>
+
+                      <div
+                        role="cell"
+                        className="px-3 min-w-0 text-right font-kasir-num text-xs font-semibold text-ink whitespace-nowrap"
+                      >
+                        {totalItems.toLocaleString('id-ID')} item
+                      </div>
+
+                      <div
+                        role="cell"
+                        className={`px-3 min-w-0 text-right font-kasir-num text-sm font-bold whitespace-nowrap ${
+                          isCanceled ? 'line-through text-muted' : 'text-ink'
+                        }`}
+                      >
+                        {formatRupiah(tx.total)}
+                      </div>
+
+                      <div role="cell" className="px-3 min-w-0 flex items-center">
+                        {isCanceled ? (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-danger-bg border border-danger-line px-2 py-0.5 text-xs font-bold text-danger-fg whitespace-nowrap">
+                            <XCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>Dibatalkan</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-ok-bg border border-ok-line px-2 py-0.5 text-xs font-bold text-ok-fg whitespace-nowrap">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>Selesai</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div role="cell" className="px-2 flex items-center justify-center gap-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openDetail(tx);
+                          }}
+                          aria-label={`Lihat detail ${tx.id}`}
+                          title="Lihat detail"
+                          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-accent hover:bg-accent-soft/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setReceiptTx(tx);
+                          }}
+                          aria-label={`Cetak struk ${tx.id}`}
+                          title="Cetak struk"
+                          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-accent hover:bg-accent-soft/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                        >
+                          <Printer className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div ref={bottomSpacerRef} aria-hidden="true" />
+              </div>
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] overflow-hidden">
           <div
