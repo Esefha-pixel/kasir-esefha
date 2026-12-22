@@ -420,12 +420,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm sm:p-4"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm sm:p-4 pb-20 sm:pb-4"
         role="dialog"
         aria-modal="true"
         aria-labelledby="receipt-modal-title"
       >
-        <div className="animate-sheet-up w-full max-w-md max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl">
+        <div className="animate-sheet-up w-full max-w-md max-h-[calc(92dvh-5rem)] sm:max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl">
           <div className="pt-3 px-5 pb-3 border-b border-line shrink-0">
             <div className="w-10 h-1.5 bg-line rounded-full mx-auto mb-3 sm:hidden" />
             <div className="flex items-center justify-between gap-3">

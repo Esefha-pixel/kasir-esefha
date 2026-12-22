@@ -136,7 +136,7 @@ export const CustomersModal: React.FC<CustomersModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs sm:p-4 pb-20 sm:pb-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="customers-modal-title"
@@ -144,7 +144,7 @@ export const CustomersModal: React.FC<CustomersModalProps> = ({
         if (e.target === e.currentTarget && !isSaving) onClose();
       }}
     >
-      <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl overflow-hidden">
+      <div className="animate-sheet-up w-full max-w-lg max-h-[calc(90dvh-5rem)] sm:max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl overflow-hidden">
         <div className="pt-3 px-5 pb-3 border-b border-line shrink-0">
           <div className="w-10 h-1.5 bg-line rounded-full mx-auto mb-3 sm:hidden" />
           <div className="flex items-center justify-between gap-3">
