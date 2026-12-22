@@ -1752,9 +1752,9 @@ export default function App() {
   const isFloatingKasirVisible =
     isLoaded &&
     activeTab !== 'kasir' &&
+    !(isDesktopView && activeTab === 'beranda') &&
     !hasBlockingOverlay &&
-    !isFormInputFocused &&
-    (!isDesktopView || kasirCartSummary.itemCount > 0);
+    !isFormInputFocused;
 
   if (isAdminRoute) {
     return (
@@ -2521,7 +2521,7 @@ export default function App() {
 
       </div>
 
-      {/* Tombol mengambang "Kasir" di pojok kanan bawah (khusus mode desktop/sidebar >= 1024px, semua tab selain Kasir) */}
+      {/* Tombol mengambang "Kasir" di pojok kanan bawah (mode desktop/sidebar >= 1024px, selain tab Kasir dan Beranda pada tampilan desktop) */}
       <div
         aria-hidden={!isFloatingKasirVisible}
         className={`hidden min-[1024px]:block fixed z-30 bottom-6 right-6 transition-[opacity,transform] duration-[120ms] ease-out motion-reduce:transition-none motion-reduce:transform-none ${
