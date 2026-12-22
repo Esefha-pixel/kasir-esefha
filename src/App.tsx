@@ -2820,7 +2820,7 @@ export default function App() {
                   cloudSyncStatus={cloudSyncStatus}
                   onGoogleSignIn={() => void handleGoogleSignIn(false)}
                   onGoogleSignOut={() => void handleGoogleSignOut()}
-                  onSyncCloudNow={() => void runCloudSync(true)}
+                  onSyncCloudNow={() => runCloudSync(true)}
                   onDeltaSyncNow={() =>
                     void runDeltaSync(true, {forceProfileAndStaffCheck: true, isManual: true})
                   }

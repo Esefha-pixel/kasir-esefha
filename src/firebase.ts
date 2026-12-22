@@ -6,7 +6,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import {getFirestore} from 'firebase/firestore';
+import {doc, getDocFromServer, getFirestore} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
@@ -27,6 +27,25 @@ export const db =
     ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
     : getFirestore(app);
 export const auth = getAuth(app);
+
+let hasTestedConnection = false;
+async function testConnection(): Promise<void> {
+  if (hasTestedConnection || typeof window === 'undefined') return;
+  hasTestedConnection = true;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (
+      import.meta.env.DEV &&
+      error instanceof Error &&
+      error.message.includes('the client is offline')
+    ) {
+      console.warn('Firestore offline connection check:', error.message);
+    }
+  }
+}
+void testConnection();
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({prompt: 'select_account'});
@@ -140,6 +159,7 @@ export function getUserFriendlyErrorMessage(
 
 export interface CloudFriendlyError extends Error {
   operationType?: OperationType;
+  errorCode?: string;
 }
 
 export function handleFirestoreError(
@@ -147,6 +167,10 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null,
 ): never {
+  const rawCode =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as {code?: unknown}).code ?? '')
+      : undefined;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -170,6 +194,9 @@ export function handleFirestoreError(
   );
   friendly.name = isPermissionDeniedError(error) ? 'CloudPermissionError' : 'CloudSyncError';
   friendly.operationType = operationType;
+  if (rawCode) {
+    friendly.errorCode = rawCode;
+  }
   throw friendly;
 }
 

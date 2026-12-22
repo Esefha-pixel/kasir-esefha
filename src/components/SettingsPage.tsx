@@ -73,6 +73,7 @@ import {
   getTrialStatus,
   loadSyncIssueAlerts,
   loadTransactionReviewAlerts,
+  registerSyncIssueListener,
   requeueAllSyncIssueAlerts,
   type SyncIssueAlert,
   type TransactionReviewAlert,
@@ -145,7 +146,7 @@ interface SettingsPageProps {
   cloudSyncStatus?: {type: 'ok' | 'error'; text: string} | null;
   onGoogleSignIn?: () => void;
   onGoogleSignOut?: () => void;
-  onSyncCloudNow?: () => void;
+  onSyncCloudNow?: () => Promise<void> | void;
   onDeltaSyncNow?: () => void;
   onOpenAdmin?: () => void;
   openLicenseNonce?: number;
@@ -397,11 +398,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   }, [firebaseUser]);
 
   useEffect(() => {
-    setTxReviewAlerts(loadTransactionReviewAlerts(firebaseUser?.uid ?? null));
-    if (!isSyncingCloud) {
-      setSyncIssueAlerts(loadSyncIssueAlerts(firebaseUser?.uid ?? null));
-    }
-  }, [firebaseUser?.uid, lastCloudSyncAt, lastDeltaSyncAt, isSyncingCloud]);
+    const uid = firebaseUser?.uid ?? null;
+    const syncAlertsFromStorage = () => {
+      setTxReviewAlerts(loadTransactionReviewAlerts(uid));
+      setSyncIssueAlerts(loadSyncIssueAlerts(uid));
+    };
+    syncAlertsFromStorage();
+    const unsubscribe = registerSyncIssueListener(syncAlertsFromStorage);
+    return unsubscribe;
+  }, [firebaseUser?.uid, lastCloudSyncAt, lastDeltaSyncAt, isSyncingCloud, isSyncingDelta]);
 
   useEffect(() => {
     if (!isProfileDirtyRef.current) {
@@ -2473,9 +2478,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         type="button"
                         onClick={() => {
                           requeueAllSyncIssueAlerts(firebaseUser?.uid ?? null);
-                          onSyncCloudNow?.();
+                          void Promise.resolve(onSyncCloudNow?.()).finally(() => {
+                            const uid = firebaseUser?.uid ?? null;
+                            setSyncIssueAlerts(loadSyncIssueAlerts(uid));
+                            setTxReviewAlerts(loadTransactionReviewAlerts(uid));
+                          });
                         }}
-                        disabled={isSyncingCloud}
+                        disabled={isSyncingCloud || isSyncingDelta}
                         className="min-h-[40px] px-3 rounded-lg bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover disabled:opacity-60 transition-colors shrink-0 cursor-pointer"
                       >
                         {isSyncingCloud ? 'Mengirim Ulang...' : 'Coba Kirim Ulang'}

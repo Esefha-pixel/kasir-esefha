@@ -366,7 +366,8 @@
         },
         "staffId": {
           "type": "string",
-          "maxLength": 128
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "staffName": {
           "type": "string",

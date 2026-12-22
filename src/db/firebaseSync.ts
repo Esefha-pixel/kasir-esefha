@@ -649,6 +649,25 @@ export function loadStockReviewAlerts(uidOverride?: string | null): StockReviewA
   }
 }
 
+const syncIssueListeners = new Set<() => void>();
+
+function emitSyncIssueChange(): void {
+  for (const listener of syncIssueListeners) {
+    try {
+      listener();
+    } catch {
+      // ignore subscriber errors
+    }
+  }
+}
+
+export function registerSyncIssueListener(listener: () => void): () => void {
+  syncIssueListeners.add(listener);
+  return () => {
+    syncIssueListeners.delete(listener);
+  };
+}
+
 function saveStockReviewAlerts(uid: string, alerts: StockReviewAlert[]): void {
   if (typeof window === 'undefined' || !uid) return;
   try {
@@ -656,6 +675,7 @@ function saveStockReviewAlerts(uid: string, alerts: StockReviewAlert[]): void {
   } catch {
     // ignore
   }
+  emitSyncIssueChange();
 }
 
 function recordStockReviewAlert(uid: string, alert: StockReviewAlert): void {
@@ -707,6 +727,7 @@ function saveTransactionReviewAlerts(uid: string, alerts: TransactionReviewAlert
   } catch {
     // ignore storage quota errors
   }
+  emitSyncIssueChange();
 }
 
 function recordTransactionReviewAlert(uid: string, alert: TransactionReviewAlert): void {
@@ -760,6 +781,7 @@ function saveSyncIssueAlerts(uid: string, alerts: SyncIssueAlert[]): void {
   } catch {
     // ignore storage quota errors
   }
+  emitSyncIssueChange();
 }
 
 function recordSyncIssueAlert(uid: string, alert: SyncIssueAlert): void {
@@ -845,7 +867,7 @@ export function requeueAllSyncIssueAlerts(uidOverride?: string | null): number {
     }
   }
   writeOutbox(ob, uid);
-  saveSyncIssueAlerts(uid, []);
+  emitSyncIssueChange();
   return alerts.length;
 }
 
@@ -1024,7 +1046,7 @@ function buildStockMovementPayload(uid: string, movement: StockMovementItem) {
   };
 }
 
-function buildTransactionPayload(uid: string, record: TransactionRecord) {
+export function buildTransactionPayload(uid: string, record: TransactionRecord) {
   const safeId = sanitizeSafeId(typeof record.id === 'string' && record.id.trim() ? record.id : `tx_${Date.now()}`);
   const rawItems = Array.isArray(record.items) ? record.items : [];
   const items = rawItems.slice(0, 50).map((line) => {
@@ -1091,10 +1113,90 @@ function buildTransactionPayload(uid: string, record: TransactionRecord) {
     canceledAt,
     cancelReason,
     stockRestored: Boolean(record.stockRestored),
-    // Sertakan staffId/staffName hanya jika terisi agar kompatibel dengan aturan lama maupun baru.
+    // Sertakan staffId/staffName hanya saat transaksi dibuat akun staff agar transaksi Owner kompatibel dengan semua versi aturan.
     ...(safeStaffId ? {staffId: safeStaffId} : {}),
-    ...(safeStaffName ? {staffName: safeStaffName} : {}),
+    ...(safeStaffId && safeStaffName ? {staffName: safeStaffName} : {}),
   };
+}
+
+export function validateTransactionPayloadForCloud(
+  record: TransactionRecord,
+  payload: ReturnType<typeof buildTransactionPayload>,
+): void {
+  const rawCount = Array.isArray(record.items) ? record.items.length : 0;
+  if (rawCount === 0 || payload.items.length === 0) {
+    throw createCloudValidationError(
+      'Daftar item pada nota ini kosong atau tidak lengkap, sehingga belum bisa dikirim ke cloud. Data lokal tetap aman.',
+      'DT-KOSONG',
+    );
+  }
+  if (rawCount > 50) {
+    throw createCloudValidationError(
+      'Jumlah baris item pada nota melebihi batas maksimal 50 item untuk sinkronisasi cloud. Data lokal tetap aman.',
+      'DT-BANYAK',
+    );
+  }
+  if (
+    !SAFE_ID_REGEX.test(payload.id) ||
+    !SAFE_ID_REGEX.test(payload.ownerId) ||
+    !Number.isFinite(payload.clientCreatedAt) ||
+    payload.clientCreatedAt < 0 ||
+    !Number.isFinite(payload.subtotal) ||
+    payload.subtotal < 0 ||
+    !Number.isFinite(payload.diskon) ||
+    payload.diskon < 0 ||
+    payload.diskon > payload.subtotal ||
+    !Number.isFinite(payload.total) ||
+    payload.total !== payload.subtotal - payload.diskon ||
+    !Number.isFinite(payload.jumlahBayar) ||
+    payload.jumlahBayar < 0 ||
+    !Number.isFinite(payload.kembalian) ||
+    payload.kembalian < 0
+  ) {
+    throw createCloudValidationError(
+      'Nominal, diskon, atau nomor pada nota ini tidak sesuai format cloud. Data lokal tetap aman.',
+      'DT-INVALID',
+    );
+  }
+  if (payload.staffId !== undefined && !SAFE_ID_REGEX.test(payload.staffId)) {
+    throw createCloudValidationError(
+      'ID kasir pada nota tidak sesuai format cloud. Data lokal tetap aman.',
+      'DT-INVALID',
+    );
+  }
+  if (
+    payload.status === 'dibatalkan' &&
+    (!payload.cancelReason ||
+      payload.cancelReason.length > 250 ||
+      typeof payload.canceledAt !== 'number' ||
+      !Number.isFinite(payload.canceledAt) ||
+      payload.canceledAt < 0)
+  ) {
+    throw createCloudValidationError(
+      'Data pembatalan pada nota ini tidak lengkap. Data lokal tetap aman.',
+      'DT-INVALID',
+    );
+  }
+  for (const item of payload.items) {
+    if (
+      !SAFE_ID_REGEX.test(item.productId) ||
+      !item.namaSaatDijual ||
+      item.namaSaatDijual.length > 120 ||
+      item.satuanSaatDijual.length > 40 ||
+      !Number.isInteger(item.qty) ||
+      item.qty < 1 ||
+      item.qty > 100000 ||
+      !Number.isFinite(item.hargaJualSaatDijual) ||
+      item.hargaJualSaatDijual < 0 ||
+      !Number.isFinite(item.subtotal) ||
+      item.subtotal < 0
+    ) {
+      throw createCloudValidationError(
+        'Salah satu rincian item pada nota ini tidak sesuai format cloud. Data lokal tetap aman.',
+        'DT-INVALID',
+      );
+    }
+  }
 }
 
 function parseCloudProduct(data: Record<string, unknown>): ProductItem | null {
@@ -2065,20 +2167,39 @@ function isSameCloudTransaction(
   return true;
 }
 
+interface AuthRefreshGuard {
+  attempted: boolean;
+}
+
+async function runWithPermissionRetry<T>(
+  user: User,
+  guard: AuthRefreshGuard,
+  fn: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (
+      !guard.attempted &&
+      isPermissionError(error) &&
+      !isTransientAuthOrNetworkError(error)
+    ) {
+      guard.attempted = true;
+      try {
+        await user.getIdToken(true);
+        await ensureUserRootDocument(user);
+      } catch {
+        throw error;
+      }
+      return await fn();
+    }
+    throw error;
+  }
+}
+
 async function upsertTransactionDoc(uid: string, record: TransactionRecord): Promise<void> {
   const payload = buildTransactionPayload(uid, record);
-  if (payload.items.length === 0) {
-    throw createCloudValidationError(
-      'Daftar item pada nota ini kosong atau tidak lengkap, sehingga belum bisa dikirim ke cloud. Data lokal tetap aman.',
-      'DT-KOSONG',
-    );
-  }
-  if (!Number.isFinite(payload.clientCreatedAt) || !Number.isFinite(payload.total)) {
-    throw createCloudValidationError(
-      'Nominal atau waktu pada nota ini tidak valid, sehingga belum bisa dikirim ke cloud. Data lokal tetap aman.',
-      'DT-INVALID',
-    );
-  }
+  validateTransactionPayloadForCloud(record, payload);
 
   const path = `users/${uid}/transactions/${payload.id}`;
   const ref = doc(db, 'users', uid, 'transactions', payload.id);
@@ -2371,7 +2492,11 @@ async function mirrorRestoredSnapshotToCloud(
     const batch = writeBatch(db);
     for (const record of chunk) {
       const payload = buildTransactionPayload(uid, record);
-      if (payload.items.length === 0) continue;
+      try {
+        validateTransactionPayloadForCloud(record, payload);
+      } catch {
+        continue;
+      }
       batch.set(doc(db, 'users', uid, 'transactions', payload.id), {
         ...payload,
         createdAt: serverTimestamp(),
@@ -2607,6 +2732,7 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
       return result;
     }
     const uid = user.uid;
+    const authRefreshGuard: AuthRefreshGuard = {attempted: false};
 
     const handleItemFailure = (
       error: unknown,
@@ -2833,6 +2959,48 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
         }
       }
 
+      if (ob.upsertTransactionIds.length > 0 && !isOfflineNow()) {
+        const txMap = new Map(snapshot.transactions.map((t) => [t.id, t]));
+        const toUpsert = [...ob.upsertTransactionIds];
+        for (const id of toUpsert) {
+          if (isOfflineNow()) break;
+          const clearItem = () => {
+            const latestOb = readOutbox(uid);
+            latestOb.upsertTransactionIds = latestOb.upsertTransactionIds.filter((u) => u !== id);
+            writeOutbox(latestOb, uid);
+          };
+          const record = txMap.get(id);
+          if (!record) {
+            clearItem();
+            dismissSyncIssueAlert(`transaction:${id}`, uid);
+            progressedInPass = true;
+            continue;
+          }
+          try {
+            await runWithPermissionRetry(user, authRefreshGuard, () =>
+              upsertTransactionDoc(uid, record),
+            );
+            clearItem();
+            dismissSyncIssueAlert(`transaction:${id}`, uid);
+            progressedInPass = true;
+          } catch (error) {
+            handleItemFailure(
+              error,
+              {
+                key: `transaction:${id}`,
+                kind: 'transaction',
+                itemId: id,
+                label: `Nota: ${id}`,
+                reason:
+                  'Nota ini belum berhasil terkirim ke cloud. Data lokal tetap aman, silakan coba ulang.',
+                txMeta: extractTxIssueMeta(record),
+              },
+              clearItem,
+            );
+          }
+        }
+      }
+
       const deltaEntries = Object.entries(ob.pendingProductStockDeltas);
       if (deltaEntries.length > 0 && !isOfflineNow()) {
         for (const [productId, entry] of deltaEntries) {
@@ -2855,7 +3023,9 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
             writeOutbox(latestOb, uid);
           };
           try {
-            await applyProductStockDeltaDoc(uid, productId, entry.productName, deltaToFlush);
+            await runWithPermissionRetry(user, authRefreshGuard, () =>
+              applyProductStockDeltaDoc(uid, productId, entry.productName, deltaToFlush),
+            );
             clearItem();
             dismissSyncIssueAlert(`product_stock:${productId}`, uid);
             progressedInPass = true;
@@ -2869,45 +3039,6 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
                 label: `Stok produk: ${entry.productName}`,
                 reason: 'Perubahan stok belum berhasil dikirim. Silakan cek stok lalu coba ulang.',
                 stockDelta: {delta: deltaToFlush, productName: entry.productName},
-              },
-              clearItem,
-            );
-          }
-        }
-      }
-
-      if (ob.upsertTransactionIds.length > 0 && !isOfflineNow()) {
-        const txMap = new Map(snapshot.transactions.map((t) => [t.id, t]));
-        const toUpsert = [...ob.upsertTransactionIds];
-        for (const id of toUpsert) {
-          if (isOfflineNow()) break;
-          const clearItem = () => {
-            const latestOb = readOutbox(uid);
-            latestOb.upsertTransactionIds = latestOb.upsertTransactionIds.filter((u) => u !== id);
-            writeOutbox(latestOb, uid);
-          };
-          const record = txMap.get(id);
-          if (!record) {
-            clearItem();
-            progressedInPass = true;
-            continue;
-          }
-          try {
-            await upsertTransactionDoc(uid, record);
-            clearItem();
-            dismissSyncIssueAlert(`transaction:${id}`, uid);
-            progressedInPass = true;
-          } catch (error) {
-            handleItemFailure(
-              error,
-              {
-                key: `transaction:${id}`,
-                kind: 'transaction',
-                itemId: id,
-                label: `Nota: ${id}`,
-                reason:
-                  'Nota ini belum berhasil terkirim ke cloud. Data lokal tetap aman, silakan coba ulang.',
-                txMeta: extractTxIssueMeta(record),
               },
               clearItem,
             );
@@ -3110,11 +3241,10 @@ export async function syncDeltaWithCloud(
 
   activeDeltaPromise = (async () => {
     const uid = uidCheck;
-    let partialIssuesCount = 0;
     if (hasPendingCloudChanges(uid)) {
-      const flushResult = await flushPendingCloudChanges();
-      partialIssuesCount += flushResult.quarantinedKeys.length;
+      await flushPendingCloudChanges();
     }
+    const partialIssuesCount = loadSyncIssueAlerts(uid).length;
 
     const syncStartedAt = Date.now();
     const lastDeltaAt = getLastDeltaSyncAt(uid);
@@ -3425,7 +3555,7 @@ export async function syncDeltaWithCloud(
       staffList: staffChanged ? nextStaffList : null,
       priceChangedCount: priceChangedProducts.length,
       priceChangedProducts,
-      partialIssuesCount,
+      partialIssuesCount: loadSyncIssueAlerts(uid).length,
     };
   })();
 
@@ -3501,6 +3631,8 @@ export async function syncAllWithCloud(options?: {
       };
     }
 
+    const uid = user.uid;
+    const authRefreshGuard: AuthRefreshGuard = {attempted: false};
     const flushResult = await flushPendingCloudChanges();
     const issueKeys = new Set<string>(flushResult.quarantinedKeys);
     const recordSyncIssueOnce = (alert: Omit<SyncIssueAlert, 'detectedAt'>) => {
@@ -3511,7 +3643,6 @@ export async function syncAllWithCloud(options?: {
       issueKeys.add(alert.key);
     };
 
-    const uid = user.uid;
     const syncStartedAt = Date.now();
     const includeOlderTx = Boolean(options?.includeOlderTransactions);
     const txCutoffMs = syncStartedAt - FULL_SYNC_TX_LOOKBACK_MS;
@@ -3869,15 +4000,21 @@ export async function syncAllWithCloud(options?: {
       const batch = writeBatch(db);
       for (const entry of chunk) {
         const payload = buildTransactionPayload(uid, entry.item);
-        if (payload.items.length === 0) {
+        try {
+          validateTransactionPayloadForCloud(entry.item, payload);
+        } catch (validationError) {
+          const diag = buildSyncIssueDiagnostic(
+            validationError,
+            'transaction',
+            'Nota ini belum sesuai format cloud, sehingga belum bisa dikirim. Data lokal tetap aman.',
+          );
           recordSyncIssueOnce({
             key: `transaction:${entry.item.id}`,
             kind: 'transaction',
             itemId: entry.item.id,
             label: `Nota: ${entry.item.id}`,
-            reason:
-              'Daftar item pada nota ini kosong atau tidak lengkap, sehingga belum bisa dikirim ke cloud. Data lokal tetap aman.',
-            detailCode: 'DT-KOSONG',
+            reason: diag.reason,
+            detailCode: diag.detailCode,
             txMeta: extractTxIssueMeta(entry.item),
           });
           continue;
@@ -3902,7 +4039,7 @@ export async function syncAllWithCloud(options?: {
       }
       if (validChunk.length === 0) continue;
       try {
-        await batch.commit();
+        await runWithPermissionRetry(user, authRefreshGuard, () => batch.commit());
         uploadedTxCount += validChunk.length;
         for (const entry of validChunk) {
           dismissSyncIssueAlert(`transaction:${entry.item.id}`, uid);
@@ -3913,7 +4050,9 @@ export async function syncAllWithCloud(options?: {
         }
         for (const entry of validChunk) {
           try {
-            await upsertTransactionDoc(uid, entry.item);
+            await runWithPermissionRetry(user, authRefreshGuard, () =>
+              upsertTransactionDoc(uid, entry.item),
+            );
             uploadedTxCount += 1;
             dismissSyncIssueAlert(`transaction:${entry.item.id}`, uid);
           } catch (itemErr) {
@@ -4055,7 +4194,7 @@ export async function syncAllWithCloud(options?: {
       uploadedTransactions: uploadedTxCount,
       downloadedTransactions: txToDownload.length,
       updatedSettings: settingsToApplyLocally,
-      partialIssuesCount: issueKeys.size,
+      partialIssuesCount: loadSyncIssueAlerts(uid).length,
     };
   })();
 
