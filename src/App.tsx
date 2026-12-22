@@ -1,7 +1,6 @@
 import {
   AlertTriangle,
   Download,
-  Lightbulb,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -39,9 +38,6 @@ const BusinessMonitoringPage = lazy(() =>
   import('./components/BusinessMonitoringPage').then((m) => ({
     default: m.BusinessMonitoringPage,
   })),
-);
-const InsightPage = lazy(() =>
-  import('./pages/InsightPage').then((m) => ({default: m.InsightPage})),
 );
 const LaporanPage = lazy(() =>
   import('./components/LaporanPage').then((m) => ({default: m.LaporanPage})),
@@ -166,28 +162,19 @@ import {
   type BackupReminderInfo,
 } from './utils/storagePersistence';
 
-type TabKey = 'beranda' | 'produk' | 'kasir' | 'laporan' | 'insight' | 'pengaturan' | 'monitoring';
+type TabKey = 'beranda' | 'produk' | 'kasir' | 'laporan' | 'pengaturan' | 'monitoring';
 
 type NavItemDef = {
   key: Exclude<TabKey, 'monitoring'>;
   label: string;
-  iconName: EsefhaIconName | 'insight';
+  iconName: EsefhaIconName;
 };
 
-const BASE_NAV_ITEMS: NavItemDef[] = [
+const NAV_ITEMS: NavItemDef[] = [
   {key: 'beranda', label: 'Beranda', iconName: 'beranda'},
   {key: 'produk', label: 'Produk', iconName: 'produk'},
   {key: 'kasir', label: 'Kasir', iconName: 'kasir'},
   {key: 'laporan', label: 'Laporan', iconName: 'laporan'},
-  {key: 'pengaturan', label: 'Pengaturan', iconName: 'pengaturan'},
-];
-
-const BISNIS_NAV_ITEMS: NavItemDef[] = [
-  {key: 'beranda', label: 'Beranda', iconName: 'beranda'},
-  {key: 'produk', label: 'Produk', iconName: 'produk'},
-  {key: 'kasir', label: 'Kasir', iconName: 'kasir'},
-  {key: 'laporan', label: 'Laporan', iconName: 'laporan'},
-  {key: 'insight', label: 'Insight', iconName: 'insight'},
   {key: 'pengaturan', label: 'Pengaturan', iconName: 'pengaturan'},
 ];
 
@@ -2108,13 +2095,7 @@ export default function App() {
   const isStaffSession = activeCashier.role === 'staff';
   const canAccessInsight =
     Boolean(firebaseUser) && trialStatus.accountTier === 'bisnis' && !isStaffSession;
-  const visibleNavItems = canAccessInsight ? BISNIS_NAV_ITEMS : BASE_NAV_ITEMS;
-
-  useEffect(() => {
-    if (activeTab === 'insight' && !canAccessInsight) {
-      setActiveTab('beranda');
-    }
-  }, [activeTab, canAccessInsight]);
+  const visibleNavItems = NAV_ITEMS;
 
   const activeNav =
     activeTab === 'monitoring'
@@ -2133,7 +2114,6 @@ export default function App() {
       ? 'max-w-6xl min-[1024px]:max-w-[1380px]'
       : activeTab === 'beranda' ||
           activeTab === 'laporan' ||
-          activeTab === 'insight' ||
           activeTab === 'monitoring'
         ? 'max-w-6xl'
         : 'max-w-4xl';
@@ -2297,20 +2277,16 @@ export default function App() {
                   isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5 text-left'
                 } ${buttonStyleClass}`}
               >
-                {item.iconName === 'insight' ? (
-                  <Lightbulb className="w-5 h-5 shrink-0" aria-hidden={true} />
-                ) : (
-                  <EsefhaIcon
-                    name={item.iconName}
-                    variant={isActive ? 'active' : 'inactive'}
-                    size={20}
-                    secondaryColor={
-                      isActive && !isKasir ? 'var(--color-accent-secondary)' : undefined
-                    }
-                    className="w-5 h-5 shrink-0"
-                    aria-hidden={true}
-                  />
-                )}
+                <EsefhaIcon
+                  name={item.iconName}
+                  variant={isActive ? 'active' : 'inactive'}
+                  size={20}
+                  secondaryColor={
+                    isActive && !isKasir ? 'var(--color-accent-secondary)' : undefined
+                  }
+                  className="w-5 h-5 shrink-0"
+                  aria-hidden={true}
+                />
                 {!isSidebarCollapsed && (
                   <span className="text-sm leading-none whitespace-nowrap truncate">
                     {item.label}
@@ -2723,8 +2699,10 @@ export default function App() {
                 onOpenInsightTeam={
                   canAccessInsight
                     ? () => {
-                        setInsightSubTabRequest({tab: 'tim', nonce: Date.now()});
-                        setActiveTab('insight');
+                        const nonce = Date.now();
+                        setInsightSubTabRequest({tab: 'tim', nonce});
+                        setLaporanSubTabRequest({tab: 'insight', nonce});
+                        setActiveTab('laporan');
                       }
                     : undefined
                 }
@@ -2763,6 +2741,8 @@ export default function App() {
                   dataRefreshNonce={dataRefreshNonce}
                   subTabRequest={laporanSubTabRequest}
                   onConsumeSubTabRequest={() => setLaporanSubTabRequest(null)}
+                  insightSubTabRequest={insightSubTabRequest}
+                  onConsumeInsightSubTabRequest={() => setInsightSubTabRequest(null)}
                   onOpenProductsInStock={() => {
                     setOpenInStockProductsNonce((prev) => prev + 1);
                     setActiveTab('produk');
@@ -2771,23 +2751,6 @@ export default function App() {
                     setStockViewRequest({view: 'stock_in', nonce: Date.now()});
                     setActiveTab('pengaturan');
                   }}
-                  onLoadOlderTransactions={
-                    trialStatus.hasFullAccess && firebaseUser?.emailVerified && isOnline
-                      ? handleLoadOlderTransactions
-                      : undefined
-                  }
-                />
-              </Suspense>
-            )}
-
-            {activeTab === 'insight' && canAccessInsight && (
-              <Suspense fallback={<LazyPageFallback />}>
-                <InsightPage
-                  key={`insight-${cloudSyncRevision}`}
-                  settings={settings}
-                  dataRefreshNonce={dataRefreshNonce}
-                  subTabRequest={insightSubTabRequest}
-                  onConsumeSubTabRequest={() => setInsightSubTabRequest(null)}
                   onRestockProduct={(productId) => {
                     setStockViewRequest({
                       view: 'stock_in',
@@ -2800,6 +2763,11 @@ export default function App() {
                     setEditProductRequest({productId, nonce: Date.now()});
                     setActiveTab('produk');
                   }}
+                  onLoadOlderTransactions={
+                    trialStatus.hasFullAccess && firebaseUser?.emailVerified && isOnline
+                      ? handleLoadOlderTransactions
+                      : undefined
+                  }
                 />
               </Suspense>
             )}
@@ -3030,15 +2998,10 @@ export default function App() {
         aria-label={`Menu utama (${activeNav.label})`}
         className="min-[1024px]:hidden fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line shadow-[0_-2px_10px_rgba(23,43,77,0.04)] pb-safe transition-colors duration-150"
       >
-        <div
-          className={`max-w-4xl mx-auto grid h-16 items-end ${
-            visibleNavItems.length === 6 ? 'grid-cols-6' : 'grid-cols-5'
-          }`}
-        >
+        <div className="max-w-4xl mx-auto grid grid-cols-5 h-16 items-end">
           {visibleNavItems.map((item) => {
             const isActive = activeTab === item.key;
             const isKasir = item.key === 'kasir';
-            const isCompact = visibleNavItems.length === 6;
 
             if (isKasir) {
               return (
@@ -3047,25 +3010,25 @@ export default function App() {
                   type="button"
                   onClick={() => setActiveTab(item.key)}
                   aria-current={isActive ? 'page' : undefined}
-                  className="relative h-16 flex flex-col items-center justify-end pb-1.5 px-0.5 cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="relative h-16 flex flex-col items-center justify-end pb-1.5 px-1 cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <span
-                    className={`absolute -top-4 left-1/2 -translate-x-1/2 w-[50px] h-[50px] sm:w-[54px] sm:h-[54px] rounded-full flex items-center justify-center bg-accent text-accent-fg ring-4 ring-tabbar transition-all duration-150 group-active:scale-95 ${
+                    className={`absolute -top-4 left-1/2 -translate-x-1/2 w-[54px] h-[54px] rounded-full flex items-center justify-center bg-accent text-accent-fg ring-4 ring-tabbar transition-all duration-150 group-active:scale-95 ${
                       isActive
                         ? 'shadow-[0_10px_22px_-4px_color-mix(in_srgb,var(--color-accent)_60%,transparent)] scale-[1.03]'
                         : 'shadow-[0_6px_16px_-4px_rgba(15,23,42,0.32)] group-hover:bg-accent-hover'
                     }`}
                   >
                     <EsefhaIcon
-                      name={item.iconName as EsefhaIconName}
+                      name={item.iconName}
                       variant="active"
-                      size={22}
+                      size={24}
                       className="w-6 h-6"
                       aria-hidden={true}
                     />
                   </span>
                   <span
-                    className={`${isCompact ? 'text-[10px]' : 'text-[11px]'} leading-none whitespace-nowrap ${
+                    className={`text-[11px] leading-none whitespace-nowrap ${
                       isActive ? 'text-accent font-extrabold' : 'text-ink font-bold'
                     }`}
                   >
@@ -3081,7 +3044,7 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab(item.key)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`h-16 min-h-[48px] flex flex-col items-center justify-center gap-1 px-0.5 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
+                className={`h-16 min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
                   isActive ? 'text-accent font-bold' : 'text-muted hover:text-ink font-medium'
                 }`}
               >
@@ -3090,22 +3053,16 @@ export default function App() {
                     isActive ? 'bg-accent-soft text-accent' : 'text-muted'
                   }`}
                 >
-                  {item.iconName === 'insight' ? (
-                    <Lightbulb className="w-5 h-5" aria-hidden={true} />
-                  ) : (
-                    <EsefhaIcon
-                      name={item.iconName}
-                      variant={isActive ? 'active' : 'inactive'}
-                      size={20}
-                      secondaryColor={isActive ? 'var(--color-accent-secondary)' : undefined}
-                      className="w-5 h-5"
-                      aria-hidden={true}
-                    />
-                  )}
+                  <EsefhaIcon
+                    name={item.iconName}
+                    variant={isActive ? 'active' : 'inactive'}
+                    size={20}
+                    secondaryColor={isActive ? 'var(--color-accent-secondary)' : undefined}
+                    className="w-5 h-5"
+                    aria-hidden={true}
+                  />
                 </span>
-                <span
-                  className={`${isCompact ? 'text-[10px] tracking-tight' : 'text-[11px]'} leading-none whitespace-nowrap truncate max-w-full`}
-                >
+                <span className="text-[11px] leading-none whitespace-nowrap truncate max-w-full">
                   {item.label}
                 </span>
               </button>
