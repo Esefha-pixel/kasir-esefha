@@ -13,9 +13,13 @@ interface LaporanPageProps {
   displayStyle?: DisplayStylePreference;
   isDesktopView?: boolean;
   activeCashier?: ActiveCashierSession;
+  isBusinessTier?: boolean;
+  ownerUid?: string | null;
   subTabRequest?: {tab: LaporanSubTab; nonce: number} | null;
   onConsumeSubTabRequest?: () => void;
   onLoadOlderTransactions?: () => Promise<number>;
+  onOpenProductsInStock?: () => void;
+  onOpenRestock?: () => void;
 }
 
 export const LaporanPage: React.FC<LaporanPageProps> = ({
@@ -23,14 +27,22 @@ export const LaporanPage: React.FC<LaporanPageProps> = ({
   displayStyle = 'nyaman',
   isDesktopView = false,
   activeCashier,
+  isBusinessTier = false,
+  ownerUid = null,
   subTabRequest = null,
   onConsumeSubTabRequest,
   onLoadOlderTransactions,
+  onOpenProductsInStock,
+  onOpenRestock,
 }) => {
   const isStaffSession = activeCashier?.role === 'staff';
   const [subTab, setSubTab] = useState<LaporanSubTab>(() =>
     subTabRequest ? subTabRequest.tab : isStaffSession ? 'riwayat' : 'laporan',
   );
+  const [historyDateRequest, setHistoryDateRequest] = useState<{
+    mode: 'semua' | 'hari_ini' | '7_hari';
+    nonce: number;
+  } | null>(null);
 
   useEffect(() => {
     if (subTabRequest && subTabRequest.nonce > 0) {
@@ -80,7 +92,17 @@ export const LaporanPage: React.FC<LaporanPageProps> = ({
 
       <div key={subTab} className="animate-module-transition">
         {subTab === 'laporan' ? (
-          <ReportsPage displayStyle={displayStyle} />
+          <ReportsPage
+            displayStyle={displayStyle}
+            isBusinessTier={isBusinessTier}
+            ownerUid={ownerUid}
+            onOpenHistory={(mode = 'semua') => {
+              setHistoryDateRequest({mode, nonce: Date.now()});
+              setSubTab('riwayat');
+            }}
+            onOpenProductsInStock={onOpenProductsInStock}
+            onOpenRestock={onOpenRestock}
+          />
         ) : (
           <HistoryPage
             settings={settings}
@@ -88,6 +110,8 @@ export const LaporanPage: React.FC<LaporanPageProps> = ({
             isDesktopView={isDesktopView}
             activeCashier={activeCashier}
             onLoadOlderTransactions={onLoadOlderTransactions}
+            dateModeRequest={historyDateRequest}
+            onConsumeDateModeRequest={() => setHistoryDateRequest(null)}
           />
         )}
       </div>

@@ -38,6 +38,8 @@ interface HistoryPageProps {
   isDesktopView?: boolean;
   activeCashier?: ActiveCashierSession;
   onLoadOlderTransactions?: () => Promise<number>;
+  dateModeRequest?: {mode: 'semua' | 'hari_ini' | '7_hari'; nonce: number} | null;
+  onConsumeDateModeRequest?: () => void;
 }
 
 type DateFilterMode = 'semua' | 'hari_ini' | '7_hari' | 'tanggal';
@@ -112,6 +114,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   isDesktopView = false,
   activeCashier,
   onLoadOlderTransactions,
+  dateModeRequest,
+  onConsumeDateModeRequest,
 }) => {
   const canViewCashier = activeCashier?.role !== 'staff';
 
@@ -134,6 +138,12 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   const cancelingLockRef = useRef(false);
 
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!dateModeRequest) return;
+    setDateMode(dateModeRequest.mode);
+    onConsumeDateModeRequest?.();
+  }, [dateModeRequest, onConsumeDateModeRequest]);
 
   const handleLoadOlder = async () => {
     if (!onLoadOlderTransactions || isLoadingOlder) return;

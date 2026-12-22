@@ -41,6 +41,10 @@ interface ProductsPageProps {
   activeCashier?: ActiveCashierSession;
   initialOpenAddNonce?: number;
   onInitialAddHandled?: () => void;
+  initialInStockOnlyNonce?: number;
+  onInitialInStockHandled?: () => void;
+  initialEditProductRequest?: {productId: string; nonce: number} | null;
+  onInitialEditHandled?: () => void;
   isTrialExpired?: boolean;
   isDemoMode?: boolean;
   onOpenDemoLimit?: (reason: 'transaction' | 'product') => void;
@@ -127,6 +131,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   activeCashier,
   initialOpenAddNonce = 0,
   onInitialAddHandled,
+  initialInStockOnlyNonce = 0,
+  onInitialInStockHandled,
+  initialEditProductRequest = null,
+  onInitialEditHandled,
   isTrialExpired = false,
   isDemoMode = false,
   onOpenDemoLimit,
@@ -138,6 +146,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<FilterType>('semua');
+  const [inStockOnly, setInStockOnly] = useState(false);
   const [sortField, setSortField] = useState<ProductSortField>('default');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
@@ -188,6 +197,43 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     }
   }, [initialOpenAddNonce, onInitialAddHandled]);
 
+  useEffect(() => {
+    if (initialInStockOnlyNonce > 0) {
+      setFilterType('produk');
+      setInStockOnly(true);
+      setSearchQuery('');
+      onInitialInStockHandled?.();
+    }
+  }, [initialInStockOnlyNonce, onInitialInStockHandled]);
+
+  useEffect(() => {
+    if (!initialEditProductRequest || initialEditProductRequest.nonce <= 0 || isLoading) return;
+    const found = products.find((p) => p.id === initialEditProductRequest.productId);
+    if (found) {
+      setForm({
+        id: found.id,
+        jenis: found.jenis,
+        nama: found.nama,
+        kode: found.kode ?? '',
+        barcode: found.barcode ?? '',
+        favorit: found.favorit === true,
+        hargaJual: String(found.hargaJual),
+        hargaModal: found.hargaModal !== null ? String(found.hargaModal) : '',
+        kategori: found.kategori,
+        satuan: found.satuan,
+        stok: found.stok !== null ? String(found.stok) : '',
+        stokMinimum:
+          found.stokMinimum !== undefined && found.stokMinimum !== null
+            ? String(found.stokMinimum)
+            : '',
+      });
+      setFormError(null);
+      setFeedback(null);
+      setIsFormOpen(true);
+    }
+    onInitialEditHandled?.();
+  }, [initialEditProductRequest, isLoading, products, onInitialEditHandled]);
+
   // ResizeObserver dipindahkan ke bawah setelah sortedProducts agar tidak memakai variabel sebelum deklarasi.
 
   const categorySuggestions = useMemo(() => {
@@ -216,6 +262,9 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       if (filterType !== 'semua' && item.jenis !== filterType) {
         continue;
       }
+      if (inStockOnly && (item.jenis !== 'produk' || typeof item.stok !== 'number' || item.stok <= 0)) {
+        continue;
+      }
       if (q) {
         const hit =
           entry.namaLower.includes(q) ||
@@ -228,7 +277,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       matched.push(item);
     }
     return matched;
-  }, [searchableProducts, filterType, searchQuery]);
+  }, [searchableProducts, filterType, inStockOnly, searchQuery]);
 
   useEffect(() => {
     if (!canViewCost && sortField === 'hargaModal') {
@@ -671,6 +720,19 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           </p>
         )}
       </div>
+
+      {inStockOnly && (
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-accent-soft border border-accent/25 px-3 py-2 text-xs text-accent-soft-fg">
+          <span className="font-semibold">Menampilkan produk yang masih ada stok (stok &gt; 0)</span>
+          <button
+            type="button"
+            onClick={() => setInStockOnly(false)}
+            className="font-bold underline hover:opacity-80 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Tampilkan semua
+          </button>
+        </div>
+      )}
 
       {feedback && (
         <div

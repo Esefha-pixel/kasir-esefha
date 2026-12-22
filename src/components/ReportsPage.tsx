@@ -2,6 +2,8 @@ import {
   AlertCircle,
   Banknote,
   Calendar,
+  CheckCircle2,
+  Download,
   Landmark,
   QrCode,
   ReceiptText,
@@ -9,8 +11,14 @@ import {
 } from 'lucide-react';
 import React, {useEffect, useMemo, useState} from 'react';
 import {
+  loadProducts,
+  loadShifts,
+  loadStockMovements,
   loadTransactions,
   type PaymentMethod,
+  type ProductItem,
+  type ShiftRecord,
+  type StockMovementItem,
   type TransactionRecord,
 } from '../db/indexedDb';
 import {
@@ -20,10 +28,22 @@ import {
   type StockReviewAlert,
 } from '../db/firebaseSync';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
+import {hitungPengeluaranLain, hitungProdukTidakLaku} from '../utils/insight';
+import {
+  downloadLaporanCsv,
+  hitungLabaBersih,
+  loadOpex,
+  totalOpexBulanan,
+} from '../utils/opexAndExport';
 import type {DisplayStylePreference} from '../utils/displayPreferences';
 
 interface ReportsPageProps {
   displayStyle?: DisplayStylePreference;
+  isBusinessTier?: boolean;
+  ownerUid?: string | null;
+  onOpenHistory?: (dateMode?: 'semua' | 'hari_ini' | '7_hari') => void;
+  onOpenProductsInStock?: () => void;
+  onOpenRestock?: () => void;
 }
 
 type ReportPeriod = 'hari_ini' | '7_hari' | 'bulan_ini' | 'rentang';
@@ -185,9 +205,19 @@ function buildSalesChartBuckets(
   return buckets;
 }
 
-export const ReportsPage: React.FC<ReportsPageProps> = ({displayStyle = 'nyaman'}) => {
+export const ReportsPage: React.FC<ReportsPageProps> = ({
+  displayStyle = 'nyaman',
+  isBusinessTier = false,
+  ownerUid = null,
+  onOpenHistory,
+  onOpenProductsInStock,
+  onOpenRestock,
+}) => {
   void displayStyle;
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
+  const [products, setProducts] = useState<ProductItem[]>([]);
+  const [stockMovements, setStockMovements] = useState<StockMovementItem[]>([]);
+  const [shifts, setShifts] = useState<ShiftRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const [period, setPeriod] = useState<ReportPeriod>('hari_ini');
@@ -204,10 +234,18 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({displayStyle = 'nyaman'
 
   useEffect(() => {
     let active = true;
-    loadTransactions()
-      .then((rows) => {
+    Promise.all([
+      loadTransactions(),
+      loadProducts(),
+      loadStockMovements(),
+      loadShifts(),
+    ])
+      .then(([txRows, prodRows, moveRows, shiftRows]) => {
         if (!active) return;
-        setTransactions(rows);
+        setTransactions(txRows);
+        setProducts(prodRows);
+        setStockMovements(moveRows);
+        setShifts(shiftRows);
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -419,6 +457,56 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({displayStyle = 'nyaman'
     return Math.max(1, maxVal);
   }, [report.chartBuckets]);
 
+  const pengeluaranLain = useMemo(() => {
+    if (!periodRange.isRangeValid) {
+      return {
+        diskon: 0,
+        batal: 0,
+        rusak: 0,
+        kasTidakPas: 0,
+        total: 0,
+        rincian: {
+          jumlahDiskon: 0,
+          jumlahBatal: 0,
+          jumlahRusak: 0,
+          jumlahKasTidakPas: 0,
+        },
+      };
+    }
+    return hitungPengeluaranLain(
+      transactions,
+      stockMovements,
+      shifts,
+      {dariMs: periodRange.start, sampaiMs: periodRange.end},
+      products,
+    );
+  }, [transactions, stockMovements, shifts, periodRange, products]);
+
+  const produkTidakLaku = useMemo(
+    () => hitungProdukTidakLaku(products, transactions, 30),
+    [products, transactions],
+  );
+
+  const periodTransactions = useMemo(() => {
+    if (!periodRange.isRangeValid) return [];
+    return transactions.filter(
+      (tx) => tx.createdAt >= periodRange.start && tx.createdAt <= periodRange.end,
+    );
+  }, [transactions, periodRange]);
+
+  const opexBulanan = useMemo(() => {
+    if (!isBusinessTier) return 0;
+    return totalOpexBulanan(loadOpex(ownerUid));
+  }, [isBusinessTier, ownerUid]);
+
+  const labaBersihInfo = useMemo(
+    () => hitungLabaBersih(report.labaKotor, opexBulanan, report.omzet),
+    [report.labaKotor, opexBulanan, report.omzet],
+  );
+
+  const historyDateModeForPeriod: 'semua' | 'hari_ini' | '7_hari' =
+    period === 'hari_ini' ? 'hari_ini' : period === '7_hari' ? '7_hari' : 'semua';
+
   if (isLoading) {
     return <div className="font-kasir py-16 text-center text-sm text-muted">Memuat laporan...</div>;
   }
@@ -523,11 +611,24 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({displayStyle = 'nyaman'
             <Calendar className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
             <span className="truncate">Periode: {periodRange.label}</span>
           </div>
-          {report.canceledCount > 0 && (
-            <span className="font-kasir-num text-muted text-right">
-              {report.canceledCount} batal tidak dihitung
-            </span>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {report.canceledCount > 0 && (
+              <span className="font-kasir-num text-muted text-right">
+                {report.canceledCount} batal tidak dihitung
+              </span>
+            )}
+            {isBusinessTier && (
+              <button
+                type="button"
+                onClick={() => downloadLaporanCsv(periodTransactions)}
+                disabled={periodTransactions.length === 0}
+                className="min-h-[34px] rounded-lg border border-line bg-surface-subtle px-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-ink hover:border-accent/45 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />
+                <span>Export CSV</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {period === 'rentang' && (
@@ -813,6 +914,33 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({displayStyle = 'nyaman'
                   {formatRupiah(report.labaKotor)}
                 </span>
               </div>
+
+              {isBusinessTier &&
+                (opexBulanan > 0 ? (
+                  <>
+                    <div className="pt-1.5 border-t border-dashed border-line flex items-center justify-between text-muted">
+                      <span>Biaya operasional bulan ini</span>
+                      <span className="font-kasir-num text-right font-semibold text-ink tabular-nums">
+                        -{formatRupiah(opexBulanan)}
+                      </span>
+                    </div>
+                    <div className="pt-1.5 flex items-center justify-between text-base font-bold">
+                      <span className="text-ink">LABA BERSIH</span>
+                      <span
+                        className={`font-kasir-num text-right text-lg tabular-nums ${
+                          labaBersihInfo.labaBersih < 0 ? 'text-danger-fg' : 'text-ok-fg'
+                        }`}
+                      >
+                        {formatRupiah(labaBersihInfo.labaBersih)} (
+                        {labaBersihInfo.persenMargin.toFixed(1).replace('.', ',')}%)
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <p className="pt-1.5 border-t border-dashed border-line text-xs text-muted">
+                    Isi biaya operasional di Pengaturan untuk lihat laba bersih.
+                  </p>
+                ))}
             </div>
 
             {report.missingCostItems.length > 0 && (
@@ -827,6 +955,157 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({displayStyle = 'nyaman'
                   </p>
                 </div>
               </div>
+            )}
+          </section>
+
+          <section className="rounded-2xl bg-surface border border-line ui-card-pad space-y-3 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                  Pengeluaran Lain
+                </h2>
+                <p className="text-xs text-muted mt-0.5">Uang keluar selain stok barang</p>
+              </div>
+              {onOpenHistory && (
+                <button
+                  type="button"
+                  onClick={() => onOpenHistory(historyDateModeForPeriod)}
+                  className="min-h-[36px] px-3 rounded-xl border border-line bg-surface-subtle text-xs font-bold text-ink hover:border-accent/45 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  Lihat detail
+                </button>
+              )}
+            </div>
+
+            <div className="border-t border-b border-dashed border-line divide-y divide-line/60 text-sm">
+              {(
+                [
+                  {
+                    key: 'diskon',
+                    label: 'Potongan harga',
+                    amount: pengeluaranLain.diskon,
+                    countText: `${pengeluaranLain.rincian.jumlahDiskon.toLocaleString('id-ID')} transaksi`,
+                  },
+                  {
+                    key: 'batal',
+                    label: 'Transaksi batal',
+                    amount: pengeluaranLain.batal,
+                    countText: `${pengeluaranLain.rincian.jumlahBatal.toLocaleString('id-ID')} transaksi`,
+                    note: pengeluaranLain.rincian.alasanBatalTerbanyak
+                      ? `Alasan terbanyak: ${pengeluaranLain.rincian.alasanBatalTerbanyak}`
+                      : undefined,
+                  },
+                  {
+                    key: 'rusak',
+                    label: 'Barang rusak',
+                    amount: pengeluaranLain.rusak,
+                    countText: `${pengeluaranLain.rincian.jumlahRusak.toLocaleString('id-ID')} catatan`,
+                  },
+                  {
+                    key: 'kas',
+                    label: 'Kas tidak pas',
+                    amount: pengeluaranLain.kasTidakPas,
+                    countText: `${pengeluaranLain.rincian.jumlahKasTidakPas.toLocaleString('id-ID')} shift`,
+                  },
+                ] as const
+              ).map((row) => (
+                <div
+                  key={row.key}
+                  className="py-2.5 flex items-start justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink">{row.label}</p>
+                    <p className="font-kasir-num text-xs text-muted">
+                      {row.countText}
+                      {'note' in row && row.note ? ` · ${row.note}` : ''}
+                    </p>
+                  </div>
+                  <span className="font-kasir-num text-right font-bold text-ink whitespace-nowrap shrink-0 tabular-nums">
+                    {formatRupiah(row.amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-3 text-base font-bold">
+                <span className="text-ink">Total</span>
+                <span className="font-kasir-num text-right text-ink tabular-nums">
+                  {formatRupiah(pengeluaranLain.total)}
+                </span>
+              </div>
+              <p className="text-xs text-muted">
+                Catat ini supaya tahu uang keluar selain beli stok.
+              </p>
+            </div>
+          </section>
+
+          <section className="rounded-2xl bg-surface border border-line ui-card-pad space-y-3 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                  Produk tidak laku 30 hari
+                </h2>
+                <p className="text-xs text-muted mt-0.5">
+                  Produk yang masih ada stoknya tapi belum terjual dalam 30 hari terakhir.
+                </p>
+              </div>
+              {onOpenProductsInStock && (
+                <button
+                  type="button"
+                  onClick={onOpenProductsInStock}
+                  className="min-h-[36px] px-3 rounded-xl border border-line bg-surface-subtle text-xs font-bold text-ink hover:border-accent/45 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  Lihat semua
+                </button>
+              )}
+            </div>
+
+            {produkTidakLaku.length === 0 ? (
+              <div className="rounded-xl bg-ok-bg border border-ok-line p-3.5 flex items-center gap-2.5 text-ok-fg text-sm font-semibold">
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Bagus! Semua produkmu bergerak.</span>
+              </div>
+            ) : (
+              <ul className="border-t border-line divide-y divide-line">
+                {produkTidakLaku.slice(0, 5).map(({produk, modalTertanam, hariTerakhirJual}) => (
+                  <li
+                    key={produk.id}
+                    className="py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-sm"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-ink truncate">{produk.nama}</p>
+                      <p className="font-kasir-num text-xs text-muted mt-0.5">
+                        Sisa {produk.stok} {produk.satuan || 'item'} ·{' '}
+                        {hariTerakhirJual !== null
+                          ? `Terakhir terjual ${hariTerakhirJual} hari lalu`
+                          : 'Belum pernah terjual'}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="inline-flex items-center rounded-lg border border-warn-line bg-warn-bg px-2.5 py-1 font-kasir-num text-xs font-bold text-warn-fg whitespace-nowrap">
+                        Modal: {formatRupiah(modalTertanam)}
+                      </span>
+                      {onOpenRestock && (
+                        <button
+                          type="button"
+                          onClick={onOpenRestock}
+                          className="min-h-[36px] px-3 rounded-lg border border-line bg-surface text-xs font-bold text-ink hover:bg-surface-subtle whitespace-nowrap cursor-pointer transition-colors"
+                        >
+                          Restok
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {produkTidakLaku.length > 5 && (
+              <p className="text-xs text-muted">
+                +{produkTidakLaku.length - 5} produk lainnya belum terjual dalam 30 hari.
+              </p>
             )}
           </section>
 

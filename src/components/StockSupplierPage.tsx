@@ -48,6 +48,8 @@ interface StockSupplierPageProps {
   initialView: StockSupplierView;
   onBack: () => void;
   storeName?: string;
+  initialStockInProductId?: string | null;
+  onInitialStockInConsumed?: () => void;
 }
 
 type MovementFilter = 'semua' | 'masuk' | 'keluar' | 'opname' | 'penjualan';
@@ -187,6 +189,8 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
   initialView,
   onBack,
   storeName = 'MejaNota',
+  initialStockInProductId = null,
+  onInitialStockInConsumed,
 }) => {
   const [activeView, setActiveView] = useState<StockSupplierView>(initialView);
   const [products, setProducts] = useState<ProductItem[]>([]);
@@ -262,6 +266,31 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
   useEffect(() => {
     void refreshAll();
   }, [refreshAll]);
+
+  useEffect(() => {
+    if (!initialStockInProductId || isLoading) return;
+    const found = products.find((p) => p.id === initialStockInProductId);
+    if (found) {
+      setActiveView('stock_in');
+      setInLines((prev) => {
+        if (prev.some((l) => l.productId === found.id)) return prev;
+        return [
+          ...prev,
+          {
+            productId: found.id,
+            nama: found.nama,
+            satuan: found.satuan || 'pcs',
+            stokSekarang: found.stok ?? 0,
+            hargaModalLama: found.hargaModal,
+            qty: '1',
+            hargaModalBaru: found.hargaModal !== null ? String(found.hargaModal) : '',
+            hppMode: 'average',
+          },
+        ];
+      });
+    }
+    onInitialStockInConsumed?.();
+  }, [initialStockInProductId, isLoading, products, onInitialStockInConsumed]);
 
   const lowStockProducts = useMemo(() => {
     return products

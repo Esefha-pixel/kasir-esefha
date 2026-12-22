@@ -2,6 +2,7 @@ import type {User} from 'firebase/auth';
 import {
   AlertTriangle,
   ArrowLeft,
+  Calculator,
   Camera,
   Check,
   CheckCircle2,
@@ -55,6 +56,7 @@ import {
   type ValidatedBackupPreview,
 } from '../utils/backup';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
+import {loadOpex, saveOpex, totalOpexBulanan} from '../utils/opexAndExport';
 import {
   resizeHeaderBannerFile,
   resizeLoginBgFile,
@@ -158,6 +160,7 @@ interface SettingsPageProps {
     view: StockSupplierView;
     nonce: number;
     returnToBeranda?: boolean;
+    prefillProductId?: string | null;
   } | null;
   onConsumeStockViewRequest?: () => void;
   onReturnToBeranda?: () => void;
@@ -263,6 +266,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   );
   const [activeSection, setActiveSection] = useState<
     | 'profil'
+    | 'operasional'
     | 'branding'
     | 'gaya'
     | 'tema'
@@ -275,10 +279,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     | 'hapus_akun'
     | null
   >(null);
+  const [opexValues, setOpexValues] = useState(() => loadOpex(firebaseUser?.uid ?? null));
+  const [opexFeedback, setOpexFeedback] = useState<string | null>(null);
   const [showLicensePage, setShowLicensePage] = useState(false);
   const [showReceiptSettingsPage, setShowReceiptSettingsPage] = useState(false);
   const [activeStockView, setActiveStockView] = useState<StockSupplierView | null>(null);
   const [returnToBerandaOnStockBack, setReturnToBerandaOnStockBack] = useState(false);
+  const [stockInPrefillProductId, setStockInPrefillProductId] = useState<string | null>(null);
   const [showCustomersModal, setShowCustomersModal] = useState(false);
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocType | null>(null);
@@ -302,6 +309,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const openSection = (
     section:
       | 'profil'
+      | 'operasional'
       | 'branding'
       | 'gaya'
       | 'tema'
@@ -353,6 +361,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setActiveSection(null);
       setActiveStockView(stockViewRequest.view);
       setReturnToBerandaOnStockBack(Boolean(stockViewRequest.returnToBeranda));
+      setStockInPrefillProductId(stockViewRequest.prefillProductId ?? null);
       onConsumeStockViewRequest?.();
     }
   }, [stockViewRequest, onConsumeStockViewRequest]);
@@ -361,6 +370,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     if (!firebaseUser) {
       setIsLegalAgreed(false);
     }
+    setOpexValues(loadOpex(firebaseUser?.uid ?? null));
   }, [firebaseUser]);
 
   useEffect(() => {
@@ -854,10 +864,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <StockSupplierPage
           initialView={activeStockView}
           storeName={settings.namaUsaha}
+          initialStockInProductId={stockInPrefillProductId}
+          onInitialStockInConsumed={() => setStockInPrefillProductId(null)}
           onBack={() => {
             const shouldReturnBeranda = returnToBerandaOnStockBack;
             setActiveStockView(null);
             setReturnToBerandaOnStockBack(false);
+            setStockInPrefillProductId(null);
             if (shouldReturnBeranda) {
               onReturnToBeranda?.();
             }
@@ -876,6 +889,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const canCustomLogo = isRegularActive || hasFullAccess;
   const canCustomBusinessBranding = hasFullAccess;
   const isStaffSession = activeCashier?.role === 'staff';
+  const canUseBisnisOpex =
+    Boolean(firebaseUser) && currentTrialStatus.accountTier === 'bisnis' && !isStaffSession;
+  const currentOpexTotal = totalOpexBulanan(opexValues);
   const isBusinessExpired =
     !isDeveloper &&
     currentTrialStatus.accountTier === 'bisnis' &&
@@ -884,6 +900,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const activeSectionTitleMap: Record<NonNullable<typeof activeSection>, string> = {
     profil: 'Profil Usaha',
+    operasional: 'Biaya Operasional Bulanan',
     branding: 'Branding Header & Login',
     gaya: 'Gaya Tampilan',
     tema: 'Tema & Warna',
@@ -1114,6 +1131,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 iconName: 'pelanggan',
                 onClick: () => setShowCustomersModal(true),
               })}
+              {canUseBisnisOpex &&
+                renderMenuRow({
+                  key: 'operasional',
+                  label: 'Biaya Operasional Bulanan',
+                  value: currentOpexTotal > 0 ? formatRupiah(currentOpexTotal) : 'Belum diisi',
+                  icon: Calculator,
+                  onClick: () => {
+                    setOpexFeedback(null);
+                    setOpexValues(loadOpex(firebaseUser?.uid ?? null));
+                    openSection('operasional');
+                  },
+                })}
               {!isStaffSession &&
                 renderMenuRow({
                   key: 'branding',
@@ -2496,6 +2525,90 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </p>
             )}
           </div>
+        </section>
+      )}
+
+      {activeSection === 'operasional' && canUseBisnisOpex && (
+        <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <div className="px-5 py-4 border-b border-line">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+              Biaya Operasional Bulanan
+            </h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Dipakai untuk menghitung perkiraan laba bersih di halaman Laporan. Data disimpan lokal di perangkat ini.
+            </p>
+          </div>
+          <form
+            className="p-5 space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const saved = saveOpex(firebaseUser?.uid ?? null, {
+                sewa: opexValues.sewa,
+                listrik: opexValues.listrik,
+                gaji: opexValues.gaji,
+                transport: opexValues.transport,
+                lain: opexValues.lain,
+              });
+              setOpexValues(saved);
+              setOpexFeedback('Biaya operasional berhasil disimpan di perangkat ini.');
+            }}
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {(
+                [
+                  {key: 'sewa', label: 'Sewa'},
+                  {key: 'listrik', label: 'Listrik'},
+                  {key: 'gaji', label: 'Gaji'},
+                  {key: 'transport', label: 'Transport'},
+                  {key: 'lain', label: 'Lain-lain'},
+                ] as const
+              ).map((field) => (
+                <div key={field.key} className="space-y-1">
+                  <label
+                    htmlFor={`opex-${field.key}`}
+                    className="block text-xs font-bold text-ink"
+                  >
+                    {field.label} (Rp)
+                  </label>
+                  <input
+                    id={`opex-${field.key}`}
+                    type="number"
+                    min={0}
+                    step={1000}
+                    inputMode="numeric"
+                    value={opexValues[field.key]}
+                    onChange={(e) => {
+                      const num = Math.max(0, Math.round(Number(e.target.value) || 0));
+                      setOpexValues((prev) => ({...prev, [field.key]: num}));
+                      setOpexFeedback(null);
+                    }}
+                    className="w-full min-h-[44px] rounded-xl bg-surface border border-line px-3.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-accent"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl bg-surface-subtle border border-line px-4 py-3 flex items-center justify-between gap-2 text-sm">
+              <span className="font-semibold text-muted">Total per bulan</span>
+              <span className="font-kasir-num font-bold text-ink">
+                {formatRupiah(currentOpexTotal)}
+              </span>
+            </div>
+
+            {opexFeedback && (
+              <div className="rounded-xl bg-ok-bg border border-ok-line px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-ok-fg">
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden={true} />
+                <span>{opexFeedback}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full sm:w-auto min-h-[44px] rounded-xl bg-accent text-accent-fg px-5 text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+            >
+              Simpan Biaya Operasional
+            </button>
+          </form>
         </section>
       )}
 
