@@ -62,12 +62,13 @@ export const LicensePage: React.FC<LicensePageProps> = ({
 
   const isDeveloper = isDeveloperProp || trialStatus.isDeveloper;
   const isBusinessActive = !isDeveloper && trialStatus.isBusinessActive;
-  const isRegularActive = !isDeveloper && trialStatus.isRegularActive && !isBusinessActive;
   const isBusinessExpired =
     !isDeveloper &&
     trialStatus.accountTier === 'bisnis' &&
-    !isBusinessActive &&
-    !trialStatus.isRegularActive;
+    trialStatus.businessExpiresAt !== null &&
+    trialStatus.businessExpiresAt <= Date.now() &&
+    !isBusinessActive;
+  const isRegularActive = !isDeveloper && (trialStatus.isRegularActive || isBusinessExpired);
   const isTrialEnded =
     !isDeveloper && !isBusinessActive && !isRegularActive && trialStatus.isExpired;
   const kodeAkun = getKodeAkun(userUid);
@@ -187,10 +188,10 @@ export const LicensePage: React.FC<LicensePageProps> = ({
     ? 'Developer (Akses penuh semua fitur)'
     : isBusinessActive
       ? `Akun Bisnis aktif (sisa ${Math.max(0, trialDays)} hari)`
-      : isRegularActive
-        ? 'Akun Reguler aktif'
-        : isBusinessExpired
-          ? 'Masa aktif Akun Bisnis berakhir'
+      : isBusinessExpired
+        ? 'Masa aktif Akun Bisnis berakhir (Berfungsi sebagai Akun Reguler)'
+        : isRegularActive
+          ? 'Akun Reguler aktif'
           : isTrialEnded
             ? 'Trial berakhir'
             : isLoggedIn

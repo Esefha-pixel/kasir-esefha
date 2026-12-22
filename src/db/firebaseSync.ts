@@ -1792,7 +1792,9 @@ export function getTrialStatus(): TrialStatusInfo {
   const isDeveloper = !isMismatchedOwner && isDeveloperCached();
   const isBusinessActive =
     accountTier === 'bisnis' && businessExpiresAt !== null && businessExpiresAt > now;
-  const isRegularActive = accountTier === 'reguler' || isLifetimeFlag;
+  const isBusinessExpired =
+    accountTier === 'bisnis' && businessExpiresAt !== null && businessExpiresAt <= now;
+  const isRegularActive = accountTier === 'reguler' || isLifetimeFlag || isBusinessExpired;
   const hasFullAccess = isBusinessActive || isDeveloper;
   const isLifetimeLicensed = isRegularActive || isBusinessActive;
 
@@ -1816,10 +1818,8 @@ export function getTrialStatus(): TrialStatusInfo {
   }
 
   const trialEndsAt = trialStartedAt ? trialStartedAt + FOURTEEN_DAYS_MS : null;
-  const isBusinessExpired =
-    accountTier === 'bisnis' && !isRegularActive && (businessExpiresAt === null || businessExpiresAt <= now);
   const isExpired =
-    isBusinessExpired || (!isLifetimeLicensed && trialEndsAt !== null ? now > trialEndsAt : false);
+    !isRegularActive && trialEndsAt !== null ? now > trialEndsAt : false;
 
   let lockReason: string | null = null;
   if (isClockTampered) {
@@ -1828,8 +1828,6 @@ export function getTrialStatus(): TrialStatusInfo {
   } else if (isOfflineExpired && !isRegularActive) {
     lockReason =
       'Perangkat offline lebih dari 14 hari. Hubungkan internet untuk memverifikasi status akunmu.';
-  } else if (isBusinessExpired) {
-    lockReason = 'Masa aktif Akun Bisnis telah berakhir. Buka halaman Lisensi untuk memperpanjang.';
   } else if (isExpired) {
     lockReason = 'Masa trial berakhir. Buka halaman Lisensi untuk mengaktifkan Akun Reguler atau Akun Bisnis.';
   }

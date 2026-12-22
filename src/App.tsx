@@ -885,7 +885,7 @@ export default function App() {
         const isBisnisOrDeveloper =
           latestStatus.hasFullAccess ||
           adminAllowed ||
-          latestStatus.accountTier === 'bisnis';
+          latestStatus.isBusinessActive;
 
         if (isDesktopPlatform() && !isBisnisOrDeveloper) {
           await rejectNonBusinessDesktopSession(
@@ -1227,7 +1227,7 @@ export default function App() {
       const isBisnisOrDeveloper =
         latestStatus.hasFullAccess ||
         adminAllowed ||
-        latestStatus.accountTier === 'bisnis';
+        latestStatus.isBusinessActive;
 
       if (isDesktopPlatform() && !isBisnisOrDeveloper) {
         await rejectNonBusinessDesktopSession(
@@ -1412,7 +1412,7 @@ export default function App() {
             const isBisnisOrDevCached =
               cachedTrial.hasFullAccess ||
               adminAllowed ||
-              cachedTrial.accountTier === 'bisnis';
+              cachedTrial.isBusinessActive;
             if (isDesktopPlatform() && !isBisnisOrDevCached) {
               await rejectNonBusinessDesktopSession(
                 user.uid,
