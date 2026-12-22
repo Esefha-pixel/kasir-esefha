@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Banknote,
   Camera,
+  ChevronLeft,
   ChevronRight,
   ChevronUp,
   Landmark,
@@ -20,6 +21,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import {createPortal} from 'react-dom';
 import {
   createTransaction,
   createTransactionId,
@@ -158,6 +160,8 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   const [editingQtyValue, setEditingQtyValue] = useState('');
 
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
+  const [mobileStep, setMobileStep] = useState<'cart' | 'payment'>('cart');
+  const [mobileDiscountOpen, setMobileDiscountOpen] = useState(false);
   const [discountMode, setDiscountMode] = useState<DiscountMode>('rp');
   const [discountInput, setDiscountInput] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('tunai');
@@ -178,6 +182,21 @@ export const CashierPage: React.FC<CashierPageProps> = ({
       setTxId(createTransactionId());
     }
   }, [isActive, isSubmitting, completedTx, cart.length, txId]);
+
+  useEffect(() => {
+    if (!isPaymentOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isPaymentOpen]);
+
+  useEffect(() => {
+    if (cart.length === 0 && mobileStep === 'payment') {
+      setMobileStep('cart');
+    }
+  }, [cart.length, mobileStep]);
   const [activeShift, setActiveShift] = useState<ShiftRecord | null>(null);
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerRecord | null>(null);
@@ -754,6 +773,8 @@ export const CashierPage: React.FC<CashierPageProps> = ({
       setCashInput('');
       setPaymentMethod('tunai');
       setIsPaymentOpen(false);
+      setMobileStep('cart');
+      setMobileDiscountOpen(false);
       setEditingQtyId(null);
       setTxId(createTransactionId());
       await refreshData();
@@ -801,32 +822,60 @@ export const CashierPage: React.FC<CashierPageProps> = ({
 
   const renderPaymentPanel = (variant: 'mobile' | 'desktop') => {
     const isDesktop = variant === 'desktop';
+    const isMobileCartStep = !isDesktop && mobileStep === 'cart';
+    const isMobilePaymentStep = !isDesktop && mobileStep === 'payment';
     const discountInputId = isDesktop ? 'kasir-diskon-desktop' : 'kasir-diskon';
     const cashInputId = isDesktop ? 'kasir-uang-tunai-desktop' : 'kasir-uang-tunai';
     const titleId = isDesktop ? 'kasir-receipt-panel-title-desktop' : 'kasir-receipt-panel-title';
 
+    const showCartSection = isDesktop || isMobileCartStep;
+    const showPaymentSection = isDesktop || isMobilePaymentStep;
+
     return (
       <div
         className={`flex flex-col ${
-          isDesktop ? 'min-h-0 max-h-[calc(100dvh-6.25rem)]' : 'w-full max-w-lg max-h-[88dvh]'
+          isDesktop ? 'min-h-0 max-h-[calc(100dvh-6.25rem)]' : 'w-full max-w-lg max-h-[92dvh]'
         }`}
       >
         <div className="receipt-torn-edge shrink-0" aria-hidden="true" />
 
         <div className="flex-1 min-h-0 flex flex-col bg-surface text-ink border-x border-b border-line rounded-b-2xl shadow-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-dashed border-line flex items-center justify-between gap-2 shrink-0">
-            <div className="min-w-0">
-              <h2 id={titleId} className="text-sm font-bold uppercase tracking-wide text-ink">
-                Struk Pembayaran
-              </h2>
-              <p className="font-kasir-num text-[11px] text-muted">{txId}</p>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {detailedCart.length > 0 && (
+          <div className="px-4 py-2.5 border-b border-dashed border-line flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {isMobilePaymentStep && (
                 <button
                   type="button"
-                  onClick={clearCart}
+                  onClick={() => !isSubmitting && setMobileStep('cart')}
+                  aria-label="Kembali ke keranjang"
+                  className="min-h-[44px] min-w-[44px] -ml-2 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle cursor-pointer shrink-0"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+              <div className="min-w-0">
+                <h2 id={titleId} className="text-sm font-bold uppercase tracking-wide text-ink">
+                  {isDesktop
+                    ? 'Struk Pembayaran'
+                    : isMobileCartStep
+                      ? 'Keranjang Belanja'
+                      : 'Pembayaran'}
+                </h2>
+                <p className="font-kasir-num text-[11px] text-muted truncate">
+                  {!isDesktop && detailedCart.length > 0 ? `${totalItemsCount} item · ` : ''}
+                  {txId}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {detailedCart.length > 0 && showCartSection && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearCart();
+                    setMobileStep('cart');
+                    setMobileDiscountOpen(false);
+                  }}
                   disabled={isSubmitting}
                   className="min-h-[44px] rounded-xl px-2.5 text-xs font-bold text-danger-fg hover:bg-danger-bg cursor-pointer"
                 >
@@ -846,7 +895,11 @@ export const CashierPage: React.FC<CashierPageProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 space-y-4">
+          <div
+            className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 ${
+              isDesktop ? 'py-3.5 space-y-4' : 'py-2.5 space-y-3'
+            }`}
+          >
             {errorMessage && (
               <div
                 role="alert"
@@ -914,351 +967,500 @@ export const CashierPage: React.FC<CashierPageProps> = ({
               </div>
             ) : (
               <>
-                <ul className="divide-y divide-dashed divide-line border-b border-dashed border-line pb-1">
-                  {detailedCart.map(({product, qty, unitPrice, lineTotal}) => {
-                    const isEditingThis = editingQtyId === product.id;
-                    const atStockLimit =
-                      product.jenis === 'produk' &&
-                      product.stok !== null &&
-                      qty >= product.stok;
-                    return (
-                      <li key={product.id} className="py-2.5 space-y-1.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-ink truncate">
-                              {product.nama}
-                            </p>
-                            <p className="font-kasir-num text-xs text-muted">
-                              {formatRupiah(unitPrice)}
-                              {product.satuan ? ` / ${product.satuan}` : ''}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => removeItem(product.id)}
-                            aria-label={`Hapus ${product.nama} dari keranjang`}
-                            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-danger-fg cursor-pointer shrink-0"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1">
+                {showCartSection && (
+                  <ul
+                    className={`divide-y divide-dashed divide-line ${
+                      isDesktop ? 'border-b border-dashed border-line pb-1' : ''
+                    }`}
+                  >
+                    {detailedCart.map(({product, qty, unitPrice, lineTotal}) => {
+                      const isEditingThis = editingQtyId === product.id;
+                      const atStockLimit =
+                        product.jenis === 'produk' &&
+                        product.stok !== null &&
+                        qty >= product.stok;
+                      return (
+                        <li
+                          key={product.id}
+                          className={isDesktop ? 'py-2.5 space-y-1.5' : 'py-2 space-y-1'}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold text-ink truncate leading-snug">
+                                {product.nama}
+                              </p>
+                              <p className="font-kasir-num text-xs text-muted leading-tight">
+                                {formatRupiah(unitPrice)}
+                                {product.satuan ? ` / ${product.satuan}` : ''}
+                              </p>
+                            </div>
                             <button
                               type="button"
-                              onClick={() => updateItemQty(product.id, qty - 1)}
-                              aria-label={`Kurangi jumlah ${product.nama}`}
-                              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center border border-line bg-surface-subtle text-ink cursor-pointer"
+                              onClick={() => removeItem(product.id)}
+                              aria-label={`Hapus ${product.nama} dari keranjang`}
+                              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-danger-fg cursor-pointer shrink-0"
                             >
-                              <Minus className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
-                            {isEditingThis ? (
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                value={editingQtyValue}
-                                autoFocus
-                                onFocus={(e) => e.currentTarget.select()}
-                                onChange={(e) =>
-                                  setEditingQtyValue(parseDigitsInput(e.target.value))
-                                }
-                                onBlur={() => commitEditingQty(product.id)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    commitEditingQty(product.id);
-                                  } else if (e.key === 'Escape') {
-                                    setEditingQtyId(null);
-                                  }
-                                }}
-                                aria-label={`Ketik jumlah ${product.nama}`}
-                                className="w-14 min-h-[44px] rounded-xl px-1 bg-field border-2 border-accent text-center font-kasir-num text-sm font-bold text-ink focus:outline-none"
-                              />
-                            ) : (
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1">
                               <button
                                 type="button"
-                                onClick={() => startEditingQty(product.id, qty)}
-                                aria-label={`Ketik jumlah ${product.nama}`}
-                                className="min-w-[44px] min-h-[44px] rounded-xl px-2 border border-line bg-surface text-ink font-kasir-num text-sm font-bold text-center cursor-pointer"
+                                onClick={() => updateItemQty(product.id, qty - 1)}
+                                aria-label={`Kurangi jumlah ${product.nama}`}
+                                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center border border-line bg-surface-subtle text-ink cursor-pointer"
                               >
-                                {qty}
+                                <Minus className="w-3.5 h-3.5" />
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => updateItemQty(product.id, qty + 1)}
-                              disabled={atStockLimit}
-                              aria-label={`Tambah jumlah ${product.nama}`}
-                              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center border border-line bg-surface-subtle text-ink disabled:opacity-40 cursor-pointer"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                            </button>
+                              {isEditingThis ? (
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={editingQtyValue}
+                                  autoFocus
+                                  onFocus={(e) => e.currentTarget.select()}
+                                  onChange={(e) =>
+                                    setEditingQtyValue(parseDigitsInput(e.target.value))
+                                  }
+                                  onBlur={() => commitEditingQty(product.id)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      commitEditingQty(product.id);
+                                    } else if (e.key === 'Escape') {
+                                      setEditingQtyId(null);
+                                    }
+                                  }}
+                                  aria-label={`Ketik jumlah ${product.nama}`}
+                                  className="w-14 min-h-[44px] rounded-xl px-1 bg-field border-2 border-accent text-center font-kasir-num text-sm font-bold text-ink focus:outline-none"
+                                />
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => startEditingQty(product.id, qty)}
+                                  aria-label={`Ketik jumlah ${product.nama}`}
+                                  className="min-w-[44px] min-h-[44px] rounded-xl px-2 border border-line bg-surface text-ink font-kasir-num text-sm font-bold text-center cursor-pointer"
+                                >
+                                  {qty}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => updateItemQty(product.id, qty + 1)}
+                                disabled={atStockLimit}
+                                aria-label={`Tambah jumlah ${product.nama}`}
+                                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center border border-line bg-surface-subtle text-ink disabled:opacity-40 cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            <span className="font-kasir-num text-right text-sm font-bold text-ink">
+                              {formatRupiah(lineTotal)}
+                            </span>
                           </div>
-
-                          <span className="font-kasir-num text-right text-sm font-bold text-ink">
-                            {formatRupiah(lineTotal)}
-                          </span>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-
-                <div className="space-y-1.5">
-                  <span className="block text-xs font-bold uppercase text-muted">
-                    Pelanggan / Member
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsCustomerPickerOpen(true)}
-                      className="flex-1 min-h-[44px] rounded-xl border border-line bg-surface-subtle/60 px-3 flex items-center justify-between gap-2 text-left hover:border-accent/45 transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <EsefhaIcon
-                          name="pelanggan"
-                          variant={selectedCustomer ? 'active' : 'inactive'}
-                          size={18}
-                          className="text-accent shrink-0"
-                          aria-hidden={true}
-                        />
-                        <span className="text-xs sm:text-sm font-semibold text-ink truncate">
-                          {selectedCustomer
-                            ? `${selectedCustomer.nama}${
-                                selectedCustomer.diskonPersen > 0
-                                  ? ` · Diskon ${selectedCustomer.diskonPersen}%`
-                                  : ''
-                              }`
-                            : 'Pelanggan Umum (Pilih Member)'}
-                        </span>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
-                    </button>
-                    {selectedCustomer && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedCustomer(null);
-                          if (
-                            discountMode === 'persen' &&
-                            discountInput === String(selectedCustomer.diskonPersen)
-                          ) {
-                            setDiscountInput('');
-                          }
-                        }}
-                        aria-label="Hapus pelanggan terpilih"
-                        className="min-h-[44px] min-w-[44px] rounded-xl border border-line bg-surface flex items-center justify-center text-muted hover:text-danger-fg cursor-pointer shrink-0"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label htmlFor={discountInputId} className="text-xs font-bold uppercase text-muted">
-                      Diskon
-                    </label>
-                    <div className="inline-flex rounded-xl overflow-hidden border border-line bg-surface-subtle p-0.5 gap-0.5">
-                      {(['rp', 'persen'] as const).map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          onClick={() => {
-                            setDiscountMode(mode);
-                            setDiscountInput('');
-                          }}
-                          className={`min-h-[40px] min-w-[44px] rounded-lg px-3 text-xs font-bold cursor-pointer transition-colors ${
-                            discountMode === mode
-                              ? 'bg-accent text-accent-fg'
-                              : 'text-muted hover:text-ink'
-                          }`}
-                        >
-                          {mode === 'rp' ? 'Rp' : '%'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="relative">
-                    {discountMode === 'rp' && (
-                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted pointer-events-none">
-                        Rp
-                      </span>
-                    )}
-                    <input
-                      id={discountInputId}
-                      type="text"
-                      inputMode="numeric"
-                      value={discountInput}
-                      onChange={(e) => {
-                        const digits = parseDigitsInput(e.target.value);
-                        if (discountMode === 'persen' && digits !== '') {
-                          setDiscountInput(String(Math.min(100, Number(digits))));
-                        } else {
-                          setDiscountInput(digits);
-                        }
-                      }}
-                      placeholder={discountMode === 'rp' ? '0' : '0 - 100'}
-                      className={`w-full min-h-[44px] rounded-xl bg-field border border-line py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent ${
-                        discountMode === 'rp' ? 'pl-9 pr-3.5' : 'pl-3.5 pr-8'
-                      }`}
-                    />
-                    {discountMode === 'persen' && (
-                      <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted pointer-events-none">
-                        %
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="border-t border-b border-dashed border-line py-3 space-y-1.5 text-sm">
-                  <div className="flex items-center justify-between text-muted">
-                    <span>Subtotal</span>
-                    <span className="font-kasir-num text-right font-semibold text-ink">
-                      {formatRupiah(subtotal)}
-                    </span>
-                  </div>
-                  {discountRupiah > 0 && (
-                    <div className="flex items-center justify-between text-muted">
-                      <span>Diskon</span>
-                      <span className="font-kasir-num text-right font-semibold text-danger-fg">
-                        -{formatRupiah(discountRupiah)}
-                      </span>
-                    </div>
-                  )}
-                  <div className="pt-1.5 border-t border-dashed border-line flex items-center justify-between text-base font-bold text-ink">
-                    <span>TOTAL</span>
-                    <span
-                      key={isDesktop ? totalPulseKey : undefined}
-                      className={`font-kasir-num text-right text-xl ${
-                        isDesktop ? 'animate-total-bump' : ''
-                      }`}
-                    >
-                      {formatRupiah(grandTotal)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <span className="block text-xs font-bold uppercase text-muted">
-                    Metode Bayar
-                  </span>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        {key: 'tunai', label: 'Tunai', icon: Banknote},
-                        {key: 'transfer', label: 'Transfer', icon: Landmark},
-                        {key: 'qris', label: 'QRIS', icon: QrCode},
-                      ] as const
-                    ).map((m) => {
-                      const Icon = m.icon;
-                      const active = paymentMethod === m.key;
-                      return (
-                        <button
-                          key={m.key}
-                          type="button"
-                          onClick={() => {
-                            setPaymentMethod(m.key);
-                            setErrorMessage(null);
-                          }}
-                          aria-pressed={active}
-                          className={`min-h-[46px] rounded-xl flex items-center justify-center gap-1.5 border px-2 py-2 text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
-                            active
-                              ? 'bg-accent text-accent-fg border-accent'
-                              : 'bg-surface-subtle border-line text-ink hover:border-accent/40'
-                          }`}
-                        >
-                          <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                          <span>{m.label}</span>
-                        </button>
+                        </li>
                       );
                     })}
-                  </div>
-                </div>
+                  </ul>
+                )}
 
-                {paymentMethod === 'tunai' ? (
-                  <div className="space-y-2.5">
-                    <label
-                      htmlFor={cashInputId}
-                      className="block text-xs font-bold uppercase text-muted"
-                    >
-                      Uang Diterima
-                    </label>
-                    <div className="relative">
-                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted pointer-events-none">
-                        Rp
-                      </span>
-                      <input
-                        id={cashInputId}
-                        type="text"
-                        inputMode="numeric"
-                        value={cashInput}
-                        onChange={(e) => {
-                          setCashInput(parseDigitsInput(e.target.value));
-                          setErrorMessage(null);
-                        }}
-                        placeholder="0"
-                        className="w-full min-h-[48px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-lg font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-4 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCashInput(String(grandTotal));
-                          setErrorMessage(null);
-                        }}
-                        className="ui-btn rounded-xl border border-line bg-surface-subtle text-ink px-1.5 text-xs font-bold hover:border-accent/45 whitespace-nowrap cursor-pointer"
-                      >
-                        Uang Pas
-                      </button>
-                      {QUICK_CASH_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.amount}
-                          type="button"
-                          onClick={() => {
-                            setCashInput(String(opt.amount));
-                            setErrorMessage(null);
-                          }}
-                          className="ui-btn rounded-xl border border-line bg-surface-subtle text-ink px-1.5 font-kasir-num text-xs sm:text-sm font-bold hover:border-accent/45 whitespace-nowrap cursor-pointer"
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {cashInput.trim() !== '' && (
-                      <div
-                        className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between text-sm font-bold ${
-                          isCashInsufficient
-                            ? 'bg-danger-bg text-danger-fg border-danger-line'
-                            : 'bg-ok-bg text-ok-fg border-ok-line'
-                        }`}
-                      >
-                        <span>{isCashInsufficient ? 'Uang Kurang' : 'Kembalian'}</span>
-                        <span className="font-kasir-num text-right text-base">
-                          {formatRupiah(isCashInsufficient ? cashShortfall : cashChange)}
-                        </span>
+                {showPaymentSection && (
+                  <>
+                    {!isDesktop && (
+                      <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 space-y-1">
+                        {discountRupiah > 0 && (
+                          <div className="flex items-center justify-between text-xs text-muted">
+                            <span>
+                              Subtotal ({totalItemsCount} item)
+                            </span>
+                            <span className="font-kasir-num font-semibold text-ink">
+                              {formatRupiah(subtotal)}
+                            </span>
+                          </div>
+                        )}
+                        {discountRupiah > 0 && (
+                          <div className="flex items-center justify-between text-xs text-muted">
+                            <span>Diskon</span>
+                            <span className="font-kasir-num font-semibold text-danger-fg">
+                              -{formatRupiah(discountRupiah)}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold uppercase tracking-wide text-muted">
+                            Total Bayar
+                          </span>
+                          <span className="font-kasir-num text-right text-2xl font-bold text-ink">
+                            {formatRupiah(grandTotal)}
+                          </span>
+                        </div>
                       </div>
                     )}
-                  </div>
-                ) : (
-                  <p className="rounded-xl border border-dashed border-line bg-surface-subtle px-3.5 py-2.5 text-xs leading-relaxed text-muted">
-                    {paymentMethod === 'transfer'
-                      ? `Pastikan dana transfer sebesar ${formatRupiah(grandTotal)} sudah masuk sebelum menyelesaikan transaksi.`
-                      : `Pastikan pembayaran QRIS manual sebesar ${formatRupiah(grandTotal)} sudah berhasil sebelum menyelesaikan transaksi.`}
-                  </p>
+
+                    <div className="space-y-1.5">
+                      {isDesktop && (
+                        <span className="block text-xs font-bold uppercase text-muted">
+                          Pelanggan / Member
+                        </span>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setIsCustomerPickerOpen(true)}
+                          className="flex-1 min-h-[44px] rounded-xl border border-line bg-surface-subtle/60 px-3 flex items-center justify-between gap-2 text-left hover:border-accent/45 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <EsefhaIcon
+                              name="pelanggan"
+                              variant={selectedCustomer ? 'active' : 'inactive'}
+                              size={18}
+                              className="text-accent shrink-0"
+                              aria-hidden={true}
+                            />
+                            <span className="text-xs sm:text-sm font-semibold text-ink truncate">
+                              {selectedCustomer
+                                ? `${selectedCustomer.nama}${
+                                    selectedCustomer.diskonPersen > 0
+                                      ? ` · Diskon ${selectedCustomer.diskonPersen}%`
+                                      : ''
+                                  }`
+                                : 'Pelanggan Umum (Pilih Member)'}
+                            </span>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+                        </button>
+                        {selectedCustomer && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCustomer(null);
+                              if (
+                                discountMode === 'persen' &&
+                                discountInput === String(selectedCustomer.diskonPersen)
+                              ) {
+                                setDiscountInput('');
+                              }
+                            }}
+                            aria-label="Hapus pelanggan terpilih"
+                            className="min-h-[44px] min-w-[44px] rounded-xl border border-line bg-surface flex items-center justify-center text-muted hover:text-danger-fg cursor-pointer shrink-0"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isDesktop ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label htmlFor={discountInputId} className="text-xs font-bold uppercase text-muted">
+                            Diskon
+                          </label>
+                          <div className="inline-flex rounded-xl overflow-hidden border border-line bg-surface-subtle p-0.5 gap-0.5">
+                            {(['rp', 'persen'] as const).map((mode) => (
+                              <button
+                                key={mode}
+                                type="button"
+                                onClick={() => {
+                                  setDiscountMode(mode);
+                                  setDiscountInput('');
+                                }}
+                                className={`min-h-[40px] min-w-[44px] rounded-lg px-3 text-xs font-bold cursor-pointer transition-colors ${
+                                  discountMode === mode
+                                    ? 'bg-accent text-accent-fg'
+                                    : 'text-muted hover:text-ink'
+                                }`}
+                              >
+                                {mode === 'rp' ? 'Rp' : '%'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="relative">
+                          {discountMode === 'rp' && (
+                            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted pointer-events-none">
+                              Rp
+                            </span>
+                          )}
+                          <input
+                            id={discountInputId}
+                            type="text"
+                            inputMode="numeric"
+                            value={discountInput}
+                            onChange={(e) => {
+                              const digits = parseDigitsInput(e.target.value);
+                              if (discountMode === 'persen' && digits !== '') {
+                                setDiscountInput(String(Math.min(100, Number(digits))));
+                              } else {
+                                setDiscountInput(digits);
+                              }
+                            }}
+                            placeholder={discountMode === 'rp' ? '0' : '0 - 100'}
+                            className={`w-full min-h-[44px] rounded-xl bg-field border border-line py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent ${
+                              discountMode === 'rp' ? 'pl-9 pr-3.5' : 'pl-3.5 pr-8'
+                            }`}
+                          />
+                          {discountMode === 'persen' && (
+                            <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted pointer-events-none">
+                              %
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setMobileDiscountOpen((prev) => !prev)}
+                          aria-expanded={mobileDiscountOpen}
+                          className="w-full min-h-[44px] rounded-xl border border-line bg-surface-subtle/60 px-3 flex items-center justify-between gap-2 text-left hover:border-accent/45 transition-colors cursor-pointer"
+                        >
+                          <span className="text-xs font-semibold text-ink">
+                            {discountRupiah > 0
+                              ? `Diskon: -${formatRupiah(discountRupiah)}`
+                              : 'Tambah Diskon (Rp / %)'}
+                          </span>
+                          <span className="text-xs font-bold text-accent shrink-0">
+                            {mobileDiscountOpen ? 'Tutup' : discountRupiah > 0 ? 'Ubah' : 'Atur'}
+                          </span>
+                        </button>
+
+                        {mobileDiscountOpen && (
+                          <div className="flex items-center gap-2">
+                            <div className="inline-flex rounded-xl overflow-hidden border border-line bg-surface-subtle p-0.5 gap-0.5 shrink-0">
+                              {(['rp', 'persen'] as const).map((mode) => (
+                                <button
+                                  key={mode}
+                                  type="button"
+                                  onClick={() => {
+                                    setDiscountMode(mode);
+                                    setDiscountInput('');
+                                  }}
+                                  className={`min-h-[44px] min-w-[44px] rounded-lg px-2.5 text-xs font-bold cursor-pointer transition-colors ${
+                                    discountMode === mode
+                                      ? 'bg-accent text-accent-fg'
+                                      : 'text-muted hover:text-ink'
+                                  }`}
+                                >
+                                  {mode === 'rp' ? 'Rp' : '%'}
+                                </button>
+                              ))}
+                            </div>
+
+                            <div className="relative flex-1 min-w-0">
+                              {discountMode === 'rp' && (
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted pointer-events-none">
+                                  Rp
+                                </span>
+                              )}
+                              <input
+                                id={discountInputId}
+                                type="text"
+                                inputMode="numeric"
+                                value={discountInput}
+                                onChange={(e) => {
+                                  const digits = parseDigitsInput(e.target.value);
+                                  if (discountMode === 'persen' && digits !== '') {
+                                    setDiscountInput(String(Math.min(100, Number(digits))));
+                                  } else {
+                                    setDiscountInput(digits);
+                                  }
+                                }}
+                                placeholder={discountMode === 'rp' ? '0' : '0 - 100'}
+                                className={`w-full min-h-[44px] rounded-xl bg-field border border-line py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent ${
+                                  discountMode === 'rp' ? 'pl-8 pr-3' : 'pl-3 pr-7'
+                                }`}
+                              />
+                              {discountMode === 'persen' && (
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted pointer-events-none">
+                                  %
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {isDesktop && (
+                      <div className="border-t border-b border-dashed border-line py-3 space-y-1.5 text-sm">
+                        <div className="flex items-center justify-between text-muted">
+                          <span>Subtotal</span>
+                          <span className="font-kasir-num text-right font-semibold text-ink">
+                            {formatRupiah(subtotal)}
+                          </span>
+                        </div>
+                        {discountRupiah > 0 && (
+                          <div className="flex items-center justify-between text-muted">
+                            <span>Diskon</span>
+                            <span className="font-kasir-num text-right font-semibold text-danger-fg">
+                              -{formatRupiah(discountRupiah)}
+                            </span>
+                          </div>
+                        )}
+                        <div className="pt-1.5 border-t border-dashed border-line flex items-center justify-between text-base font-bold text-ink">
+                          <span>TOTAL</span>
+                          <span
+                            key={totalPulseKey}
+                            className="font-kasir-num text-right text-xl animate-total-bump"
+                          >
+                            {formatRupiah(grandTotal)}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-bold uppercase text-muted">
+                        Metode Bayar
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            {key: 'tunai', label: 'Tunai', icon: Banknote},
+                            {key: 'transfer', label: 'Transfer', icon: Landmark},
+                            {key: 'qris', label: 'QRIS', icon: QrCode},
+                          ] as const
+                        ).map((m) => {
+                          const Icon = m.icon;
+                          const active = paymentMethod === m.key;
+                          return (
+                            <button
+                              key={m.key}
+                              type="button"
+                              onClick={() => {
+                                setPaymentMethod(m.key);
+                                setErrorMessage(null);
+                              }}
+                              aria-pressed={active}
+                              className={`min-h-[46px] rounded-xl flex items-center justify-center gap-1.5 border px-2 py-2 text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
+                                active
+                                  ? 'bg-accent text-accent-fg border-accent'
+                                  : 'bg-surface-subtle border-line text-ink hover:border-accent/40'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                              <span>{m.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {paymentMethod === 'tunai' ? (
+                      <div className="space-y-2">
+                        <label
+                          htmlFor={cashInputId}
+                          className="block text-xs font-bold uppercase text-muted"
+                        >
+                          Uang Diterima
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted pointer-events-none">
+                            Rp
+                          </span>
+                          <input
+                            id={cashInputId}
+                            type="text"
+                            inputMode="numeric"
+                            value={cashInput}
+                            onChange={(e) => {
+                              setCashInput(parseDigitsInput(e.target.value));
+                              setErrorMessage(null);
+                            }}
+                            placeholder="0"
+                            className="w-full min-h-[48px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-lg font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-4 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCashInput(String(grandTotal));
+                              setErrorMessage(null);
+                            }}
+                            className="ui-btn rounded-xl border border-line bg-surface-subtle text-ink px-1.5 text-xs font-bold hover:border-accent/45 whitespace-nowrap cursor-pointer"
+                          >
+                            Uang Pas
+                          </button>
+                          {QUICK_CASH_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.amount}
+                              type="button"
+                              onClick={() => {
+                                setCashInput(String(opt.amount));
+                                setErrorMessage(null);
+                              }}
+                              className="ui-btn rounded-xl border border-line bg-surface-subtle text-ink px-1.5 font-kasir-num text-xs sm:text-sm font-bold hover:border-accent/45 whitespace-nowrap cursor-pointer"
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        {cashInput.trim() !== '' && (
+                          <div
+                            className={`rounded-xl border px-3.5 py-2 flex items-center justify-between text-sm font-bold ${
+                              isCashInsufficient
+                                ? 'bg-danger-bg text-danger-fg border-danger-line'
+                                : 'bg-ok-bg text-ok-fg border-ok-line'
+                            }`}
+                          >
+                            <span>{isCashInsufficient ? 'Uang Kurang' : 'Kembalian'}</span>
+                            <span className="font-kasir-num text-right text-base">
+                              {formatRupiah(isCashInsufficient ? cashShortfall : cashChange)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="rounded-xl border border-dashed border-line bg-surface-subtle px-3.5 py-2.5 text-xs leading-relaxed text-muted">
+                        {paymentMethod === 'transfer'
+                          ? `Pastikan dana transfer sebesar ${formatRupiah(grandTotal)} sudah masuk sebelum menyelesaikan transaksi.`
+                          : `Pastikan pembayaran QRIS manual sebesar ${formatRupiah(grandTotal)} sudah berhasil sebelum menyelesaikan transaksi.`}
+                      </p>
+                    )}
+                  </>
                 )}
               </>
             )}
           </div>
 
-          {detailedCart.length > 0 && (
-            <div className="p-4 pt-3 pb-safe border-t border-dashed border-line bg-surface shrink-0">
+          {detailedCart.length > 0 && isMobileCartStep && (
+            <div className="px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+14px)] border-t border-dashed border-line bg-surface shrink-0 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="text-muted font-medium">
+                  Total ({totalItemsCount} item)
+                </span>
+                <span className="font-kasir-num text-right text-lg font-bold text-ink">
+                  {formatRupiah(grandTotal)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMessage(null);
+                  setMobileStep('payment');
+                }}
+                className="w-full min-h-[48px] ui-btn-lg rounded-xl bg-accent text-accent-fg text-base font-bold flex items-center justify-center gap-1.5 hover:bg-accent-hover active:scale-[0.99] transition-colors duration-100 cursor-pointer"
+              >
+                <span>Lanjut Bayar</span>
+                <ChevronRight className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          {detailedCart.length > 0 && showPaymentSection && (
+            <div
+              className={`px-4 pt-3 ${
+                isDesktop ? 'pb-4' : 'pb-[calc(env(safe-area-inset-bottom,0px)+14px)]'
+              } border-t border-dashed border-line bg-surface shrink-0`}
+            >
               <button
                 type="button"
                 onClick={handleCheckout}
@@ -1268,7 +1470,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                   detailedCart.length === 0 ||
                   (paymentMethod === 'tunai' && (cashInput.trim() === '' || isCashInsufficient))
                 }
-                className="w-full ui-btn-lg rounded-xl bg-accent text-accent-fg text-base font-bold hover:bg-accent-hover active:scale-[0.99] transition-colors duration-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                className="w-full min-h-[48px] ui-btn-lg rounded-xl bg-accent text-accent-fg text-base font-bold hover:bg-accent-hover active:scale-[0.99] transition-colors duration-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isTrialExpired
                   ? 'Trial Berakhir'
@@ -1714,7 +1916,10 @@ export const CashierPage: React.FC<CashierPageProps> = ({
         <div className="max-w-6xl mx-auto">
           <button
             type="button"
-            onClick={() => setIsPaymentOpen(true)}
+            onClick={() => {
+              setMobileStep('cart');
+              setIsPaymentOpen(true);
+            }}
             className="w-full min-h-[54px] ui-btn-lg rounded-2xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-between gap-3 shadow-[0_8px_20px_-6px_rgba(8,125,235,0.42)] hover:bg-accent-hover active:scale-[0.99] transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <span className="flex items-center gap-3 min-w-0">
@@ -1749,24 +1954,27 @@ export const CashierPage: React.FC<CashierPageProps> = ({
         {renderPaymentPanel('desktop')}
       </aside>
 
-      {/* Receipt-styled upward payment drawer with torn paper top edge (mobile only) */}
-      {isPaymentOpen && (
-        <div
-          className="min-[1024px]:hidden fixed inset-0 z-50 flex items-end justify-center bg-black/55 px-2 sm:px-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="kasir-receipt-panel-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isSubmitting) {
-              setIsPaymentOpen(false);
-            }
-          }}
-        >
-          <div className="animate-sheet-up w-full max-w-lg flex justify-center">
-            {renderPaymentPanel('mobile')}
-          </div>
-        </div>
-      )}
+      {/* Receipt-styled upward payment drawer with torn paper top edge (mobile only, portaled above bottom nav) */}
+      {isPaymentOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="min-[1024px]:hidden fixed inset-0 z-[55] flex items-end justify-center bg-black/55 px-2 sm:px-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="kasir-receipt-panel-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !isSubmitting) {
+                setIsPaymentOpen(false);
+              }
+            }}
+          >
+            <div className="animate-sheet-up w-full max-w-lg flex justify-center">
+              {renderPaymentPanel('mobile')}
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {isScannerOpen && (
         <BarcodeScannerModal
@@ -1779,33 +1987,43 @@ export const CashierPage: React.FC<CashierPageProps> = ({
         />
       )}
 
-      {completedTx && (
-        <ReceiptModal
-          transaction={completedTx}
-          settings={settings}
-          title="Transaksi Berhasil"
-          showSuccessBanner
-          closeLabel="Transaksi Baru"
-          onClose={() => setCompletedTx(null)}
-        />
-      )}
+      {completedTx &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="relative z-[70]">
+            <ReceiptModal
+              transaction={completedTx}
+              settings={settings}
+              title="Transaksi Berhasil"
+              showSuccessBanner
+              closeLabel="Transaksi Baru"
+              onClose={() => setCompletedTx(null)}
+            />
+          </div>,
+          document.body,
+        )}
 
-      {isCustomerPickerOpen && (
-        <CustomersModal
-          mode="pick"
-          selectedCustomerId={selectedCustomer?.id ?? null}
-          onSelectCustomer={(customer) => {
-            setSelectedCustomer(customer);
-            if (customer && customer.diskonPersen > 0) {
-              setDiscountMode('persen');
-              setDiscountInput(String(customer.diskonPersen));
-            } else if (!customer && selectedCustomer && selectedCustomer.diskonPersen > 0) {
-              setDiscountInput('');
-            }
-          }}
-          onClose={() => setIsCustomerPickerOpen(false)}
-        />
-      )}
+      {isCustomerPickerOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="relative z-[70]">
+            <CustomersModal
+              mode="pick"
+              selectedCustomerId={selectedCustomer?.id ?? null}
+              onSelectCustomer={(customer) => {
+                setSelectedCustomer(customer);
+                if (customer && customer.diskonPersen > 0) {
+                  setDiscountMode('persen');
+                  setDiscountInput(String(customer.diskonPersen));
+                } else if (!customer && selectedCustomer && selectedCustomer.diskonPersen > 0) {
+                  setDiscountInput('');
+                }
+              }}
+              onClose={() => setIsCustomerPickerOpen(false)}
+            />
+          </div>,
+          document.body,
+        )}
 
       {isShiftModalOpen && (
         <ShiftModal
