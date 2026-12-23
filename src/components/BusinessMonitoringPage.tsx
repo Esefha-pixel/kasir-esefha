@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
+  ArrowLeft,
   BarChart3,
   Check,
   Copy,
@@ -502,6 +503,147 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
       setIsDeletingStaff(false);
     }
   };
+
+  if (resetTarget) {
+    return (
+      <div className="font-kasir animate-module-transition ui-stack">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => !isResettingPin && setResetTarget(null)}
+            disabled={isResettingPin}
+            aria-label="Kembali"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <KeyRound className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+              Reset PIN Staff
+            </h2>
+            <p className="text-xs text-muted truncate">
+              {resetTarget.displayName} ({resetTarget.username})
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleConfirmResetPin}
+          className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4"
+        >
+          <p className="text-sm text-muted">
+            Buat PIN baru untuk <strong className="text-ink">{resetTarget.displayName}</strong> (
+            {resetTarget.username}).
+          </p>
+          <div>
+            <label htmlFor="reset-pin-input" className="block text-xs font-bold text-ink mb-1">
+              PIN Baru (6 angka)
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="reset-pin-input"
+                type="text"
+                inputMode="numeric"
+                value={resetPinValue}
+                onChange={(e) => setResetPinValue(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                maxLength={6}
+                required
+                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3 text-base font-mono tracking-widest text-ink focus:outline-2 focus:outline-accent"
+              />
+              <button
+                type="button"
+                onClick={() => setResetPinValue(generateRandomPin(6))}
+                className="min-h-[44px] px-3 rounded-xl bg-surface-subtle border border-line text-xs font-bold text-ink cursor-pointer"
+              >
+                Acak
+              </button>
+            </div>
+          </div>
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setResetTarget(null)}
+              disabled={isResettingPin}
+              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isResettingPin}
+              className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+            >
+              {isResettingPin ? 'Menyimpan...' : 'Simpan PIN'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  if (deleteTarget) {
+    return (
+      <div className="font-kasir animate-module-transition ui-stack">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => !isDeletingStaff && setDeleteTarget(null)}
+            disabled={isDeletingStaff}
+            aria-label="Kembali"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <Trash2 className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+              Hapus Akun Staff?
+            </h2>
+            <p className="text-xs text-muted truncate">
+              {deleteTarget.displayName} ({deleteTarget.username})
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
+          <p className="text-sm text-muted leading-relaxed">
+            Akun <strong className="text-ink">{deleteTarget.displayName}</strong> (
+            {deleteTarget.username}) tidak bisa lagi digunakan untuk login shift. Riwayat
+            transaksi lama tetap tersimpan.
+          </p>
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setDeleteTarget(null)}
+              disabled={isDeletingStaff}
+              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleConfirmDeleteStaff()}
+              disabled={isDeletingStaff}
+              className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 disabled:opacity-60 cursor-pointer"
+            >
+              {isDeletingStaff ? 'Menghapus...' : 'Hapus Staff'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="font-kasir space-y-4">
@@ -1103,107 +1245,6 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
               </div>
             )}
           </section>
-        </div>
-      )}
-
-      {/* Reset PIN Modal */}
-      {resetTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <form
-            onSubmit={handleConfirmResetPin}
-            className="w-full max-w-sm rounded-t-2xl sm:rounded-2xl bg-surface border border-line p-5 space-y-4 shadow-xl"
-          >
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-ink">Reset PIN Staff</h3>
-              <p className="text-xs text-muted">
-                Buat PIN baru untuk <strong className="text-ink">{resetTarget.displayName}</strong> (
-                {resetTarget.username}).
-              </p>
-            </div>
-            <div>
-              <label htmlFor="reset-pin-input" className="block text-xs font-bold text-ink mb-1">
-                PIN Baru (6 angka)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="reset-pin-input"
-                  type="text"
-                  inputMode="numeric"
-                  value={resetPinValue}
-                  onChange={(e) => setResetPinValue(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  maxLength={6}
-                  required
-                  className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3 text-base font-mono tracking-widest text-ink focus:outline-2 focus:outline-accent"
-                />
-                <button
-                  type="button"
-                  onClick={() => setResetPinValue(generateRandomPin(6))}
-                  className="min-h-[44px] px-3 rounded-xl bg-surface-subtle border border-line text-xs font-bold text-ink cursor-pointer"
-                >
-                  Acak
-                </button>
-              </div>
-            </div>
-            <div className="flex gap-2 pt-1 pb-safe">
-              <button
-                type="button"
-                onClick={() => setResetTarget(null)}
-                disabled={isResettingPin}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={isResettingPin}
-                className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
-              >
-                {isResettingPin ? 'Menyimpan...' : 'Simpan PIN'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Delete Staff Confirmation Modal */}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-sm rounded-t-2xl sm:rounded-2xl bg-surface border border-line p-5 space-y-4 shadow-xl">
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-ink">Hapus Akun Staff?</h3>
-              <p className="text-xs text-muted leading-relaxed">
-                Akun <strong className="text-ink">{deleteTarget.displayName}</strong> (
-                {deleteTarget.username}) tidak bisa lagi digunakan untuk login shift. Riwayat
-                transaksi lama tetap tersimpan.
-              </p>
-            </div>
-            <div className="flex gap-2 pt-1 pb-safe">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                disabled={isDeletingStaff}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleConfirmDeleteStaff()}
-                disabled={isDeletingStaff}
-                className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 disabled:opacity-60 cursor-pointer"
-              >
-                {isDeletingStaff ? 'Menghapus...' : 'Hapus Staff'}
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>

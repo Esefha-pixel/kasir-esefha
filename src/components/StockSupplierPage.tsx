@@ -622,6 +622,172 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
 
   const meta = VIEW_META[activeView];
 
+  if (showSupplierModal) {
+    return (
+      <div className="font-kasir animate-module-transition ui-stack">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setShowSupplierModal(false)}
+            aria-label="Kembali"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <Truck className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+              {editingSupplierId ? 'Edit Supplier' : 'Tambah Supplier'}
+            </h2>
+            <p className="text-xs text-muted truncate">
+              {editingSupplierId ? 'Perbarui kontak pemasok' : 'Simpan kontak pemasok baru'}
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleSaveSupplier}
+          className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-3.5 text-ink"
+        >
+          <div>
+            <label htmlFor="sup-nama" className="block text-xs font-bold text-ink mb-1">
+              Nama Supplier *
+            </label>
+            <input
+              id="sup-nama"
+              type="text"
+              maxLength={100}
+              value={supNama}
+              onChange={(e) => setSupNama(e.target.value)}
+              placeholder="Contoh: Toko Sembako Berkah"
+              className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm text-ink focus:outline-2 focus:outline-accent"
+            />
+          </div>
+          <div>
+            <label htmlFor="sup-wa" className="block text-xs font-bold text-ink mb-1">
+              Nomor WhatsApp <span className="font-normal text-muted">(opsional)</span>
+            </label>
+            <input
+              id="sup-wa"
+              type="tel"
+              maxLength={30}
+              value={supWa}
+              onChange={(e) => setSupWa(e.target.value)}
+              placeholder="0812xxxxxxxx"
+              className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm font-kasir-num text-ink focus:outline-2 focus:outline-accent"
+            />
+          </div>
+          <div>
+            <label htmlFor="sup-alamat" className="block text-xs font-bold text-ink mb-1">
+              Alamat / Kota <span className="font-normal text-muted">(opsional)</span>
+            </label>
+            <input
+              id="sup-alamat"
+              type="text"
+              maxLength={240}
+              value={supAlamat}
+              onChange={(e) => setSupAlamat(e.target.value)}
+              placeholder="Pasar Induk / Nama Jalan"
+              className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm text-ink focus:outline-2 focus:outline-accent"
+            />
+          </div>
+          <div>
+            <label htmlFor="sup-catatan" className="block text-xs font-bold text-ink mb-1">
+              Catatan Barang Pasokan <span className="font-normal text-muted">(opsional)</span>
+            </label>
+            <textarea
+              id="sup-catatan"
+              rows={2}
+              maxLength={250}
+              value={supCatatan}
+              onChange={(e) => setSupCatatan(e.target.value)}
+              placeholder="Contoh: Minuman botol, kopi sachet, gula pasir"
+              className="w-full rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink focus:outline-2 focus:outline-accent"
+            />
+          </div>
+          {supError && (
+            <p role="alert" className="text-xs font-semibold text-danger-fg">
+              {supError}
+            </p>
+          )}
+          <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowSupplierModal(false)}
+              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingSup}
+              className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+            >
+              {isSavingSup ? 'Menyimpan...' : 'Simpan'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  if (supplierToDelete) {
+    return (
+      <div className="font-kasir animate-module-transition ui-stack">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setSupplierToDelete(null)}
+            aria-label="Kembali"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <Trash2 className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+              Hapus Supplier?
+            </h2>
+            <p className="text-xs text-muted truncate">{supplierToDelete.nama}</p>
+          </div>
+        </div>
+
+        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
+          <p className="text-sm text-muted leading-relaxed">
+            Kontak <strong className="text-ink">{supplierToDelete.nama}</strong> akan dihapus.
+            Riwayat stok masuk sebelumnya tetap tersimpan.
+          </p>
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={() => setSupplierToDelete(null)}
+              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleConfirmDeleteSupplier()}
+              className="flex-1 min-h-[44px] rounded-xl bg-danger-bg border border-danger-line text-danger-fg text-sm font-bold cursor-pointer"
+            >
+              Hapus
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="font-kasir ui-stack">
       <div className="flex items-center gap-3">
@@ -1447,144 +1613,6 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
         </div>
       )}
       </div>
-
-      {/* Supplier Add/Edit Modal */}
-      {showSupplierModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="supplier-modal-title"
-        >
-          <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-line flex items-center justify-between">
-              <h3 id="supplier-modal-title" className="text-base font-bold text-ink">
-                {editingSupplierId ? 'Edit Supplier' : 'Tambah Supplier'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowSupplierModal(false)}
-                aria-label="Tutup"
-                className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveSupplier} className="p-5 space-y-3.5">
-              <div>
-                <label htmlFor="sup-nama" className="block text-xs font-bold text-ink mb-1">
-                  Nama Supplier *
-                </label>
-                <input
-                  id="sup-nama"
-                  type="text"
-                  maxLength={100}
-                  value={supNama}
-                  onChange={(e) => setSupNama(e.target.value)}
-                  placeholder="Contoh: Toko Sembako Berkah"
-                  className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm text-ink focus:outline-2 focus:outline-accent"
-                />
-              </div>
-              <div>
-                <label htmlFor="sup-wa" className="block text-xs font-bold text-ink mb-1">
-                  Nomor WhatsApp <span className="font-normal text-muted">(opsional)</span>
-                </label>
-                <input
-                  id="sup-wa"
-                  type="tel"
-                  maxLength={30}
-                  value={supWa}
-                  onChange={(e) => setSupWa(e.target.value)}
-                  placeholder="0812xxxxxxxx"
-                  className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm font-kasir-num text-ink focus:outline-2 focus:outline-accent"
-                />
-              </div>
-              <div>
-                <label htmlFor="sup-alamat" className="block text-xs font-bold text-ink mb-1">
-                  Alamat / Kota <span className="font-normal text-muted">(opsional)</span>
-                </label>
-                <input
-                  id="sup-alamat"
-                  type="text"
-                  maxLength={240}
-                  value={supAlamat}
-                  onChange={(e) => setSupAlamat(e.target.value)}
-                  placeholder="Pasar Induk / Nama Jalan"
-                  className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm text-ink focus:outline-2 focus:outline-accent"
-                />
-              </div>
-              <div>
-                <label htmlFor="sup-catatan" className="block text-xs font-bold text-ink mb-1">
-                  Catatan Barang Pasokan <span className="font-normal text-muted">(opsional)</span>
-                </label>
-                <textarea
-                  id="sup-catatan"
-                  rows={2}
-                  maxLength={250}
-                  value={supCatatan}
-                  onChange={(e) => setSupCatatan(e.target.value)}
-                  placeholder="Contoh: Minuman botol, kopi sachet, gula pasir"
-                  className="w-full rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink focus:outline-2 focus:outline-accent"
-                />
-              </div>
-              {supError && (
-                <p role="alert" className="text-xs font-semibold text-danger-fg">
-                  {supError}
-                </p>
-              )}
-              <div className="flex gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowSupplierModal(false)}
-                  className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSavingSup}
-                  className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
-                >
-                  {isSavingSup ? 'Menyimpan...' : 'Simpan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Supplier Confirmation */}
-      {supplierToDelete && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-sm rounded-2xl bg-surface border border-line p-5 space-y-4 shadow-xl">
-            <h3 className="text-base font-bold text-ink">Hapus Supplier?</h3>
-            <p className="text-sm text-muted leading-relaxed">
-              Kontak <strong className="text-ink">{supplierToDelete.nama}</strong> akan dihapus.
-              Riwayat stok masuk sebelumnya tetap tersimpan.
-            </p>
-            <div className="flex gap-2.5">
-              <button
-                type="button"
-                onClick={() => setSupplierToDelete(null)}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleConfirmDeleteSupplier()}
-                className="flex-1 min-h-[44px] rounded-xl bg-danger-bg border border-danger-line text-danger-fg text-sm font-bold cursor-pointer"
-              >
-                Hapus
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {toast && (
         <div

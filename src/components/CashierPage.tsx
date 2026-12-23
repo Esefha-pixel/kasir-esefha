@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowLeft,
   Banknote,
   Camera,
   ChevronLeft,
@@ -21,7 +22,6 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {createPortal} from 'react-dom';
 import {
   createTransaction,
   createTransactionId,
@@ -41,11 +41,11 @@ import {
 import {formatRupiah, parseDigitsInput} from '../utils/format';
 import type {DisplayStylePreference} from '../utils/displayPreferences';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
-import {BarcodeScannerModal, isBarcodeScannerSupported} from './BarcodeScannerModal';
-import {CustomersModal} from './CustomersModal';
+import {BarcodeScannerPage, isBarcodeScannerSupported} from './BarcodeScannerPage';
+import {CustomersPage} from './CustomersPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
-import {ReceiptModal} from './ReceiptModal';
-import {ShiftModal} from './ShiftModal';
+import {ReceiptPage} from './ReceiptPage';
+import {ShiftPage} from './ShiftPage';
 
 interface CashierPageProps {
   isActive?: boolean;
@@ -184,12 +184,13 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   }, [isActive, isSubmitting, completedTx, cart.length, txId]);
 
   useEffect(() => {
-    if (!isPaymentOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
+    if (!isPaymentOpen || typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setIsPaymentOpen(false);
     };
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
   }, [isPaymentOpen]);
 
   useEffect(() => {
@@ -831,43 +832,84 @@ export const CashierPage: React.FC<CashierPageProps> = ({
     const showCartSection = isDesktop || isMobileCartStep;
     const showPaymentSection = isDesktop || isMobilePaymentStep;
 
+    const panelHeader = !isDesktop ? (
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (isSubmitting) return;
+              if (isMobilePaymentStep) {
+                setMobileStep('cart');
+              } else {
+                setIsPaymentOpen(false);
+              }
+            }}
+            aria-label={isMobilePaymentStep ? 'Kembali ke keranjang' : 'Kembali ke kasir'}
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <EsefhaIcon name="kasir" size={20} />
+          </span>
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-lg font-bold tracking-tight text-ink truncate">
+              {isMobileCartStep ? 'Keranjang Belanja' : 'Pembayaran'}
+            </h2>
+            <p className="font-kasir-num text-xs text-muted truncate">
+              {detailedCart.length > 0 ? `${totalItemsCount} item · ` : ''}
+              {txId}
+            </p>
+          </div>
+        </div>
+        {detailedCart.length > 0 && showCartSection && (
+          <button
+            type="button"
+            onClick={() => {
+              clearCart();
+              setMobileStep('cart');
+              setMobileDiscountOpen(false);
+            }}
+            disabled={isSubmitting}
+            className="min-h-[44px] rounded-xl px-3 text-xs font-bold text-danger-fg hover:bg-danger-bg border border-transparent hover:border-danger-line cursor-pointer shrink-0"
+          >
+            Kosongkan
+          </button>
+        )}
+      </div>
+    ) : (
+      <div className="receipt-torn-edge shrink-0" aria-hidden="true" />
+    );
+
     return (
       <div
-        className={`flex flex-col ${
-          isDesktop ? 'min-h-0 max-h-[calc(100dvh-6.25rem)]' : 'w-full max-w-lg max-h-[92dvh]'
-        }`}
+        className={
+          isDesktop
+            ? 'flex flex-col min-h-0 max-h-[calc(100dvh-6.25rem)]'
+            : 'font-kasir ui-stack'
+        }
       >
-        <div className="receipt-torn-edge shrink-0" aria-hidden="true" />
+        {panelHeader}
 
-        <div className="flex-1 min-h-0 flex flex-col bg-surface text-ink border-x border-b border-line rounded-b-2xl shadow-xl overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-dashed border-line flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-1.5 min-w-0">
-              {isMobilePaymentStep && (
-                <button
-                  type="button"
-                  onClick={() => !isSubmitting && setMobileStep('cart')}
-                  aria-label="Kembali ke keranjang"
-                  className="min-h-[44px] min-w-[44px] -ml-2 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle cursor-pointer shrink-0"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-              )}
+        <div
+          className={
+            isDesktop
+              ? 'flex-1 min-h-0 flex flex-col bg-surface text-ink border-x border-b border-line rounded-b-2xl shadow-xl overflow-hidden'
+              : 'flex flex-col bg-surface text-ink border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] overflow-hidden'
+          }
+        >
+          {isDesktop && (
+            <div className="px-4 py-2.5 border-b border-dashed border-line flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
                 <h2 id={titleId} className="text-sm font-bold uppercase tracking-wide text-ink">
-                  {isDesktop
-                    ? 'Struk Pembayaran'
-                    : isMobileCartStep
-                      ? 'Keranjang Belanja'
-                      : 'Pembayaran'}
+                  Struk Pembayaran
                 </h2>
-                <p className="font-kasir-num text-[11px] text-muted truncate">
-                  {!isDesktop && detailedCart.length > 0 ? `${totalItemsCount} item · ` : ''}
-                  {txId}
-                </p>
+                <p className="font-kasir-num text-[11px] text-muted truncate">{txId}</p>
               </div>
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0">
               {detailedCart.length > 0 && showCartSection && (
                 <button
                   type="button"
@@ -882,23 +924,15 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                   Kosongkan
                 </button>
               )}
-              {!isDesktop && (
-                <button
-                  type="button"
-                  onClick={() => !isSubmitting && setIsPaymentOpen(false)}
-                  aria-label="Tutup panel pembayaran"
-                  className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              )}
             </div>
-          </div>
+          )}
 
           <div
-            className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 ${
-              isDesktop ? 'py-3.5 space-y-4' : 'py-2.5 space-y-3'
-            }`}
+            className={
+              isDesktop
+                ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 space-y-4'
+                : 'px-4 py-3.5 space-y-3'
+            }
           >
             {errorMessage && (
               <div
@@ -1485,6 +1519,84 @@ export const CashierPage: React.FC<CashierPageProps> = ({
     );
   };
 
+  if (isScannerOpen) {
+    return (
+      <div className="font-kasir animate-module-transition">
+        <BarcodeScannerPage
+          title="Scan Barcode Kasir"
+          onDetected={(code) => {
+            setIsScannerOpen(false);
+            handleExactCodeMatch(code, true);
+          }}
+          onBack={() => setIsScannerOpen(false)}
+        />
+      </div>
+    );
+  }
+
+  if (completedTx) {
+    return (
+      <div className="font-kasir animate-module-transition">
+        <ReceiptPage
+          transaction={completedTx}
+          settings={settings}
+          title="Transaksi Berhasil"
+          showSuccessBanner
+          closeLabel="Transaksi Baru"
+          onBack={() => setCompletedTx(null)}
+        />
+      </div>
+    );
+  }
+
+  if (isCustomerPickerOpen) {
+    return (
+      <div className="font-kasir animate-module-transition">
+        <CustomersPage
+          mode="pick"
+          selectedCustomerId={selectedCustomer?.id ?? null}
+          onSelectCustomer={(customer) => {
+            setSelectedCustomer(customer);
+            if (customer && customer.diskonPersen > 0) {
+              setDiscountMode('persen');
+              setDiscountInput(String(customer.diskonPersen));
+            } else if (!customer && selectedCustomer && selectedCustomer.diskonPersen > 0) {
+              setDiscountInput('');
+            }
+          }}
+          onBack={() => setIsCustomerPickerOpen(false)}
+        />
+      </div>
+    );
+  }
+
+  if (isShiftModalOpen) {
+    return (
+      <div className="font-kasir animate-module-transition">
+        <ShiftPage
+          openedByLabel={
+            activeCashier?.role === 'staff'
+              ? activeCashier.staffName
+              : activeCashier?.role === 'demo'
+                ? 'Demo'
+                : 'Owner'
+          }
+          staffId={activeCashier?.role === 'staff' ? activeCashier.staffId : null}
+          onShiftUpdated={() => void refreshData()}
+          onBack={() => setIsShiftModalOpen(false)}
+        />
+      </div>
+    );
+  }
+
+  if (isPaymentOpen) {
+    return (
+      <div className="font-kasir animate-module-transition min-[1024px]:hidden">
+        {renderPaymentPanel('mobile')}
+      </div>
+    );
+  }
+
   return (
     <div className="font-kasir min-[1024px]:grid min-[1024px]:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_410px] min-[1024px]:gap-5 min-[1024px]:items-start">
       <div className="min-w-0 ui-stack">
@@ -1953,92 +2065,6 @@ export const CashierPage: React.FC<CashierPageProps> = ({
       >
         {renderPaymentPanel('desktop')}
       </aside>
-
-      {/* Receipt-styled upward payment drawer with torn paper top edge (mobile only, portaled above bottom nav) */}
-      {isPaymentOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="min-[1024px]:hidden fixed inset-0 z-[55] flex items-end justify-center bg-black/55 px-2 sm:px-4"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="kasir-receipt-panel-title"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !isSubmitting) {
-                setIsPaymentOpen(false);
-              }
-            }}
-          >
-            <div className="animate-sheet-up w-full max-w-lg flex justify-center">
-              {renderPaymentPanel('mobile')}
-            </div>
-          </div>,
-          document.body,
-        )}
-
-      {isScannerOpen && (
-        <BarcodeScannerModal
-          title="Scan Barcode Kasir"
-          onDetected={(code) => {
-            setIsScannerOpen(false);
-            handleExactCodeMatch(code, true);
-          }}
-          onClose={() => setIsScannerOpen(false)}
-        />
-      )}
-
-      {completedTx &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div className="relative z-[70]">
-            <ReceiptModal
-              transaction={completedTx}
-              settings={settings}
-              title="Transaksi Berhasil"
-              showSuccessBanner
-              closeLabel="Transaksi Baru"
-              onClose={() => setCompletedTx(null)}
-            />
-          </div>,
-          document.body,
-        )}
-
-      {isCustomerPickerOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div className="relative z-[70]">
-            <CustomersModal
-              mode="pick"
-              selectedCustomerId={selectedCustomer?.id ?? null}
-              onSelectCustomer={(customer) => {
-                setSelectedCustomer(customer);
-                if (customer && customer.diskonPersen > 0) {
-                  setDiscountMode('persen');
-                  setDiscountInput(String(customer.diskonPersen));
-                } else if (!customer && selectedCustomer && selectedCustomer.diskonPersen > 0) {
-                  setDiscountInput('');
-                }
-              }}
-              onClose={() => setIsCustomerPickerOpen(false)}
-            />
-          </div>,
-          document.body,
-        )}
-
-      {isShiftModalOpen && (
-        <ShiftModal
-          openedByLabel={
-            activeCashier?.role === 'staff'
-              ? activeCashier.staffName
-              : activeCashier?.role === 'demo'
-                ? 'Demo'
-                : 'Owner'
-          }
-          staffId={activeCashier?.role === 'staff' ? activeCashier.staffId : null}
-          onShiftUpdated={() => void refreshData()}
-          onClose={() => setIsShiftModalOpen(false)}
-        />
-      )}
     </div>
   );
 };

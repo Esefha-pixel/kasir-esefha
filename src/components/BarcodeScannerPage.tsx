@@ -1,4 +1,4 @@
-import {Camera, X} from 'lucide-react';
+import {ArrowLeft, Camera} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 
 interface DetectedBarcode {
@@ -29,10 +29,10 @@ export function isBarcodeScannerSupported(): boolean {
   );
 }
 
-interface BarcodeScannerModalProps {
+interface BarcodeScannerPageProps {
   title?: string;
   onDetected: (code: string) => void;
-  onClose: () => void;
+  onBack: () => void;
 }
 
 const DEFAULT_FORMATS = [
@@ -46,10 +46,10 @@ const DEFAULT_FORMATS = [
   'qr_code',
 ];
 
-export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
+export const BarcodeScannerPage: React.FC<BarcodeScannerPageProps> = ({
   title = 'Scan Barcode',
   onDetected,
-  onClose,
+  onBack,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const onDetectedRef = useRef(onDetected);
@@ -187,31 +187,32 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   }, []);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="barcode-scanner-title"
-    >
-      <div className="animate-sheet-up w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-surface border border-line text-ink overflow-hidden">
-        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <Camera className="w-4 h-4 text-ink shrink-0" aria-hidden="true" />
-            <h2 id="barcode-scanner-title" className="text-sm font-bold text-ink truncate">
-              {title}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup kamera pemindai"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-muted hover:text-ink cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+    <div className="font-kasir ui-stack animate-module-transition">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Kembali"
+          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+        <span
+          className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+          aria-hidden="true"
+        >
+          <Camera className="w-5 h-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold tracking-tight text-ink truncate">{title}</h2>
+          <p className="text-xs text-muted truncate">
+            Arahkan kamera ke barcode produk. Kode terbaca otomatis.
+          </p>
         </div>
+      </div>
 
-        <div className="p-4 space-y-3">
+      <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
+        <div className="max-w-md mx-auto space-y-4">
           {cameraError ? (
             <div className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line p-4 text-sm font-medium">
               {cameraError}
@@ -236,16 +237,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             </div>
           )}
 
-          <p className="text-xs text-muted text-center">
-            Arahkan kamera ke barcode produk. Kode akan terbaca otomatis.
-          </p>
-
           <button
             type="button"
-            onClick={onClose}
-            className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/40 transition-colors cursor-pointer"
+            onClick={onBack}
+            className="w-full min-h-[48px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/40 transition-colors cursor-pointer"
           >
-            Tutup
+            Kembali
           </button>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import {CheckCircle2, MessageCircle, Printer, Store, X} from 'lucide-react';
+import {ArrowLeft, CheckCircle2, MessageCircle, Printer, ReceiptText, Store} from 'lucide-react';
 import React from 'react';
 import {createPortal} from 'react-dom';
 import type {PaymentMethod, StoreSettings, TransactionRecord} from '../db/indexedDb';
@@ -9,14 +9,14 @@ import {
   type ReceiptSettings,
 } from '../utils/receiptSettings';
 
-interface ReceiptModalProps {
+interface ReceiptPageProps {
   transaction: TransactionRecord;
   settings: StoreSettings;
   receiptSettings?: ReceiptSettings;
   title?: string;
   showSuccessBanner?: boolean;
   closeLabel?: string;
-  onClose: () => void;
+  onBack: () => void;
 }
 
 export interface ReceiptPaperPreviewProps {
@@ -257,14 +257,14 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
   );
 };
 
-export const ReceiptModal: React.FC<ReceiptModalProps> = ({
+export const ReceiptPage: React.FC<ReceiptPageProps> = ({
   transaction,
   settings,
   receiptSettings: propReceiptSettings,
   title = 'Struk Transaksi',
   showSuccessBanner = false,
   closeLabel = 'Tutup',
-  onClose,
+  onBack,
 }) => {
   const receiptSettings = propReceiptSettings ?? loadReceiptSettings();
   const isCanceled = (transaction.status ?? 'selesai') === 'dibatalkan';
@@ -419,45 +419,44 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   return (
     <>
-      <div
-        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm sm:p-4 pb-20 sm:pb-4"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="receipt-modal-title"
-      >
-        <div className="animate-sheet-up w-full max-w-md max-h-[calc(92dvh-5rem)] sm:max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl">
-          <div className="pt-3 px-5 pb-3 border-b border-line shrink-0">
-            <div className="w-10 h-1.5 bg-line rounded-full mx-auto mb-3 sm:hidden" />
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0">
-                {showSuccessBanner && (
-                  <CheckCircle2
-                    className="animate-success-pop w-6 h-6 text-ok-fg shrink-0"
-                    aria-hidden="true"
-                  />
-                )}
-                <h2 id="receipt-modal-title" className="text-base font-bold text-ink truncate">
-                  {title}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Tutup struk"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-muted hover:text-ink cursor-pointer shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <div className="font-kasir ui-stack animate-module-transition">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Kembali"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              showSuccessBanner ? 'bg-ok-bg text-ok-fg' : 'bg-accent-soft text-accent'
+            }`}
+            aria-hidden="true"
+          >
+            {showSuccessBanner ? (
+              <CheckCircle2 className="animate-success-pop w-5 h-5" />
+            ) : (
+              <ReceiptText className="w-5 h-5" />
+            )}
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">{title}</h2>
+            <p className="font-kasir-num text-xs text-muted truncate">
+              {transaction.id} · {formatDateTimeId(transaction.createdAt)}
+            </p>
           </div>
+        </div>
 
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-            <ReceiptPaperPreview
-              transaction={transaction}
-              settings={settings}
-              receiptSettings={receiptSettings}
-            />
+        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-5">
+          <ReceiptPaperPreview
+            transaction={transaction}
+            settings={settings}
+            receiptSettings={receiptSettings}
+          />
 
+          <div className="max-w-md mx-auto space-y-2.5">
             <div className="grid grid-cols-2 gap-2.5">
               <a
                 href={whatsappUrl}
@@ -479,15 +478,13 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               </button>
             </div>
 
-            <div className="pb-safe">
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
-              >
-                {closeLabel}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onBack}
+              className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+            >
+              {closeLabel}
+            </button>
           </div>
         </div>
       </div>

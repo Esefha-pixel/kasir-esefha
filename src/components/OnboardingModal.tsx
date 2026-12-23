@@ -73,19 +73,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   return (
     <div
-      className="font-kasir fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
-      role="dialog"
-      aria-modal="true"
+      className="font-kasir fixed inset-0 z-50 bg-canvas overflow-y-auto px-4 py-4 pb-20 text-ink"
+      role="region"
       aria-labelledby="onboarding-title"
     >
-      <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-surface border border-line text-ink shadow-xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-3 shrink-0">
+      <div className="w-full max-w-lg mx-auto ui-stack">
+        <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <BrandLogo
               alt="Logo MejaNota"
               className="h-7 w-auto object-contain mb-1.5"
             />
-            <h2 id="onboarding-title" className="text-base font-bold text-ink">
+            <h2 id="onboarding-title" className="text-lg font-bold tracking-tight text-ink">
               {step === 'profil' ? 'Selamat Datang di MejaNota' : 'Siap Mulai Berjualan'}
             </h2>
             <p className="text-xs text-muted mt-0.5">
@@ -99,15 +98,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             onClick={onSkip}
             disabled={isSaving}
             aria-label="Lewati pengaturan awal"
-            className="min-h-[40px] px-2.5 inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-ink cursor-pointer shrink-0"
+            className="min-h-[44px] px-3 rounded-xl bg-surface border border-line inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink hover:border-ink/40 cursor-pointer shrink-0"
           >
             <span>Lewati</span>
             <X className="w-4 h-4" />
           </button>
         </div>
 
+        <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] overflow-hidden">
         {step === 'profil' ? (
-          <form onSubmit={handleNextStep} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          <form onSubmit={handleNextStep} className="p-5 space-y-4">
             <div>
               <label htmlFor="onb-nama-usaha" className="block text-sm font-semibold text-ink mb-1.5">
                 Nama Usaha <span className="font-normal text-muted">(opsional)</span>
@@ -271,6 +271,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

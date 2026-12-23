@@ -15,11 +15,11 @@ import {formatDateTimeId, formatRupiah} from '../utils/format';
 import {hitungPerformaTim} from '../utils/insightBisnis';
 import {hitungLabaKotorHariIni, hitungTrenVsKemarin} from '../utils/laba';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
-import {CustomersModal} from './CustomersModal';
+import {CustomersPage} from './CustomersPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import type {EsefhaIconName} from './icons/EsefhaIconRegistry';
-import {ReceiptModal} from './ReceiptModal';
-import {ShiftModal} from './ShiftModal';
+import {ReceiptPage} from './ReceiptPage';
+import {ShiftPage} from './ShiftPage';
 import type {StockSupplierView} from './StockSupplierPage';
 
 interface BerandaPageProps {
@@ -188,6 +188,53 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           onClick: () => setShowCustomersModal(true),
         },
       ];
+
+  if (showShiftModal) {
+    return (
+      <div className="font-kasir animate-module-transition">
+        <ShiftPage
+          openedByLabel={
+            isStaffSession
+              ? activeCashier.staffName
+              : activeCashier.role === 'demo'
+                ? 'Demo'
+                : 'Owner'
+          }
+          staffId={isStaffSession ? activeCashier.staffId : null}
+          onShiftUpdated={() => void refreshData()}
+          onBack={() => setShowShiftModal(false)}
+        />
+      </div>
+    );
+  }
+
+  if (showCustomersModal) {
+    return (
+      <div className="font-kasir animate-module-transition">
+        <CustomersPage
+          mode="manage"
+          onBack={() => {
+            setShowCustomersModal(false);
+            void refreshData();
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (reprintTx) {
+    return (
+      <div className="font-kasir animate-module-transition">
+        <ReceiptPage
+          transaction={reprintTx}
+          settings={settings}
+          title="Cetak Ulang Struk"
+          closeLabel="Kembali"
+          onBack={() => setReprintTx(null)}
+        />
+      </div>
+    );
+  }
 
   if (isLoading) {
     return (
@@ -540,41 +587,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           )}
         </div>
       </div>
-
-      {showShiftModal && (
-        <ShiftModal
-          openedByLabel={
-            isStaffSession
-              ? activeCashier.staffName
-              : activeCashier.role === 'demo'
-                ? 'Demo'
-                : 'Owner'
-          }
-          staffId={isStaffSession ? activeCashier.staffId : null}
-          onShiftUpdated={() => void refreshData()}
-          onClose={() => setShowShiftModal(false)}
-        />
-      )}
-
-      {showCustomersModal && (
-        <CustomersModal
-          mode="manage"
-          onClose={() => {
-            setShowCustomersModal(false);
-            void refreshData();
-          }}
-        />
-      )}
-
-      {reprintTx && (
-        <ReceiptModal
-          transaction={reprintTx}
-          settings={settings}
-          title="Cetak Ulang Struk"
-          closeLabel="Tutup"
-          onClose={() => setReprintTx(null)}
-        />
-      )}
     </div>
   );
 };

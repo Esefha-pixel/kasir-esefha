@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   ArrowUpDown,
   Calendar,
@@ -30,7 +31,7 @@ import {
 import {formatDateTimeId, formatRupiah} from '../utils/format';
 import type {DisplayStylePreference} from '../utils/displayPreferences';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
-import {ReceiptModal} from './ReceiptModal';
+import {ReceiptPage} from './ReceiptPage';
 
 interface HistoryPageProps {
   settings: StoreSettings;
@@ -393,6 +394,237 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     return (
       <div className="font-kasir py-16 text-center text-sm text-muted">
         Memuat riwayat transaksi...
+      </div>
+    );
+  }
+
+  if (receiptTx) {
+    return (
+      <div className="font-kasir animate-module-transition">
+        <ReceiptPage
+          transaction={receiptTx}
+          settings={settings}
+          title="Struk Transaksi"
+          closeLabel="Kembali"
+          onBack={() => setReceiptTx(null)}
+        />
+      </div>
+    );
+  }
+
+  if (selectedTx) {
+    const isCanceled = (selectedTx.status ?? 'selesai') === 'dibatalkan';
+    return (
+      <div className="font-kasir animate-module-transition ui-stack">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={closeDetail}
+            aria-label="Kembali"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              isCanceled ? 'bg-danger-bg text-danger-fg' : 'bg-accent-soft text-accent'
+            }`}
+            aria-hidden="true"
+          >
+            <ReceiptText className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+              Detail Transaksi
+            </h2>
+            <p className="font-kasir-num text-xs text-muted truncate">
+              {selectedTx.id} · {formatDateTimeId(selectedTx.createdAt)}
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4 text-ink">
+          {isCanceled && (
+            <div className="rounded-xl bg-danger-bg border border-danger-line p-3.5 space-y-1">
+              <p className="text-sm font-bold text-danger-fg">Transaksi Dibatalkan</p>
+              {selectedTx.canceledAt && (
+                <p className="text-xs text-danger-fg/90">
+                  Dibatalkan pada {formatDateTimeId(selectedTx.canceledAt)}
+                </p>
+              )}
+              {selectedTx.cancelReason && (
+                <p className="text-sm text-ink pt-1">
+                  <span className="font-semibold">Alasan:</span> {selectedTx.cancelReason}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div>
+            <h3 className="text-xs font-bold uppercase text-muted mb-2">Daftar Item</h3>
+            <ul className="rounded-xl bg-surface-subtle border border-line divide-y divide-dashed divide-line px-3.5">
+              {selectedTx.items.map((line, index) => (
+                <li
+                  key={`${line.productId}-${index}`}
+                  className="py-2.5 flex items-start justify-between gap-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink">{line.namaSaatDijual}</p>
+                    <p className="font-kasir-num text-xs text-muted">
+                      {line.qty} {line.satuanSaatDijual || 'item'} x{' '}
+                      {formatRupiah(line.hargaJualSaatDijual)}
+                    </p>
+                  </div>
+                  <span className="font-kasir-num text-right font-bold text-ink shrink-0">
+                    {formatRupiah(line.subtotal)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-1.5 text-sm">
+            <div className="flex items-center justify-between text-muted">
+              <span>Status</span>
+              <span className={`font-bold ${isCanceled ? 'text-danger-fg' : 'text-ok-fg'}`}>
+                {isCanceled ? 'Dibatalkan' : 'Selesai'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-muted">
+              <span>Subtotal</span>
+              <span className="font-kasir-num text-right text-ink">
+                {formatRupiah(selectedTx.subtotal)}
+              </span>
+            </div>
+            {selectedTx.diskon > 0 && (
+              <div className="flex items-center justify-between text-muted">
+                <span>Diskon</span>
+                <span className="font-kasir-num text-right text-danger-fg">
+                  -{formatRupiah(selectedTx.diskon)}
+                </span>
+              </div>
+            )}
+            <div className="pt-1.5 border-t border-dashed border-line flex items-center justify-between text-base font-bold text-ink">
+              <span>Total</span>
+              <span className="font-kasir-num text-right text-lg">
+                {formatRupiah(selectedTx.total)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-muted pt-1">
+              <span>Pembayaran ({paymentMethodLabel(selectedTx.metodePembayaran)})</span>
+              <span className="font-kasir-num text-right text-ink">
+                {formatRupiah(selectedTx.jumlahBayar)}
+              </span>
+            </div>
+            {selectedTx.metodePembayaran === 'tunai' && (
+              <div className="flex items-center justify-between text-muted">
+                <span>Kembalian</span>
+                <span className="font-kasir-num text-right font-semibold text-ink">
+                  {formatRupiah(selectedTx.kembalian)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {!showCancelForm && (
+            <div className="pt-1 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => setReceiptTx(selectedTx)}
+                className="w-full min-h-[48px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+              >
+                <ReceiptText className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Lihat Struk</span>
+              </button>
+
+              {!isCanceled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCancelForm(true);
+                    setCancelError(null);
+                  }}
+                  className="w-full min-h-[48px] rounded-xl bg-danger-bg text-danger-fg border border-danger-line text-sm font-bold hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  Batalkan Transaksi
+                </button>
+              )}
+            </div>
+          )}
+
+          {!isCanceled && showCancelForm && (
+            <form
+              onSubmit={handleConfirmCancel}
+              className="rounded-xl bg-surface-subtle border border-danger-line p-4 space-y-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle
+                  className="w-5 h-5 text-danger-fg shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h3 className="text-sm font-bold text-ink">Konfirmasi Pembatalan</h3>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                    Transaksi tidak dihapus, hanya ditandai batal. Stok produk yang memakai stok
+                    akan dikembalikan satu kali.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="alasan-batal"
+                  className="block text-xs font-semibold text-ink mb-1.5"
+                >
+                  Alasan Pembatalan
+                </label>
+                <textarea
+                  id="alasan-batal"
+                  rows={2}
+                  value={cancelReason}
+                  onChange={(e) => {
+                    setCancelReason(e.target.value);
+                    setCancelError(null);
+                  }}
+                  placeholder="Contoh: Salah input produk atau pembeli membatalkan pesanan"
+                  maxLength={200}
+                  autoFocus
+                  className="w-full rounded-xl bg-field border border-line px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent resize-y"
+                />
+              </div>
+
+              {cancelError && (
+                <p
+                  role="alert"
+                  className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3 py-2 text-xs font-medium"
+                >
+                  {cancelError}
+                </p>
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCancelForm(false);
+                    setCancelError(null);
+                  }}
+                  disabled={isCanceling}
+                  className="flex-1 min-h-[44px] rounded-xl bg-surface text-ink border border-line text-sm font-semibold cursor-pointer"
+                >
+                  Kembali
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCanceling}
+                  className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  {isCanceling ? 'Membatalkan...' : 'Ya, Batalkan'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </div>
     );
   }
@@ -823,238 +1055,6 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
               : 'Muat transaksi lebih lama (sebelum 90 hari)'}
           </button>
         </div>
-      )}
-
-      {selectedTx && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="tx-detail-title"
-        >
-          <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col bg-surface border border-line rounded-t-2xl sm:rounded-2xl shadow-xl overflow-hidden text-ink">
-            <div className="px-4 py-3.5 border-b border-dashed border-line shrink-0 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h2 id="tx-detail-title" className="text-base font-bold text-ink">
-                  Detail Transaksi
-                </h2>
-                <p className="font-kasir-num text-xs text-muted break-all">
-                  {selectedTx.id}
-                </p>
-                <p className="font-kasir-num text-xs text-muted">
-                  {formatDateTimeId(selectedTx.createdAt)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={closeDetail}
-                aria-label="Tutup detail transaksi"
-                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-              {(selectedTx.status ?? 'selesai') === 'dibatalkan' && (
-                <div className="rounded-xl bg-danger-bg border border-danger-line p-3.5 space-y-1">
-                  <p className="text-sm font-bold text-danger-fg">Transaksi Dibatalkan</p>
-                  {selectedTx.canceledAt && (
-                    <p className="text-xs text-danger-fg/90">
-                      Dibatalkan pada {formatDateTimeId(selectedTx.canceledAt)}
-                    </p>
-                  )}
-                  {selectedTx.cancelReason && (
-                    <p className="text-sm text-ink pt-1">
-                      <span className="font-semibold">Alasan:</span> {selectedTx.cancelReason}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div>
-                <h3 className="text-xs font-bold uppercase text-muted mb-2">Daftar Item</h3>
-                <ul className="rounded-xl bg-surface-subtle border border-line divide-y divide-dashed divide-line px-3.5">
-                  {selectedTx.items.map((line, index) => (
-                    <li
-                      key={`${line.productId}-${index}`}
-                      className="py-2.5 flex items-start justify-between gap-3 text-sm"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-ink">{line.namaSaatDijual}</p>
-                        <p className="font-kasir-num text-xs text-muted">
-                          {line.qty} {line.satuanSaatDijual || 'item'} x{' '}
-                          {formatRupiah(line.hargaJualSaatDijual)}
-                        </p>
-                      </div>
-                      <span className="font-kasir-num text-right font-bold text-ink shrink-0">
-                        {formatRupiah(line.subtotal)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-1.5 text-sm">
-                <div className="flex items-center justify-between text-muted">
-                  <span>Status</span>
-                  <span
-                    className={`font-bold ${
-                      (selectedTx.status ?? 'selesai') === 'dibatalkan'
-                        ? 'text-danger-fg'
-                        : 'text-ok-fg'
-                    }`}
-                  >
-                    {(selectedTx.status ?? 'selesai') === 'dibatalkan' ? 'Dibatalkan' : 'Selesai'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-muted">
-                  <span>Subtotal</span>
-                  <span className="font-kasir-num text-right text-ink">
-                    {formatRupiah(selectedTx.subtotal)}
-                  </span>
-                </div>
-                {selectedTx.diskon > 0 && (
-                  <div className="flex items-center justify-between text-muted">
-                    <span>Diskon</span>
-                    <span className="font-kasir-num text-right text-danger-fg">
-                      -{formatRupiah(selectedTx.diskon)}
-                    </span>
-                  </div>
-                )}
-                <div className="pt-1.5 border-t border-dashed border-line flex items-center justify-between text-base font-bold text-ink">
-                  <span>Total</span>
-                  <span className="font-kasir-num text-right text-lg">
-                    {formatRupiah(selectedTx.total)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-muted pt-1">
-                  <span>Pembayaran ({paymentMethodLabel(selectedTx.metodePembayaran)})</span>
-                  <span className="font-kasir-num text-right text-ink">
-                    {formatRupiah(selectedTx.jumlahBayar)}
-                  </span>
-                </div>
-                {selectedTx.metodePembayaran === 'tunai' && (
-                  <div className="flex items-center justify-between text-muted">
-                    <span>Kembalian</span>
-                    <span className="font-kasir-num text-right font-semibold text-ink">
-                      {formatRupiah(selectedTx.kembalian)}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {!showCancelForm && (
-                <div className="pt-1 space-y-2.5 pb-safe">
-                  <button
-                    type="button"
-                    onClick={() => setReceiptTx(selectedTx)}
-                    className="w-full min-h-[48px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
-                  >
-                    <ReceiptText className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Lihat Struk</span>
-                  </button>
-
-                  {(selectedTx.status ?? 'selesai') === 'selesai' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowCancelForm(true);
-                        setCancelError(null);
-                      }}
-                      className="w-full min-h-[48px] rounded-xl bg-danger-bg text-danger-fg border border-danger-line text-sm font-bold hover:opacity-90 transition-opacity cursor-pointer"
-                    >
-                      Batalkan Transaksi
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {(selectedTx.status ?? 'selesai') === 'selesai' && showCancelForm && (
-                <form
-                  onSubmit={handleConfirmCancel}
-                  className="rounded-xl bg-surface-subtle border border-danger-line p-4 space-y-3 pb-safe"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <AlertTriangle
-                      className="w-5 h-5 text-danger-fg shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <h3 className="text-sm font-bold text-ink">Konfirmasi Pembatalan</h3>
-                      <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                        Transaksi tidak dihapus, hanya ditandai batal. Stok produk yang memakai stok
-                        akan dikembalikan satu kali.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="alasan-batal"
-                      className="block text-xs font-semibold text-ink mb-1.5"
-                    >
-                      Alasan Pembatalan
-                    </label>
-                    <textarea
-                      id="alasan-batal"
-                      rows={2}
-                      value={cancelReason}
-                      onChange={(e) => {
-                        setCancelReason(e.target.value);
-                        setCancelError(null);
-                      }}
-                      placeholder="Contoh: Salah input produk atau pembeli membatalkan pesanan"
-                      maxLength={200}
-                      autoFocus
-                      className="w-full rounded-xl bg-field border border-line px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent resize-y"
-                    />
-                  </div>
-
-                  {cancelError && (
-                    <p
-                      role="alert"
-                      className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3 py-2 text-xs font-medium"
-                    >
-                      {cancelError}
-                    </p>
-                  )}
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowCancelForm(false);
-                        setCancelError(null);
-                      }}
-                      disabled={isCanceling}
-                      className="flex-1 min-h-[44px] rounded-xl bg-surface text-ink border border-line text-sm font-semibold cursor-pointer"
-                    >
-                      Kembali
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isCanceling}
-                      className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
-                    >
-                      {isCanceling ? 'Membatalkan...' : 'Ya, Batalkan'}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {receiptTx && (
-        <ReceiptModal
-          transaction={receiptTx}
-          settings={settings}
-          title="Struk Transaksi"
-          closeLabel="Tutup Struk"
-          onClose={() => setReceiptTx(null)}
-        />
       )}
     </div>
   );

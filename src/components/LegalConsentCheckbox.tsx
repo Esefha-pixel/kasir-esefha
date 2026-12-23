@@ -1,4 +1,3 @@
-import {X} from 'lucide-react';
 import React, {useState} from 'react';
 import type {LegalDocType} from '../config/hukum';
 import {LegalPage} from './LegalPage';
@@ -60,32 +59,16 @@ export const LegalConsentCheckbox: React.FC<LegalConsentCheckboxProps> = ({
 
       {viewingDoc && (
         <div
-          className="fixed inset-0 z-[60] bg-black/65 flex items-center justify-center p-3 sm:p-4"
-          role="dialog"
-          aria-modal="true"
+          className="fixed inset-0 z-[60] bg-canvas overflow-y-auto px-4 py-4 pb-20"
+          role="region"
           aria-label={viewingDoc === 'privasi' ? 'Kebijakan Privasi' : 'Ketentuan Layanan'}
         >
-          <div className="w-full max-w-2xl max-h-[88dvh] bg-canvas border border-line flex flex-col overflow-hidden shadow-xl">
-            <div className="px-4 py-2.5 bg-surface border-b border-line flex items-center justify-between gap-2 shrink-0">
-              <span className="text-xs font-bold uppercase tracking-wide text-muted">
-                Dokumen Hukum
-              </span>
-              <button
-                type="button"
-                onClick={() => setViewingDoc(null)}
-                aria-label="Tutup dokumen hukum"
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4">
-              <LegalPage
-                docType={viewingDoc}
-                onChangeDocType={setViewingDoc}
-                onBack={() => setViewingDoc(null)}
-              />
-            </div>
+          <div className="w-full max-w-2xl mx-auto">
+            <LegalPage
+              docType={viewingDoc}
+              onChangeDocType={setViewingDoc}
+              onBack={() => setViewingDoc(null)}
+            />
           </div>
         </div>
       )}

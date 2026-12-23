@@ -89,13 +89,13 @@ import {
   type DisplayStylePreference,
   type FontSizePreference,
 } from '../utils/displayPreferences';
-import {CustomersModal} from './CustomersModal';
+import {CustomersPage} from './CustomersPage';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
 import {PWAInstallButton} from './PWAInstallButton';
 import {ReceiptSettingsPage} from './ReceiptSettingsPage';
-import {ShiftModal} from './ShiftModal';
+import {ShiftPage} from './ShiftPage';
 import {StockSupplierPage, type StockSupplierView} from './StockSupplierPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import type {EsefhaIconName} from './icons/EsefhaIconRegistry';
@@ -838,6 +838,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
   };
 
+
+
+  const shiftActorLabel =
+    activeCashier?.role === 'staff'
+      ? activeCashier.staffName || 'Kasir'
+      : activeCashier?.role === 'demo'
+        ? 'Demo'
+        : 'Owner';
+
   if (activeLegalDoc) {
     return (
       <div className="font-kasir animate-module-transition">
@@ -861,6 +870,441 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           onRefreshEntitlement={onRefreshEntitlement}
           onBack={() => setShowLicensePage(false)}
         />
+      </div>
+    );
+  }
+
+  if (showShiftModal) {
+    return (
+      <div className="font-kasir animate-module-transition">
+        <ShiftPage
+          openedByLabel={shiftActorLabel}
+          staffId={activeCashier?.staffId ?? null}
+          onShiftUpdated={() => {}}
+          onBack={() => setShowShiftModal(false)}
+        />
+      </div>
+    );
+  }
+
+  if (showCustomersModal) {
+    return (
+      <div className="font-kasir animate-module-transition">
+        <CustomersPage mode="manage" onBack={() => setShowCustomersModal(false)} />
+      </div>
+    );
+  }
+
+  if (pendingRestore) {
+    const isAppendProducts = pendingRestore.importMode === 'append_products';
+    return (
+      <div className="font-kasir animate-module-transition ui-stack">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => !isRestoring && setPendingRestore(null)}
+            disabled={isRestoring}
+            aria-label="Kembali"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              isAppendProducts
+                ? 'bg-accent-soft text-accent-soft-fg'
+                : 'bg-danger-bg text-danger-fg'
+            }`}
+            aria-hidden="true"
+          >
+            {isAppendProducts ? (
+              <Package className="w-5 h-5" />
+            ) : (
+              <AlertTriangle className="w-5 h-5" />
+            )}
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+              {isAppendProducts ? 'Konfirmasi Tambah Produk' : 'Konfirmasi Pulihkan Data'}
+            </h2>
+            <p className="font-kasir-num text-xs text-muted truncate">
+              Versi backup {pendingRestore.version}
+              {pendingRestore.exportedAt
+                ? ` · ${formatDateTimeId(pendingRestore.exportedAt)}`
+                : ''}
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
+          <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
+            {!isAppendProducts && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Nama Usaha</span>
+                <span className="font-bold text-ink truncate">{pendingRestore.namaUsaha}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted">Jumlah Produk / Jasa</span>
+              <span className="font-kasir-num text-right font-bold text-ink">
+                {pendingRestore.productCount.toLocaleString('id-ID')} item
+              </span>
+            </div>
+            {!isAppendProducts && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Jumlah Transaksi</span>
+                <span className="font-kasir-num text-right font-bold text-ink">
+                  {pendingRestore.transactionCount.toLocaleString('id-ID')} transaksi
+                </span>
+              </div>
+            )}
+            {pendingRestore.restrictedEmail && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Khusus Akun</span>
+                <span className="font-mono text-xs font-bold text-accent truncate">
+                  {pendingRestore.restrictedEmail}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <p className="text-sm leading-relaxed text-muted">
+            {isAppendProducts ? (
+              <>
+                Daftar produk dari file ini akan{' '}
+                <strong className="text-ink">ditambahkan ke daftar produk</strong> tanpa menghapus
+                profil usaha, logo, tema, maupun riwayat transaksi yang sudah ada.
+              </>
+            ) : (
+              <>
+                Semua data saat ini (pengaturan, logo, tema, produk, dan transaksi) akan{' '}
+                <strong className="text-ink">diganti seluruhnya</strong> dengan isi file backup
+                ini. Sebelum mengganti, aplikasi akan mengunduh backup otomatis dari datamu
+                sekarang.
+              </>
+            )}
+          </p>
+
+          <div className="flex items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setPendingRestore(null)}
+              disabled={isRestoring}
+              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmRestore}
+              disabled={isRestoring}
+              className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {isRestoring
+                ? isAppendProducts
+                  ? 'Menambahkan...'
+                  : 'Memulihkan...'
+                : isAppendProducts
+                  ? 'Ya, Tambahkan'
+                  : 'Ya, Pulihkan'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (pendingResetMode && resetCounts) {
+    return (
+      <div className="font-kasir animate-module-transition ui-stack">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={closeResetModal}
+            disabled={isResetting}
+            aria-label="Kembali"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <AlertTriangle className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+              {pendingResetMode === 'transactions_only'
+                ? 'Hapus Transaksi Saja?'
+                : 'Hapus Transaksi & Produk?'}
+            </h2>
+            <p className="text-xs text-muted truncate">
+              Tindakan ini permanen dan tidak bisa dibatalkan.
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleConfirmReset}
+          className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4"
+        >
+          <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted">Transaksi akan dihapus</span>
+              <span className="font-kasir-num text-right font-bold text-danger-fg">
+                {resetCounts.transactionCount.toLocaleString('id-ID')} transaksi
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted">
+                {pendingResetMode === 'transactions_and_products'
+                  ? 'Produk / jasa akan dihapus'
+                  : 'Produk / jasa (tetap aman)'}
+              </span>
+              <span
+                className={`font-kasir-num text-right font-bold ${
+                  pendingResetMode === 'transactions_and_products'
+                    ? 'text-danger-fg'
+                    : 'text-ok-fg'
+                }`}
+              >
+                {resetCounts.productCount.toLocaleString('id-ID')} item
+              </span>
+            </div>
+            <p className="pt-1.5 border-t border-dashed border-line text-xs text-muted">
+              Pengaturan usaha, logo, dan warna tema tidak akan dihapus.
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-surface-subtle border border-line p-3 space-y-2">
+            <p className="text-xs leading-relaxed text-ink">
+              Sebaiknya simpan cadangan data terlebih dahulu sebelum menghapus.
+            </p>
+            <button
+              type="button"
+              onClick={handleDownloadBackupBeforeReset}
+              disabled={isBackingUp || isResetting}
+              className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer"
+            >
+              <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{isBackingUp ? 'Menyiapkan Backup...' : 'Unduh Backup Sekarang'}</span>
+            </button>
+            {resetModalBackupDone && (
+              <p className="text-xs font-semibold text-ok-fg">File backup berhasil diunduh.</p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="reset-confirm-input" className="block text-sm font-semibold text-ink mb-1.5">
+              Ketik <strong className="font-mono text-danger-fg">HAPUS</strong> untuk melanjutkan
+            </label>
+            <input
+              id="reset-confirm-input"
+              type="text"
+              value={resetConfirmInput}
+              onChange={(e) => setResetConfirmInput(e.target.value)}
+              placeholder="HAPUS"
+              autoComplete="off"
+              spellCheck={false}
+              className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
+            />
+          </div>
+
+          <div className="flex items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={closeResetModal}
+              disabled={isResetting}
+              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={resetConfirmInput.trim() !== 'HAPUS' || isResetting}
+              className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {isResetting ? 'Menghapus...' : 'Hapus Permanen'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  if (showDeleteAccountModal) {
+    const isReadyToSend =
+      deleteConfirmInput.trim() === 'HAPUS' && isDeleteUnderstood && isOnline;
+    const waDeleteUrl = buildWhatsAppDeleteRequestUrl(
+      settings.namaUsaha,
+      firebaseUser?.uid,
+    );
+    const kodeAkun = getKodeAkun(firebaseUser?.uid);
+
+    return (
+      <div className="font-kasir animate-module-transition ui-stack">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={closeDeleteAccountModal}
+            aria-label="Kembali"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <AlertTriangle className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+              Minta Hapus Akun dan Data Cloud
+            </h2>
+            <p className="text-xs text-muted truncate">
+              Kode akun: <span className="font-mono font-semibold text-ink">{kodeAkun}</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
+          {!isOnline && (
+            <div
+              role="status"
+              className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3 py-2 text-xs font-medium flex items-center gap-2"
+            >
+              <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Kamu sedang offline. Pengiriman permintaan butuh internet.</span>
+            </div>
+          )}
+
+          <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-xs sm:text-sm text-ink leading-relaxed">
+            <ul className="list-disc pl-4 space-y-1.5">
+              <li>
+                Data cloud dan akun akan dihapus oleh pengelola maksimal{' '}
+                <strong>14 hari</strong> setelah permintaan diverifikasi.
+              </li>
+              <li>
+                Data di perangkat ini <strong>TIDAK ikut terhapus otomatis</strong> (gunakan{' '}
+                <strong>Reset Data</strong> jika ingin menghapus data lokal).
+              </li>
+              <li>
+                <strong>Lisensi pada akun ini ikut hilang</strong> dan tidak dapat dipulihkan.
+              </li>
+              <li>
+                Disarankan untuk mengunduh cadangan data terlebih dahulu sebelum mengirim
+                permintaan.
+              </li>
+            </ul>
+          </div>
+
+          <div className="rounded-xl bg-surface-subtle border border-line p-3 space-y-2">
+            <button
+              type="button"
+              onClick={handleDownloadBackupBeforeReset}
+              disabled={isBackingUp}
+              className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{isBackingUp ? 'Menyiapkan Backup...' : 'Unduh Backup'}</span>
+            </button>
+            {deleteModalBackupDone && (
+              <p className="text-xs font-semibold text-ok-fg flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>File backup berhasil diunduh.</span>
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="delete-account-confirm-input"
+              className="block text-sm font-semibold text-ink mb-1.5"
+            >
+              Ketik <strong className="font-mono text-danger-fg">HAPUS</strong> untuk melanjutkan
+            </label>
+            <input
+              id="delete-account-confirm-input"
+              type="text"
+              value={deleteConfirmInput}
+              onChange={(e) => setDeleteConfirmInput(e.target.value)}
+              placeholder="HAPUS"
+              autoComplete="off"
+              spellCheck={false}
+              className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
+            />
+          </div>
+
+          <label
+            htmlFor="delete-account-understood"
+            className="rounded-xl flex items-start gap-2.5 bg-surface-subtle border border-line px-3 py-2.5 cursor-pointer select-none"
+          >
+            <input
+              id="delete-account-understood"
+              type="checkbox"
+              checked={isDeleteUnderstood}
+              onChange={(e) => setIsDeleteUnderstood(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-accent cursor-pointer"
+            />
+            <span className="text-xs text-ink leading-relaxed">
+              Saya mengerti bahwa akun, data cloud, dan lisensi pada akun ini akan dihapus
+              permanen dan tidak dapat dipulihkan.
+            </span>
+          </label>
+
+          {deleteRequestSent && (
+            <p
+              role="status"
+              aria-live="polite"
+              className="rounded-xl px-3.5 py-2.5 text-sm font-medium border bg-ok-bg text-ok-fg border-ok-line"
+            >
+              Permintaan dibuat. Mohon tunggu konfirmasi dari kami.
+            </p>
+          )}
+
+          <div className="space-y-1.5 pt-1">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={closeDeleteAccountModal}
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
+              >
+                Batal
+              </button>
+
+              {isReadyToSend ? (
+                <a
+                  href={waDeleteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setDeleteRequestSent(true)}
+                  className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-red-700 text-white px-3 text-sm font-bold hover:bg-red-800 transition-colors cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Kirim Permintaan</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-red-700 text-white px-3 text-sm font-bold opacity-40 cursor-not-allowed"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Kirim Permintaan</span>
+                </button>
+              )}
+            </div>
+
+            {!isOnline && (
+              <p className="text-[11px] text-right text-muted font-medium">
+                Butuh internet untuk mengirim permintaan
+              </p>
+            )}
+          </div>
+        </div>
       </div>
     );
   }
@@ -952,12 +1396,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               ? `Trial ${Math.max(0, currentTrialDays)} hr`
               : 'Demo';
 
-  const shiftActorLabel =
-    activeCashier?.role === 'staff'
-      ? activeCashier.staffName || 'Kasir'
-      : activeCashier?.role === 'demo'
-        ? 'Demo'
-        : 'Owner';
+
 
   const renderMenuRow = (item: {
     key: string;
@@ -2895,425 +3334,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <footer className="pt-2 pb-4 text-center">
         <p className="text-sm font-medium text-muted">by Esefha Labs</p>
       </footer>
-
-      {pendingRestore && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="restore-confirm-title"
-        >
-          <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-surface border border-line text-ink p-5 space-y-4 shadow-xl">
-            <div className="flex items-start gap-3">
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  pendingRestore.importMode === 'append_products'
-                    ? 'bg-accent-soft text-accent-soft-fg'
-                    : 'bg-danger-bg text-danger-fg'
-                }`}
-              >
-                {pendingRestore.importMode === 'append_products' ? (
-                  <Package className="w-5 h-5" aria-hidden="true" />
-                ) : (
-                  <AlertTriangle className="w-5 h-5" aria-hidden="true" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <h3 id="restore-confirm-title" className="text-base font-bold text-ink">
-                  {pendingRestore.importMode === 'append_products'
-                    ? 'Konfirmasi Tambah Produk'
-                    : 'Konfirmasi Pulihkan Data'}
-                </h3>
-                <p className="mt-1 font-kasir-num text-xs text-muted">
-                  Versi backup {pendingRestore.version}
-                  {pendingRestore.exportedAt
-                    ? ` · ${formatDateTimeId(pendingRestore.exportedAt)}`
-                    : ''}
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
-              {pendingRestore.importMode !== 'append_products' && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Nama Usaha</span>
-                  <span className="font-bold text-ink truncate">{pendingRestore.namaUsaha}</span>
-                </div>
-              )}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">Jumlah Produk / Jasa</span>
-                <span className="font-kasir-num text-right font-bold text-ink">
-                  {pendingRestore.productCount.toLocaleString('id-ID')} item
-                </span>
-              </div>
-              {pendingRestore.importMode !== 'append_products' && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Jumlah Transaksi</span>
-                  <span className="font-kasir-num text-right font-bold text-ink">
-                    {pendingRestore.transactionCount.toLocaleString('id-ID')} transaksi
-                  </span>
-                </div>
-              )}
-              {pendingRestore.restrictedEmail && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Khusus Akun</span>
-                  <span className="font-mono text-xs font-bold text-accent truncate">
-                    {pendingRestore.restrictedEmail}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <p className="text-sm leading-relaxed text-muted">
-              {pendingRestore.importMode === 'append_products' ? (
-                <>
-                  Daftar produk dari file ini akan{' '}
-                  <strong className="text-ink">ditambahkan ke daftar produk</strong> tanpa menghapus
-                  profil usaha, logo, tema, maupun riwayat transaksi yang sudah ada.
-                </>
-              ) : (
-                <>
-                  Semua data saat ini (pengaturan, logo, tema, produk, dan transaksi) akan{' '}
-                  <strong className="text-ink">diganti seluruhnya</strong> dengan isi file backup
-                  ini. Sebelum mengganti, aplikasi akan mengunduh backup otomatis dari datamu
-                  sekarang.
-                </>
-              )}
-            </p>
-
-            <div className="flex items-center gap-2.5 pt-1 pb-safe">
-              <button
-                type="button"
-                onClick={() => setPendingRestore(null)}
-                disabled={isRestoring}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmRestore}
-                disabled={isRestoring}
-                className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
-              >
-                {isRestoring
-                  ? pendingRestore.importMode === 'append_products'
-                    ? 'Menambahkan...'
-                    : 'Memulihkan...'
-                  : pendingRestore.importMode === 'append_products'
-                    ? 'Ya, Tambahkan'
-                    : 'Ya, Pulihkan'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {pendingResetMode && resetCounts && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="reset-confirm-title"
-        >
-          <form
-            onSubmit={handleConfirmReset}
-            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-surface border border-line text-ink p-5 space-y-4 shadow-xl"
-          >
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <h3 id="reset-confirm-title" className="text-base font-bold text-ink">
-                  {pendingResetMode === 'transactions_only'
-                    ? 'Hapus Transaksi Saja?'
-                    : 'Hapus Transaksi & Produk?'}
-                </h3>
-                <p className="mt-0.5 text-xs text-muted">
-                  Tindakan ini permanen dan tidak bisa dibatalkan.
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">Transaksi akan dihapus</span>
-                <span className="font-kasir-num text-right font-bold text-danger-fg">
-                  {resetCounts.transactionCount.toLocaleString('id-ID')} transaksi
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">
-                  {pendingResetMode === 'transactions_and_products'
-                    ? 'Produk / jasa akan dihapus'
-                    : 'Produk / jasa (tetap aman)'}
-                </span>
-                <span
-                  className={`font-kasir-num text-right font-bold ${
-                    pendingResetMode === 'transactions_and_products'
-                      ? 'text-danger-fg'
-                      : 'text-ok-fg'
-                  }`}
-                >
-                  {resetCounts.productCount.toLocaleString('id-ID')} item
-                </span>
-              </div>
-              <p className="pt-1.5 border-t border-dashed border-line text-xs text-muted">
-                Pengaturan usaha, logo, dan warna tema tidak akan dihapus.
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-surface-subtle border border-line p-3 space-y-2">
-              <p className="text-xs leading-relaxed text-ink">
-                Sebaiknya simpan cadangan data terlebih dahulu sebelum menghapus.
-              </p>
-              <button
-                type="button"
-                onClick={handleDownloadBackupBeforeReset}
-                disabled={isBackingUp || isResetting}
-                className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer"
-              >
-                <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{isBackingUp ? 'Menyiapkan Backup...' : 'Unduh Backup Sekarang'}</span>
-              </button>
-              {resetModalBackupDone && (
-                <p className="text-xs font-semibold text-ok-fg">
-                  File backup berhasil diunduh.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="reset-confirm-input" className="block text-sm font-semibold text-ink mb-1.5">
-                Ketik <strong className="font-mono text-danger-fg">HAPUS</strong> untuk melanjutkan
-              </label>
-              <input
-                id="reset-confirm-input"
-                type="text"
-                value={resetConfirmInput}
-                onChange={(e) => setResetConfirmInput(e.target.value)}
-                placeholder="HAPUS"
-                autoComplete="off"
-                spellCheck={false}
-                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
-              />
-            </div>
-
-            <div className="flex items-center gap-2.5 pt-1 pb-safe">
-              <button
-                type="button"
-                onClick={closeResetModal}
-                disabled={isResetting}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={resetConfirmInput.trim() !== 'HAPUS' || isResetting}
-                className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {isResetting ? 'Menghapus...' : 'Hapus Permanen'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {showDeleteAccountModal &&
-        (() => {
-          const isReadyToSend =
-            deleteConfirmInput.trim() === 'HAPUS' && isDeleteUnderstood && isOnline;
-          const waDeleteUrl = buildWhatsAppDeleteRequestUrl(
-            settings.namaUsaha,
-            firebaseUser?.uid,
-          );
-          const kodeAkun = getKodeAkun(firebaseUser?.uid);
-
-          return (
-            <div
-              className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="delete-account-title"
-            >
-              <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-surface border border-line text-ink p-5 space-y-4 max-h-[92dvh] overflow-y-auto shadow-xl">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0">
-                      <AlertTriangle className="w-5 h-5" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 id="delete-account-title" className="text-base font-bold text-ink">
-                        Minta Hapus Akun dan Data Cloud
-                      </h3>
-                      <p className="mt-0.5 text-xs text-muted">
-                        Kode akun: <span className="font-mono font-semibold text-ink">{kodeAkun}</span>
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={closeDeleteAccountModal}
-                    aria-label="Tutup dialog"
-                    className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {!isOnline && (
-                  <div
-                    role="status"
-                    className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3 py-2 text-xs font-medium flex items-center gap-2"
-                  >
-                    <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Kamu sedang offline. Pengiriman permintaan butuh internet.</span>
-                  </div>
-                )}
-
-                <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-xs sm:text-sm text-ink leading-relaxed">
-                  <ul className="list-disc pl-4 space-y-1.5">
-                    <li>
-                      Data cloud dan akun akan dihapus oleh pengelola maksimal{' '}
-                      <strong>14 hari</strong> setelah permintaan diverifikasi.
-                    </li>
-                    <li>
-                      Data di perangkat ini <strong>TIDAK ikut terhapus otomatis</strong> (gunakan{' '}
-                      <strong>Reset Data</strong> jika ingin menghapus data lokal).
-                    </li>
-                    <li>
-                      <strong>Lisensi pada akun ini ikut hilang</strong> dan tidak dapat dipulihkan.
-                    </li>
-                    <li>
-                      Disarankan untuk mengunduh cadangan data terlebih dahulu sebelum mengirim
-                      permintaan.
-                    </li>
-                  </ul>
-                </div>
-
-                <div className="rounded-xl bg-surface-subtle border border-line p-3 space-y-2">
-                  <button
-                    type="button"
-                    onClick={handleDownloadBackupBeforeReset}
-                    disabled={isBackingUp}
-                    className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{isBackingUp ? 'Menyiapkan Backup...' : 'Unduh Backup'}</span>
-                  </button>
-                  {deleteModalBackupDone && (
-                    <p className="text-xs font-semibold text-ok-fg flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>File backup berhasil diunduh.</span>
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="delete-account-confirm-input"
-                    className="block text-sm font-semibold text-ink mb-1.5"
-                  >
-                    Ketik <strong className="font-mono text-danger-fg">HAPUS</strong> untuk melanjutkan
-                  </label>
-                  <input
-                    id="delete-account-confirm-input"
-                    type="text"
-                    value={deleteConfirmInput}
-                    onChange={(e) => setDeleteConfirmInput(e.target.value)}
-                    placeholder="HAPUS"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm font-bold text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent"
-                  />
-                </div>
-
-                <label
-                  htmlFor="delete-account-understood"
-                  className="rounded-xl flex items-start gap-2.5 bg-surface-subtle border border-line px-3 py-2.5 cursor-pointer select-none"
-                >
-                  <input
-                    id="delete-account-understood"
-                    type="checkbox"
-                    checked={isDeleteUnderstood}
-                    onChange={(e) => setIsDeleteUnderstood(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-accent cursor-pointer"
-                  />
-                  <span className="text-xs text-ink leading-relaxed">
-                    Saya mengerti bahwa akun, data cloud, dan lisensi pada akun ini akan dihapus
-                    permanen dan tidak dapat dipulihkan.
-                  </span>
-                </label>
-
-                {deleteRequestSent && (
-                  <p
-                    role="status"
-                    aria-live="polite"
-                    className="rounded-xl px-3.5 py-2.5 text-sm font-medium border bg-ok-bg text-ok-fg border-ok-line"
-                  >
-                    Permintaan dibuat. Mohon tunggu konfirmasi dari kami.
-                  </p>
-                )}
-
-                <div className="space-y-1.5 pt-1 pb-safe">
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={closeDeleteAccountModal}
-                      className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
-                    >
-                      Tutup
-                    </button>
-
-                    {isReadyToSend ? (
-                      <a
-                        href={waDeleteUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setDeleteRequestSent(true)}
-                        className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-red-700 text-white px-3 text-sm font-bold hover:bg-red-800 transition-colors cursor-pointer"
-                      >
-                        <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        <span>Kirim Permintaan</span>
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled
-                        className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-red-700 text-white px-3 text-sm font-bold opacity-40 cursor-not-allowed"
-                      >
-                        <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        <span>Kirim Permintaan</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {!isOnline && (
-                    <p className="text-[11px] text-right text-muted font-medium">
-                      Butuh internet untuk mengirim permintaan
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
-      {showCustomersModal && (
-        <CustomersModal mode="manage" onClose={() => setShowCustomersModal(false)} />
-      )}
-
-      {showShiftModal && (
-        <ShiftModal
-          openedByLabel={shiftActorLabel}
-          staffId={activeCashier?.staffId ?? null}
-          onShiftUpdated={() => {}}
-          onClose={() => setShowShiftModal(false)}
-        />
-      )}
     </div>
   );
 };

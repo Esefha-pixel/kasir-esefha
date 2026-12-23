@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Copy,
   KeyRound,
@@ -892,6 +893,39 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     );
   };
 
+  if (isOwnerModalOpen && isLockedToStaffView) {
+    return (
+      <div className="font-kasir min-h-[100dvh] bg-canvas text-ink px-4 py-6 pb-20">
+        <div className="w-full max-w-md mx-auto ui-stack">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsOwnerModalOpen(false)}
+              aria-label="Kembali"
+              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <span
+              className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+              aria-hidden="true"
+            >
+              <Lock className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold tracking-tight text-ink truncate">Akses Owner</h2>
+              <p className="text-xs text-muted truncate">Masuk sebagai pemilik toko</p>
+            </div>
+          </div>
+
+          <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] text-left">
+            {renderOwnerProtectedContent(true)}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="font-kasir min-h-[100dvh] bg-canvas text-ink flex flex-col items-center justify-center px-4 py-8 min-[1024px]:px-8 min-[1024px]:py-10">
       <div className="w-full max-w-md min-[1024px]:max-w-[920px] space-y-5">
@@ -1148,39 +1182,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
         </div>
       </div>
 
-      {/* Modal Akses Owner saat Mode Perangkat Kasir aktif */}
-      {isOwnerModalOpen && isLockedToStaffView && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="owner-gate-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-          onClick={() => setIsOwnerModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-sm min-[1024px]:max-w-md bg-surface border border-line rounded-2xl p-5 min-[1024px]:p-6 space-y-4 shadow-xl text-left"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <Lock className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-                <h2 id="owner-gate-modal-title" className="text-base font-bold text-ink truncate">
-                  Akses Owner
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsOwnerModalOpen(false)}
-                aria-label="Tutup dialog akses owner"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            {renderOwnerProtectedContent(true)}
-          </div>
-        </div>
-      )}
     </div>
   );
 };

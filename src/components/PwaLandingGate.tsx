@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import {
+  ArrowLeft,
   Check,
   ChevronRight,
   Download,
@@ -66,6 +67,247 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
       setShowInstallGuide(true);
     }
   };
+
+  if (showInstallGuide) {
+    return (
+      <div className="min-h-[100dvh] bg-[#FAFAF7] text-[#0B1D39] px-4 py-5 pb-20">
+        <div className="w-full max-w-lg mx-auto space-y-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowInstallGuide(false)}
+              aria-label="Kembali"
+              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-white border border-slate-200 text-[#0B1D39] hover:border-slate-400 transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <span
+              className="w-10 h-10 rounded-xl bg-[#EEF4FC] text-[#1652E5] flex items-center justify-center shrink-0"
+              aria-hidden="true"
+            >
+              <Download className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold tracking-tight text-[#0B1D39] truncate">
+                {isIOS
+                  ? 'Pasang di iPhone / iPad'
+                  : isDesktop
+                    ? 'Pasang PWA Desktop'
+                    : 'Pasang di HP / Tablet Android'}
+              </h2>
+              <p className="text-xs text-slate-500 truncate">Panduan pemasangan aplikasi MejaNota</p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-[0_1px_3px_rgba(23,43,77,0.04)] text-left">
+            {isIOS ? (
+              <ol className="space-y-2.5 text-sm text-slate-600 list-decimal list-inside leading-relaxed">
+                <li>
+                  Buka tautan ini di <strong className="text-[#0B1D39]">Safari</strong>.
+                </li>
+                <li>
+                  Ketuk ikon <strong className="text-[#0B1D39]">Bagikan</strong> di bilah bawah atau atas.
+                </li>
+                <li>
+                  Pilih <strong className="text-[#0B1D39]">Tambah ke Layar Utama</strong>, lalu ketuk{' '}
+                  <strong className="text-[#0B1D39]">Tambah</strong>.
+                </li>
+              </ol>
+            ) : isDesktop ? (
+              <ol className="space-y-2.5 text-sm text-slate-600 list-decimal list-inside leading-relaxed">
+                <li>
+                  Buka halaman ini menggunakan browser{' '}
+                  <strong className="text-[#0B1D39]">Chrome</strong> atau{' '}
+                  <strong className="text-[#0B1D39]">Microsoft Edge</strong> di komputer.
+                </li>
+                <li>
+                  Klik ikon <strong className="text-[#0B1D39]">Instal aplikasi</strong> di sisi kanan
+                  kolom alamat URL, atau buka menu titik tiga <strong className="text-[#0B1D39]">(&#8942;)</strong>.
+                </li>
+                <li>
+                  Pilih <strong className="text-[#0B1D39]">Instal MejaNota</strong> agar terbuka sebagai
+                  aplikasi desktop (termasuk untuk mencoba Mode Demo sementara).
+                </li>
+              </ol>
+            ) : (
+              <ol className="space-y-2.5 text-sm text-slate-600 list-decimal list-inside leading-relaxed">
+                <li>
+                  Buka tautan ini di browser <strong className="text-[#0B1D39]">Chrome</strong> HP atau
+                  Tablet Androidmu.
+                </li>
+                <li>
+                  Ketuk ikon titik tiga <strong className="text-[#0B1D39]">(&#8942;)</strong> di pojok kanan atas.
+                </li>
+                <li>
+                  Pilih <strong className="text-[#0B1D39]">Instal aplikasi</strong> atau{' '}
+                  <strong className="text-[#0B1D39]">Tambahkan ke layar utama</strong>.
+                </li>
+              </ol>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowInstallGuide(false)}
+              className="w-full min-h-[44px] rounded-xl bg-[#1652E5] text-white text-sm font-bold hover:bg-[#1042BF] cursor-pointer"
+            >
+              Mengerti
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (showOwnerLogin) {
+    return (
+      <div className="min-h-[100dvh] bg-[#FAFAF7] text-[#0B1D39] px-4 py-5 pb-20">
+        <div className="w-full max-w-lg mx-auto space-y-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowOwnerLogin(false)}
+              aria-label="Kembali"
+              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-white border border-slate-200 text-[#0B1D39] hover:border-slate-400 transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <span
+              className="w-10 h-10 rounded-xl bg-[#EEF4FC] text-[#1652E5] flex items-center justify-center shrink-0"
+              aria-hidden="true"
+            >
+              <LogIn className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold tracking-tight text-[#0B1D39] truncate">
+                Login Owner Akun Bisnis
+              </h2>
+              <p className="text-xs text-slate-500 truncate">
+                Khusus pemilik toko Paket Tahunan (Akun Bisnis)
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-[0_1px_3px_rgba(23,43,77,0.04)] text-left">
+            {accessNotice && (
+              <div className="rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 text-xs font-medium">
+                {accessNotice}
+              </div>
+            )}
+
+            <LegalConsentCheckbox
+              checked={isLegalAgreed}
+              onChange={(checked) => {
+                setIsLegalAgreed(checked);
+                if (checked) saveLegalConsent();
+              }}
+              idPrefix="landing-owner-login"
+            />
+
+            <button
+              type="button"
+              disabled={isSigningIn || !isLegalAgreed}
+              onClick={() => {
+                if (!isLegalAgreed) return;
+                saveLegalConsent();
+                onOwnerGoogleSignIn();
+              }}
+              className="w-full min-h-[48px] rounded-xl bg-[#1652E5] text-white text-sm font-bold flex items-center justify-center gap-2 hover:bg-[#1042BF] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{isSigningIn ? 'Memeriksa akun...' : 'Masuk dengan Google (Owner)'}</span>
+            </button>
+
+            <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+              {isDesktop
+                ? 'Akun Trial dan Akun Reguler hanya tersedia melalui aplikasi PWA di HP atau Tablet. Untuk mencoba Mode Demo sementara di komputer, pasang PWA Desktop terlebih dahulu.'
+                : 'Bukan Akun Bisnis? Kembali ke halaman sebelumnya dan pasang MejaNota di HP atau Tablet sebagai aplikasi PWA untuk memakai Trial 14 hari atau Akun Reguler.'}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (detailPaket) {
+    return (
+      <div className="min-h-[100dvh] bg-[#FAFAF7] text-[#0B1D39] px-4 py-5 pb-20">
+        <div className="w-full max-w-lg mx-auto space-y-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setDetailPaket(null)}
+              aria-label="Kembali"
+              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-white border border-slate-200 text-[#0B1D39] hover:border-slate-400 transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <h2 className="text-lg font-extrabold tracking-tight text-[#0B1D39] truncate">
+                {detailPaket === 'dasar' ? PAKET_DASAR.labelAkun : PAKET_TAHUNAN.labelAkun}
+              </h2>
+              <p className="text-xs font-medium text-slate-500 truncate">
+                {detailPaket === 'dasar'
+                  ? `${PAKET_DASAR.nama} · ${PAKET_DASAR.skemaBayar}`
+                  : `${PAKET_TAHUNAN.nama} · Web + Cloud`}
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-[0_1px_3px_rgba(23,43,77,0.04)] text-left">
+            <div className="space-y-1">
+              {detailPaket === 'dasar' ? (
+                <>
+                  <div className="flex items-baseline gap-2.5 tabular-nums">
+                    <span className="text-2xl font-extrabold text-[#1652E5]">
+                      {PAKET_DASAR.hargaPromo}
+                    </span>
+                    <span className="text-sm text-slate-400 line-through">
+                      {PAKET_DASAR.hargaNormal}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#1652E5]">{PAKET_DASAR.labelPromo}</p>
+                </>
+              ) : (
+                <div className="flex items-baseline gap-1.5 tabular-nums">
+                  <span className="text-2xl font-extrabold text-[#1652E5]">Rp349.000</span>
+                  <span className="text-sm font-medium text-slate-600">per tahun</span>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[#0B1D39]">Fitur yang kamu dapat</p>
+              <ul className="space-y-2 text-[13px] text-slate-700 leading-snug">
+                {(detailPaket === 'dasar' ? PAKET_DASAR.fitur : PAKET_TAHUNAN.fitur).map(
+                  (fitur) => (
+                    <li key={fitur} className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{fitur}</span>
+                    </li>
+                  ),
+                )}
+              </ul>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+              {detailPaket === 'dasar' ? PAKET_DASAR.catatanDetail : PAKET_TAHUNAN.catatanDetail}
+            </p>
+
+            <a
+              href={buildWhatsAppOrderUrl(detailPaket, 'MejaNota', null)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[46px] px-4 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+            >
+              <span>
+                {detailPaket === 'dasar' ? PAKET_DASAR.teksTombol : PAKET_TAHUNAN.teksTombol}
+              </span>
+              <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-[100dvh] bg-[#FAFAF7] text-[#0B1D39] selection:bg-[#1652E5] selection:text-white">
@@ -416,237 +658,6 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
       </div>
 
       {/* ==================== MODALS ==================== */}
-      {showInstallGuide && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="pwa-guide-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-        >
-          <div className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-xl text-left">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
-              <h3 id="pwa-guide-title" className="text-base font-bold text-[#0B1D39]">
-                {isIOS
-                  ? 'Pasang di iPhone / iPad'
-                  : isDesktop
-                    ? 'Pasang PWA Desktop'
-                    : 'Pasang di HP / Tablet Android'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowInstallGuide(false)}
-                aria-label="Tutup panduan"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 hover:text-[#0B1D39] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            {isIOS ? (
-              <ol className="space-y-2 text-xs sm:text-sm text-slate-600 list-decimal list-inside leading-relaxed">
-                <li>
-                  Buka tautan ini di <strong className="text-[#0B1D39]">Safari</strong>.
-                </li>
-                <li>
-                  Ketuk ikon <strong className="text-[#0B1D39]">Bagikan</strong> di bilah bawah atau atas.
-                </li>
-                <li>
-                  Pilih <strong className="text-[#0B1D39]">Tambah ke Layar Utama</strong>, lalu ketuk{' '}
-                  <strong className="text-[#0B1D39]">Tambah</strong>.
-                </li>
-              </ol>
-            ) : isDesktop ? (
-              <ol className="space-y-2 text-xs sm:text-sm text-slate-600 list-decimal list-inside leading-relaxed">
-                <li>
-                  Buka halaman ini menggunakan browser{' '}
-                  <strong className="text-[#0B1D39]">Chrome</strong> atau{' '}
-                  <strong className="text-[#0B1D39]">Microsoft Edge</strong> di komputer.
-                </li>
-                <li>
-                  Klik ikon <strong className="text-[#0B1D39]">Instal aplikasi</strong> di sisi kanan
-                  kolom alamat URL, atau buka menu titik tiga <strong className="text-[#0B1D39]">(&#8942;)</strong>.
-                </li>
-                <li>
-                  Pilih <strong className="text-[#0B1D39]">Instal MejaNota</strong> agar terbuka sebagai
-                  aplikasi desktop (termasuk untuk mencoba Mode Demo sementara).
-                </li>
-              </ol>
-            ) : (
-              <ol className="space-y-2 text-xs sm:text-sm text-slate-600 list-decimal list-inside leading-relaxed">
-                <li>
-                  Buka tautan ini di browser <strong className="text-[#0B1D39]">Chrome</strong> HP atau
-                  Tablet Androidmu.
-                </li>
-                <li>
-                  Ketuk ikon titik tiga <strong className="text-[#0B1D39]">(&#8942;)</strong> di pojok kanan atas.
-                </li>
-                <li>
-                  Pilih <strong className="text-[#0B1D39]">Instal aplikasi</strong> atau{' '}
-                  <strong className="text-[#0B1D39]">Tambahkan ke layar utama</strong>.
-                </li>
-              </ol>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowInstallGuide(false)}
-              className="w-full min-h-[44px] rounded-xl bg-[#1652E5] text-white text-sm font-bold hover:bg-[#1042BF] cursor-pointer"
-            >
-              Mengerti
-            </button>
-          </div>
-        </div>
-      )}
-
-      {showOwnerLogin && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="owner-login-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-        >
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl text-left">
-            <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
-              <div>
-                <h3 id="owner-login-title" className="text-base font-bold text-[#0B1D39]">
-                  Login Owner Akun Bisnis
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Khusus pemilik toko yang terdaftar pada Paket Tahunan (Akun Bisnis).
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowOwnerLogin(false)}
-                aria-label="Tutup dialog login"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 hover:text-[#0B1D39] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {accessNotice && (
-              <div className="rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 text-xs font-medium">
-                {accessNotice}
-              </div>
-            )}
-
-            <LegalConsentCheckbox
-              checked={isLegalAgreed}
-              onChange={(checked) => {
-                setIsLegalAgreed(checked);
-                if (checked) saveLegalConsent();
-              }}
-              idPrefix="landing-owner-login"
-            />
-
-            <button
-              type="button"
-              disabled={isSigningIn || !isLegalAgreed}
-              onClick={() => {
-                if (!isLegalAgreed) return;
-                saveLegalConsent();
-                onOwnerGoogleSignIn();
-              }}
-              className="w-full min-h-[48px] rounded-xl bg-[#1652E5] text-white text-sm font-bold flex items-center justify-center gap-2 hover:bg-[#1042BF] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{isSigningIn ? 'Memeriksa akun...' : 'Masuk dengan Google (Owner)'}</span>
-            </button>
-
-            <p className="text-[11px] text-slate-500 text-center leading-relaxed">
-              {isDesktop
-                ? 'Akun Trial dan Akun Reguler hanya tersedia melalui aplikasi PWA di HP atau Tablet. Untuk mencoba Mode Demo sementara di komputer, pasang PWA Desktop terlebih dahulu.'
-                : 'Bukan Akun Bisnis? Tutup jendela ini dan pasang MejaNota di HP atau Tablet sebagai aplikasi PWA untuk memakai Trial 14 hari atau Akun Reguler.'}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {detailPaket && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="paket-detail-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-          onClick={() => setDetailPaket(null)}
-        >
-          <div
-            className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl text-left"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
-              <div>
-                <h3 id="paket-detail-title" className="text-base font-extrabold text-[#0B1D39]">
-                  {detailPaket === 'dasar' ? PAKET_DASAR.labelAkun : PAKET_TAHUNAN.labelAkun}
-                </h3>
-                <p className="text-xs font-medium text-slate-500 mt-0.5">
-                  {detailPaket === 'dasar'
-                    ? `${PAKET_DASAR.nama} · ${PAKET_DASAR.skemaBayar}`
-                    : `${PAKET_TAHUNAN.nama} · Web + Cloud`}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetailPaket(null)}
-                aria-label="Tutup detail paket"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 hover:text-[#0B1D39] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-1">
-              {detailPaket === 'dasar' ? (
-                <>
-                  <div className="flex items-baseline gap-2.5 tabular-nums">
-                    <span className="text-2xl font-extrabold text-[#1652E5]">
-                      {PAKET_DASAR.hargaPromo}
-                    </span>
-                    <span className="text-sm text-slate-400 line-through">
-                      {PAKET_DASAR.hargaNormal}
-                    </span>
-                  </div>
-                  <p className="text-xs font-semibold text-[#1652E5]">{PAKET_DASAR.labelPromo}</p>
-                </>
-              ) : (
-                <div className="flex items-baseline gap-1.5 tabular-nums">
-                  <span className="text-2xl font-extrabold text-[#1652E5]">Rp349.000</span>
-                  <span className="text-sm font-medium text-slate-600">per tahun</span>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <p className="text-xs font-bold text-[#0B1D39]">Fitur yang kamu dapat</p>
-              <ul className="space-y-2 text-[13px] text-slate-700 leading-snug">
-                {(detailPaket === 'dasar' ? PAKET_DASAR.fitur : PAKET_TAHUNAN.fitur).map(
-                  (fitur) => (
-                    <li key={fitur} className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>{fitur}</span>
-                    </li>
-                  ),
-                )}
-              </ul>
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200/80 rounded-xl p-3">
-              {detailPaket === 'dasar' ? PAKET_DASAR.catatanDetail : PAKET_TAHUNAN.catatanDetail}
-            </p>
-
-            <a
-              href={buildWhatsAppOrderUrl(detailPaket, 'MejaNota', null)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full min-h-[46px] px-4 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
-            >
-              <span>
-                {detailPaket === 'dasar' ? PAKET_DASAR.teksTombol : PAKET_TAHUNAN.teksTombol}
-              </span>
-              <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
-            </a>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

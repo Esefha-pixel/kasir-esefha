@@ -2,6 +2,7 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   ArrowUpDown,
   Camera,
@@ -33,7 +34,7 @@ import {formatRupiah, parseDigitsInput} from '../utils/format';
 import type {DisplayStylePreference} from '../utils/displayPreferences';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {requestPersistentStorage} from '../utils/storagePersistence';
-import {BarcodeScannerModal, isBarcodeScannerSupported} from './BarcodeScannerModal';
+import {BarcodeScannerPage, isBarcodeScannerSupported} from './BarcodeScannerPage';
 
 interface ProductsPageProps {
   displayStyle?: DisplayStylePreference;
@@ -632,6 +633,418 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     );
   };
 
+  if (isScannerOpen) {
+    return (
+      <div className="font-kasir animate-module-transition">
+        <BarcodeScannerPage
+          title="Scan Barcode Produk"
+          onDetected={(code) => {
+            setForm((prev) => ({...prev, barcode: code}));
+            setIsScannerOpen(false);
+          }}
+          onBack={() => setIsScannerOpen(false)}
+        />
+      </div>
+    );
+  }
+
+  if (itemToDelete) {
+    return (
+      <div className="font-kasir animate-module-transition ui-stack">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => !isDeleting && setItemToDelete(null)}
+            disabled={isDeleting}
+            aria-label="Kembali"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <Trash2 className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+              Hapus {itemToDelete.jenis === 'jasa' ? 'Jasa' : 'Produk'}?
+            </h2>
+            <p className="text-xs text-muted truncate">{itemToDelete.nama}</p>
+          </div>
+        </div>
+
+        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
+          <p className="text-sm leading-relaxed text-muted">
+            Anda yakin ingin menghapus{' '}
+            <strong className="text-ink">{itemToDelete.nama}</strong>? Data yang dihapus tidak
+            dapat dikembalikan.
+          </p>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setItemToDelete(null)}
+              disabled={isDeleting}
+              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+              className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {isDeleting ? 'Menghapus...' : 'Hapus'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isFormOpen) {
+    return (
+      <div className="font-kasir animate-module-transition ui-stack">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={closeForm}
+            aria-label="Kembali"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span
+            className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <Package className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+              {form.id ? 'Ubah Produk / Jasa' : 'Tambah Produk / Jasa'}
+            </h2>
+            <p className="text-xs text-muted truncate">
+              {form.id ? 'Perbarui detail produk atau layanan' : 'Isi informasi produk atau jasa baru'}
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleSubmitForm}
+          className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4 text-ink"
+        >
+          <div>
+            <span className="block text-xs font-bold uppercase text-muted mb-1.5">Jenis</span>
+            <div className="grid grid-cols-2 rounded-xl border border-line bg-surface-subtle p-1 gap-1">
+              {(['produk', 'jasa'] as const).map((jenisKey) => {
+                const active = form.jenis === jenisKey;
+                return (
+                  <button
+                    key={jenisKey}
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        jenis: jenisKey,
+                        stok: jenisKey === 'jasa' ? '' : prev.stok,
+                        stokMinimum: jenisKey === 'jasa' ? '' : prev.stokMinimum,
+                      }))
+                    }
+                    aria-pressed={active}
+                    className={`ui-btn rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-accent text-accent-fg shadow-xs'
+                        : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {jenisKey === 'produk' ? 'Produk (Barang)' : 'Jasa (Layanan)'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="prd-nama" className="block text-sm font-semibold text-ink mb-1.5">
+              Nama {form.jenis === 'jasa' ? 'Jasa' : 'Produk'}
+            </label>
+            <input
+              id="prd-nama"
+              type="text"
+              value={form.nama}
+              onChange={(e) => {
+                setForm((prev) => ({...prev, nama: e.target.value}));
+                setFormError(null);
+              }}
+              placeholder={
+                form.jenis === 'jasa'
+                  ? 'Contoh: Cuci Motor / Potong Rambut'
+                  : 'Contoh: Es Teh Manis / Beras 5 kg'
+              }
+              maxLength={100}
+              autoFocus
+              className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="prd-harga-jual"
+                className="block text-sm font-semibold text-ink mb-1.5"
+              >
+                Harga Jual
+              </label>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted pointer-events-none">
+                  Rp
+                </span>
+                <input
+                  id="prd-harga-jual"
+                  type="text"
+                  inputMode="numeric"
+                  value={form.hargaJual}
+                  onChange={(e) => {
+                    setForm((prev) => ({
+                      ...prev,
+                      hargaJual: parseDigitsInput(e.target.value),
+                    }));
+                    setFormError(null);
+                  }}
+                  placeholder="0"
+                  className="w-full min-h-[44px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                />
+              </div>
+              {form.hargaJual !== '' && (
+                <p className="mt-1 font-kasir-num text-right text-xs text-muted">
+                  {formatRupiah(Number(form.hargaJual))}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="prd-harga-modal"
+                className="block text-sm font-semibold text-ink mb-1.5"
+              >
+                Harga Modal <span className="font-normal text-muted">(opsional)</span>
+              </label>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted pointer-events-none">
+                  Rp
+                </span>
+                <input
+                  id="prd-harga-modal"
+                  type="text"
+                  inputMode="numeric"
+                  value={form.hargaModal}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      hargaModal: parseDigitsInput(e.target.value),
+                    }))
+                  }
+                  placeholder="Kosongkan jika tidak perlu"
+                  className="w-full min-h-[44px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                />
+              </div>
+              {form.hargaModal !== '' && (
+                <p className="mt-1 font-kasir-num text-right text-xs text-muted">
+                  {formatRupiah(Number(form.hargaModal))}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="prd-kategori"
+                className="block text-sm font-semibold text-ink mb-1.5"
+              >
+                Kategori
+              </label>
+              <input
+                id="prd-kategori"
+                type="text"
+                list="kategori-saran"
+                value={form.kategori}
+                onChange={(e) =>
+                  setForm((prev) => ({...prev, kategori: e.target.value}))
+                }
+                placeholder="Contoh: Minuman, Sembako, Jasa"
+                maxLength={50}
+                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+              />
+              <datalist id="kategori-saran">
+                {categorySuggestions.map((cat) => (
+                  <option key={cat} value={cat} />
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <label
+                htmlFor="prd-satuan"
+                className="block text-sm font-semibold text-ink mb-1.5"
+              >
+                Satuan
+              </label>
+              <input
+                id="prd-satuan"
+                type="text"
+                list="satuan-saran"
+                value={form.satuan}
+                onChange={(e) =>
+                  setForm((prev) => ({...prev, satuan: e.target.value}))
+                }
+                placeholder={
+                  form.jenis === 'jasa'
+                    ? 'Contoh: kali, jam, paket'
+                    : 'Contoh: pcs, cup, bungkus, kg'
+                }
+                maxLength={30}
+                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+              />
+              <datalist id="satuan-saran">
+                {SUGGESTED_UNITS.map((unit) => (
+                  <option key={unit} value={unit} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          {form.jenis === 'produk' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="prd-stok" className="block text-sm font-semibold text-ink mb-1.5">
+                  Stok <span className="font-normal text-muted">(opsional)</span>
+                </label>
+                <input
+                  id="prd-stok"
+                  type="text"
+                  inputMode="numeric"
+                  value={form.stok}
+                  onChange={(e) =>
+                    setForm((prev) => ({...prev, stok: parseDigitsInput(e.target.value)}))
+                  }
+                  placeholder="Kosongkan jika tidak dilacak"
+                  className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                />
+              </div>
+              <div>
+                <label htmlFor="prd-stok-min" className="block text-sm font-semibold text-ink mb-1.5">
+                  Batas Menipis <span className="font-normal text-muted">(opsional)</span>
+                </label>
+                <input
+                  id="prd-stok-min"
+                  type="text"
+                  inputMode="numeric"
+                  value={form.stokMinimum}
+                  onChange={(e) =>
+                    setForm((prev) => ({...prev, stokMinimum: parseDigitsInput(e.target.value)}))
+                  }
+                  placeholder="Contoh: 5"
+                  className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                />
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 text-xs text-muted">
+              Untuk layanan jasa, kolom stok tidak diperlukan.
+            </p>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="prd-kode" className="block text-sm font-semibold text-ink mb-1.5">
+                Kode Barang <span className="font-normal text-muted">(opsional)</span>
+              </label>
+              <input
+                id="prd-kode"
+                type="text"
+                value={form.kode}
+                onChange={(e) => setForm((prev) => ({...prev, kode: e.target.value}))}
+                placeholder="Contoh: MNM-01"
+                maxLength={40}
+                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="prd-barcode" className="block text-sm font-semibold text-ink mb-1.5">
+                Barcode <span className="font-normal text-muted">(opsional)</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="prd-barcode"
+                  type="text"
+                  value={form.barcode}
+                  onChange={(e) => setForm((prev) => ({...prev, barcode: e.target.value}))}
+                  placeholder="Contoh: 8991234567890"
+                  maxLength={80}
+                  className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 font-kasir-num text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
+                />
+                {scannerSupported && (
+                  <button
+                    type="button"
+                    onClick={() => setIsScannerOpen(true)}
+                    aria-label="Scan barcode dengan kamera"
+                    className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface-subtle border border-line text-ink hover:border-accent/50 cursor-pointer shrink-0"
+                  >
+                    <Camera className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <label className="flex items-center gap-3 rounded-xl bg-surface-subtle border border-line px-3.5 py-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.favorit}
+              onChange={(e) => setForm((prev) => ({...prev, favorit: e.target.checked}))}
+              className="w-4 h-4 accent-accent cursor-pointer"
+            />
+            <span className="text-sm font-semibold text-ink">
+              Tampilkan di tab Favorit Kasir
+            </span>
+          </label>
+
+          {formError && (
+            <p
+              role="alert"
+              className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2.5 text-sm font-medium"
+            >
+              {formError}
+            </p>
+          )}
+
+          <div className="pt-2 flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={closeForm}
+              disabled={isSaving}
+              className="flex-1 min-h-[48px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="flex-1 min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {isSaving ? 'Menyimpan...' : form.id ? 'Simpan Perubahan' : 'Simpan'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="font-kasir ui-stack">
       <div className="flex items-center ui-gap">
@@ -1122,387 +1535,6 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             <div ref={bottomSpacerRef} aria-hidden="true" />
           </div>
         </div>
-      )}
-
-      {isFormOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="product-form-title"
-        >
-          <div className="animate-sheet-up w-full max-w-lg max-h-[90dvh] flex flex-col bg-surface border border-line rounded-t-2xl sm:rounded-2xl shadow-xl overflow-hidden text-ink">
-            <div className="px-4 py-3.5 border-b border-line shrink-0 flex items-center justify-between gap-3">
-              <h2 id="product-form-title" className="text-base font-bold text-ink">
-                {form.id ? 'Ubah Produk / Jasa' : 'Tambah Produk / Jasa'}
-              </h2>
-              <button
-                type="button"
-                onClick={closeForm}
-                aria-label="Tutup formulir"
-                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitForm} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-              <div>
-                <span className="block text-xs font-bold uppercase text-muted mb-1.5">Jenis</span>
-                <div className="grid grid-cols-2 rounded-xl border border-line bg-surface-subtle p-1 gap-1">
-                  {(['produk', 'jasa'] as const).map((jenisKey) => {
-                    const active = form.jenis === jenisKey;
-                    return (
-                      <button
-                        key={jenisKey}
-                        type="button"
-                        onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            jenis: jenisKey,
-                            stok: jenisKey === 'jasa' ? '' : prev.stok,
-                            stokMinimum: jenisKey === 'jasa' ? '' : prev.stokMinimum,
-                          }))
-                        }
-                        aria-pressed={active}
-                        className={`ui-btn rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-accent text-accent-fg shadow-xs'
-                            : 'text-muted hover:text-ink'
-                        }`}
-                      >
-                        {jenisKey === 'produk' ? 'Produk (Barang)' : 'Jasa (Layanan)'}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="prd-nama" className="block text-sm font-semibold text-ink mb-1.5">
-                  Nama {form.jenis === 'jasa' ? 'Jasa' : 'Produk'}
-                </label>
-                <input
-                  id="prd-nama"
-                  type="text"
-                  value={form.nama}
-                  onChange={(e) => {
-                    setForm((prev) => ({...prev, nama: e.target.value}));
-                    setFormError(null);
-                  }}
-                  placeholder={
-                    form.jenis === 'jasa'
-                      ? 'Contoh: Cuci Motor / Potong Rambut'
-                      : 'Contoh: Es Teh Manis / Beras 5 kg'
-                  }
-                  maxLength={100}
-                  autoFocus
-                  className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="prd-harga-jual"
-                    className="block text-sm font-semibold text-ink mb-1.5"
-                  >
-                    Harga Jual
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted pointer-events-none">
-                      Rp
-                    </span>
-                    <input
-                      id="prd-harga-jual"
-                      type="text"
-                      inputMode="numeric"
-                      value={form.hargaJual}
-                      onChange={(e) => {
-                        setForm((prev) => ({
-                          ...prev,
-                          hargaJual: parseDigitsInput(e.target.value),
-                        }));
-                        setFormError(null);
-                      }}
-                      placeholder="0"
-                      className="w-full min-h-[44px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
-                    />
-                  </div>
-                  {form.hargaJual !== '' && (
-                    <p className="mt-1 font-kasir-num text-right text-xs text-muted">
-                      {formatRupiah(Number(form.hargaJual))}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="prd-harga-modal"
-                    className="block text-sm font-semibold text-ink mb-1.5"
-                  >
-                    Harga Modal <span className="font-normal text-muted">(opsional)</span>
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted pointer-events-none">
-                      Rp
-                    </span>
-                    <input
-                      id="prd-harga-modal"
-                      type="text"
-                      inputMode="numeric"
-                      value={form.hargaModal}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          hargaModal: parseDigitsInput(e.target.value),
-                        }))
-                      }
-                      placeholder="Kosongkan jika tidak perlu"
-                      className="w-full min-h-[44px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
-                    />
-                  </div>
-                  {form.hargaModal !== '' && (
-                    <p className="mt-1 font-kasir-num text-right text-xs text-muted">
-                      {formatRupiah(Number(form.hargaModal))}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="prd-kategori"
-                    className="block text-sm font-semibold text-ink mb-1.5"
-                  >
-                    Kategori
-                  </label>
-                  <input
-                    id="prd-kategori"
-                    type="text"
-                    list="kategori-saran"
-                    value={form.kategori}
-                    onChange={(e) =>
-                      setForm((prev) => ({...prev, kategori: e.target.value}))
-                    }
-                    placeholder="Contoh: Minuman, Sembako, Jasa"
-                    maxLength={50}
-                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
-                  />
-                  <datalist id="kategori-saran">
-                    {categorySuggestions.map((cat) => (
-                      <option key={cat} value={cat} />
-                    ))}
-                  </datalist>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="prd-satuan"
-                    className="block text-sm font-semibold text-ink mb-1.5"
-                  >
-                    Satuan
-                  </label>
-                  <input
-                    id="prd-satuan"
-                    type="text"
-                    list="satuan-saran"
-                    value={form.satuan}
-                    onChange={(e) =>
-                      setForm((prev) => ({...prev, satuan: e.target.value}))
-                    }
-                    placeholder={
-                      form.jenis === 'jasa'
-                        ? 'Contoh: kali, jam, paket'
-                        : 'Contoh: pcs, cup, bungkus, kg'
-                    }
-                    maxLength={30}
-                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
-                  />
-                  <datalist id="satuan-saran">
-                    {SUGGESTED_UNITS.map((unit) => (
-                      <option key={unit} value={unit} />
-                    ))}
-                  </datalist>
-                </div>
-              </div>
-
-              {form.jenis === 'produk' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor="prd-stok" className="block text-sm font-semibold text-ink mb-1.5">
-                      Stok <span className="font-normal text-muted">(opsional)</span>
-                    </label>
-                    <input
-                      id="prd-stok"
-                      type="text"
-                      inputMode="numeric"
-                      value={form.stok}
-                      onChange={(e) =>
-                        setForm((prev) => ({...prev, stok: parseDigitsInput(e.target.value)}))
-                      }
-                      placeholder="Kosongkan jika tidak dilacak"
-                      className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="prd-stok-min" className="block text-sm font-semibold text-ink mb-1.5">
-                      Batas Menipis <span className="font-normal text-muted">(opsional)</span>
-                    </label>
-                    <input
-                      id="prd-stok-min"
-                      type="text"
-                      inputMode="numeric"
-                      value={form.stokMinimum}
-                      onChange={(e) =>
-                        setForm((prev) => ({...prev, stokMinimum: parseDigitsInput(e.target.value)}))
-                      }
-                      placeholder="Contoh: 5"
-                      className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 font-kasir-num text-right text-sm font-bold text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <p className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 text-xs text-muted">
-                  Untuk layanan jasa, kolom stok tidak diperlukan.
-                </p>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="prd-kode" className="block text-sm font-semibold text-ink mb-1.5">
-                    Kode Barang <span className="font-normal text-muted">(opsional)</span>
-                  </label>
-                  <input
-                    id="prd-kode"
-                    type="text"
-                    value={form.kode}
-                    onChange={(e) => setForm((prev) => ({...prev, kode: e.target.value}))}
-                    placeholder="Contoh: MNM-01"
-                    maxLength={40}
-                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="prd-barcode" className="block text-sm font-semibold text-ink mb-1.5">
-                    Barcode <span className="font-normal text-muted">(opsional)</span>
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="prd-barcode"
-                      type="text"
-                      value={form.barcode}
-                      onChange={(e) => setForm((prev) => ({...prev, barcode: e.target.value}))}
-                      placeholder="Contoh: 8991234567890"
-                      maxLength={80}
-                      className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-field border border-line px-3.5 py-2 font-kasir-num text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent"
-                    />
-                    {scannerSupported && (
-                      <button
-                        type="button"
-                        onClick={() => setIsScannerOpen(true)}
-                        aria-label="Scan barcode dengan kamera"
-                        className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface-subtle border border-line text-ink hover:border-accent/50 cursor-pointer shrink-0"
-                      >
-                        <Camera className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <label className="flex items-center gap-3 rounded-xl bg-surface-subtle border border-line px-3.5 py-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.favorit}
-                  onChange={(e) => setForm((prev) => ({...prev, favorit: e.target.checked}))}
-                  className="w-4 h-4 accent-accent cursor-pointer"
-                />
-                <span className="text-sm font-semibold text-ink">
-                  Tampilkan di tab Favorit Kasir
-                </span>
-              </label>
-
-              {formError && (
-                <p
-                  role="alert"
-                  className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2.5 text-sm font-medium"
-                >
-                  {formError}
-                </p>
-              )}
-
-              <div className="pt-2 pb-safe flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  disabled={isSaving}
-                  className="flex-1 min-h-[48px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="flex-1 min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
-                >
-                  {isSaving ? 'Menyimpan...' : form.id ? 'Simpan Perubahan' : 'Simpan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {itemToDelete && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-confirm-title"
-        >
-          <div className="w-full max-w-sm bg-surface border border-line rounded-2xl shadow-xl text-ink p-5">
-            <h3 id="delete-confirm-title" className="text-base font-bold text-ink">
-              Hapus {itemToDelete.jenis === 'jasa' ? 'Jasa' : 'Produk'}?
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-muted">
-              Anda yakin ingin menghapus{' '}
-              <strong className="text-ink">{itemToDelete.nama}</strong>? Data yang dihapus tidak
-              dapat dikembalikan.
-            </p>
-            <div className="mt-5 flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setItemToDelete(null)}
-                disabled={isDeleting}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                disabled={isDeleting}
-                className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
-              >
-                {isDeleting ? 'Menghapus...' : 'Hapus'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isScannerOpen && (
-        <BarcodeScannerModal
-          title="Scan Barcode Produk"
-          onDetected={(code) => {
-            setForm((prev) => ({...prev, barcode: code}));
-            setIsScannerOpen(false);
-          }}
-          onClose={() => setIsScannerOpen(false)}
-        />
       )}
     </div>
   );

@@ -12,7 +12,7 @@ import {
   type ReceiptPaperWidth,
   type ReceiptSettings,
 } from '../utils/receiptSettings';
-import {ReceiptPaperPreview} from './ReceiptModal';
+import {ReceiptPaperPreview} from './ReceiptPage';
 
 interface ReceiptSettingsPageProps {
   settings: StoreSettings;

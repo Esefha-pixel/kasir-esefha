@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowLeft,
   Download,
   LogOut,
   PanelLeftClose,
@@ -16,7 +17,7 @@ import {BerandaPage} from './components/BerandaPage';
 import {BrandLogo} from './components/BrandLogo';
 import {CashierPage} from './components/CashierPage';
 import {DemoLimitModal} from './components/DemoLimitModal';
-import {HelpModal} from './components/HelpModal';
+import {HelpPage} from './components/HelpPage';
 import type {LaporanSubTab} from './components/LaporanPage';
 import {MigrateDemoDataModal} from './components/MigrateDemoDataModal';
 import {OnboardingModal} from './components/OnboardingModal';
@@ -2931,7 +2932,17 @@ export default function App() {
         />
       )}
 
-      {isHelpOpen && <HelpModal onClose={() => setIsHelpOpen(false)} />}
+      {isHelpOpen && (
+        <div
+          role="region"
+          aria-label="Pusat Bantuan"
+          className="font-kasir fixed inset-0 z-50 bg-canvas overflow-y-auto px-4 py-4 pb-20 text-ink"
+        >
+          <div className="w-full max-w-3xl mx-auto">
+            <HelpPage onBack={() => setIsHelpOpen(false)} />
+          </div>
+        </div>
+      )}
 
       <DeviceBindingModal
         conflict={deviceConflict}
@@ -2961,64 +2972,70 @@ export default function App() {
 
       {showSignOutPendingModal && (
         <div
-          role="dialog"
-          aria-modal="true"
+          role="region"
           aria-labelledby="signout-pending-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          className="font-kasir fixed inset-0 z-50 bg-canvas overflow-y-auto px-4 py-4 pb-20 text-ink"
         >
-          <div className="w-full max-w-md rounded-2xl bg-surface border border-line text-ink p-5 sm:p-6 space-y-4 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <AlertTriangle className="w-5 h-5 text-warn-fg shrink-0" aria-hidden="true" />
-                <h2 id="signout-pending-title" className="text-base font-bold text-ink">
-                  Ada Perubahan Belum Tersinkron ke Cloud
-                </h2>
-              </div>
+          <div className="w-full max-w-xl mx-auto ui-stack animate-module-transition">
+            <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setShowSignOutPendingModal(false)}
                 disabled={isFlushingBeforeSignOut}
                 aria-label="Batal keluar"
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-xl bg-surface border border-line flex items-center justify-center text-ink hover:border-ink/40 transition-colors cursor-pointer shrink-0 disabled:opacity-60"
               >
-                <X className="w-5 h-5" />
+                <ArrowLeft className="w-5 h-5" aria-hidden="true" />
               </button>
+              <div className="w-10 h-10 rounded-xl bg-warn-bg border border-warn-line flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-warn-fg" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="signout-pending-title" className="text-lg font-bold tracking-tight text-ink">
+                  Perubahan Belum Tersinkron
+                </h2>
+                <p className="text-xs text-muted mt-0.5">
+                  Ada antrean data yang belum terkirim ke cloud
+                </p>
+              </div>
             </div>
 
-            <p className="text-sm text-muted leading-relaxed">
-              Sebagian perubahan profil, gambar, atau data usaha di perangkat ini belum sempat terkirim ke server cloud. Perubahan tersebut tetap aman di perangkat ini dan akan otomatis dikirim saat Anda masuk lagi dengan akun yang sama, tetapi belum akan muncul di perangkat lain sebelum disinkronkan.
-            </p>
+            <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
+              <p className="text-sm text-muted leading-relaxed">
+                Sebagian perubahan profil, gambar, atau data usaha di perangkat ini belum sempat terkirim ke server cloud. Perubahan tersebut tetap aman di perangkat ini dan akan otomatis dikirim saat Anda masuk lagi dengan akun yang sama, tetapi belum akan muncul di perangkat lain sebelum disinkronkan.
+              </p>
 
-            <div className="space-y-2 pt-1">
-              {isOnline && (
+              <div className="space-y-2.5 pt-1">
+                {isOnline && (
+                  <button
+                    type="button"
+                    disabled={isFlushingBeforeSignOut}
+                    onClick={() => {
+                      setShowSignOutPendingModal(false);
+                      void handleGoogleSignOut(false);
+                    }}
+                    className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {isFlushingBeforeSignOut ? 'Menyinkronkan...' : 'Coba Sinkronkan & Keluar'}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={isFlushingBeforeSignOut}
-                  onClick={() => {
-                    setShowSignOutPendingModal(false);
-                    void handleGoogleSignOut(false);
-                  }}
-                  className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+                  onClick={() => void handleGoogleSignOut(true)}
+                  className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
                 >
-                  {isFlushingBeforeSignOut ? 'Menyinkronkan...' : 'Coba Sinkronkan & Keluar'}
+                  Tetap Keluar (Simpan Antrean di Perangkat Ini)
                 </button>
-              )}
-              <button
-                type="button"
-                disabled={isFlushingBeforeSignOut}
-                onClick={() => void handleGoogleSignOut(true)}
-                className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
-              >
-                Tetap Keluar (Simpan Antrean di Perangkat Ini)
-              </button>
-              <button
-                type="button"
-                disabled={isFlushingBeforeSignOut}
-                onClick={() => setShowSignOutPendingModal(false)}
-                className="w-full min-h-[40px] rounded-xl text-xs font-semibold text-muted hover:text-ink cursor-pointer"
-              >
-                Batal
-              </button>
+                <button
+                  type="button"
+                  disabled={isFlushingBeforeSignOut}
+                  onClick={() => setShowSignOutPendingModal(false)}
+                  className="w-full min-h-[44px] rounded-xl text-sm font-semibold text-muted hover:text-ink cursor-pointer"
+                >
+                  Batal
+                </button>
+              </div>
             </div>
           </div>
         </div>
