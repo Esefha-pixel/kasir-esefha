@@ -16,6 +16,7 @@ import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
 import {BerandaPage} from './components/BerandaPage';
 import {BrandLogo} from './components/BrandLogo';
 import {CashierPage} from './components/CashierPage';
+import {CompactDialog} from './components/SurfaceLayer';
 import {DemoLimitModal} from './components/DemoLimitModal';
 import {HelpPage} from './components/HelpPage';
 import type {LaporanSubTab} from './components/LaporanPage';
@@ -2234,7 +2235,7 @@ export default function App() {
     return (
       <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
         {needRefresh && (
-          <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-md z-50">
+          <div className="fixed top-[calc(env(safe-area-inset-top,0px)+16px)] right-4 left-4 sm:left-auto sm:max-w-md z-50">
             <PwaUpdateBanner
               hasActiveTransaction={false}
               isUpdating={isUpdating}
@@ -2258,7 +2259,7 @@ export default function App() {
     return (
       <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
         {needRefresh && (
-          <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-md z-50">
+          <div className="fixed top-[calc(env(safe-area-inset-top,0px)+16px)] right-4 left-4 sm:left-auto sm:max-w-md z-50">
             <PwaUpdateBanner
               hasActiveTransaction={false}
               isUpdating={isUpdating}
@@ -2970,76 +2971,52 @@ export default function App() {
         }
       />
 
-      {showSignOutPendingModal && (
-        <div
-          role="region"
-          aria-labelledby="signout-pending-title"
-          className="font-kasir fixed inset-0 z-50 bg-canvas overflow-y-auto px-4 py-4 pb-20 text-ink"
-        >
-          <div className="w-full max-w-xl mx-auto ui-stack animate-module-transition">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setShowSignOutPendingModal(false)}
-                disabled={isFlushingBeforeSignOut}
-                aria-label="Batal keluar"
-                className="min-h-[44px] min-w-[44px] rounded-xl bg-surface border border-line flex items-center justify-center text-ink hover:border-ink/40 transition-colors cursor-pointer shrink-0 disabled:opacity-60"
-              >
-                <ArrowLeft className="w-5 h-5" aria-hidden="true" />
-              </button>
-              <div className="w-10 h-10 rounded-xl bg-warn-bg border border-warn-line flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5 text-warn-fg" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <h2 id="signout-pending-title" className="text-lg font-bold tracking-tight text-ink">
-                  Perubahan Belum Tersinkron
-                </h2>
-                <p className="text-xs text-muted mt-0.5">
-                  Ada antrean data yang belum terkirim ke cloud
-                </p>
-              </div>
-            </div>
+      <CompactDialog
+        isOpen={showSignOutPendingModal}
+        onClose={() => setShowSignOutPendingModal(false)}
+        busy={isFlushingBeforeSignOut}
+        labelledBy="signout-pending-title"
+        iconTone="warn"
+        icon={<AlertTriangle className="w-5 h-5" />}
+        title="Perubahan Belum Tersinkron"
+        subtitle="Ada antrean data yang belum terkirim ke cloud"
+      >
+        <p className="text-sm text-muted leading-relaxed">
+          Sebagian perubahan profil, gambar, atau data usaha di perangkat ini belum sempat terkirim ke server cloud. Perubahan tetap aman di perangkat ini dan akan dikirim saat Anda masuk lagi dengan akun yang sama.
+        </p>
 
-            <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
-              <p className="text-sm text-muted leading-relaxed">
-                Sebagian perubahan profil, gambar, atau data usaha di perangkat ini belum sempat terkirim ke server cloud. Perubahan tersebut tetap aman di perangkat ini dan akan otomatis dikirim saat Anda masuk lagi dengan akun yang sama, tetapi belum akan muncul di perangkat lain sebelum disinkronkan.
-              </p>
-
-              <div className="space-y-2.5 pt-1">
-                {isOnline && (
-                  <button
-                    type="button"
-                    disabled={isFlushingBeforeSignOut}
-                    onClick={() => {
-                      setShowSignOutPendingModal(false);
-                      void handleGoogleSignOut(false);
-                    }}
-                    className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
-                  >
-                    {isFlushingBeforeSignOut ? 'Menyinkronkan...' : 'Coba Sinkronkan & Keluar'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={isFlushingBeforeSignOut}
-                  onClick={() => void handleGoogleSignOut(true)}
-                  className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
-                >
-                  Tetap Keluar (Simpan Antrean di Perangkat Ini)
-                </button>
-                <button
-                  type="button"
-                  disabled={isFlushingBeforeSignOut}
-                  onClick={() => setShowSignOutPendingModal(false)}
-                  className="w-full min-h-[44px] rounded-xl text-sm font-semibold text-muted hover:text-ink cursor-pointer"
-                >
-                  Batal
-                </button>
-              </div>
-            </div>
-          </div>
+        <div className="space-y-2 pt-1">
+          {isOnline && (
+            <button
+              type="button"
+              disabled={isFlushingBeforeSignOut}
+              onClick={() => {
+                setShowSignOutPendingModal(false);
+                void handleGoogleSignOut(false);
+              }}
+              className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {isFlushingBeforeSignOut ? 'Menyinkronkan...' : 'Coba Sinkronkan & Keluar'}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={isFlushingBeforeSignOut}
+            onClick={() => void handleGoogleSignOut(true)}
+            className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
+          >
+            Tetap Keluar (Simpan Antrean)
+          </button>
+          <button
+            type="button"
+            disabled={isFlushingBeforeSignOut}
+            onClick={() => setShowSignOutPendingModal(false)}
+            className="w-full min-h-[42px] rounded-xl text-sm font-semibold text-muted hover:text-ink cursor-pointer"
+          >
+            Batal
+          </button>
         </div>
-      )}
+      </CompactDialog>
 
       </div>
 
@@ -3082,47 +3059,12 @@ export default function App() {
 
       <nav
         aria-label={`Menu utama (${activeNav.label})`}
-        className="min-[1024px]:hidden fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line shadow-[0_-2px_10px_rgba(23,43,77,0.04)] pb-safe transition-colors duration-150"
+        className="min-[1024px]:hidden fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line shadow-[0_-4px_16px_rgba(15,23,42,0.05)] pb-safe transition-colors duration-150"
       >
-        <div className="max-w-4xl mx-auto grid grid-cols-5 h-16 items-end">
+        <div className="max-w-4xl mx-auto grid grid-cols-5 h-16 items-stretch">
           {visibleNavItems.map((item) => {
             const isActive = activeTab === item.key;
             const isKasir = item.key === 'kasir';
-
-            if (isKasir) {
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setActiveTab(item.key)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className="relative h-16 flex flex-col items-center justify-end pb-1.5 px-1 cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
-                  <span
-                    className={`absolute -top-4 left-1/2 -translate-x-1/2 w-[54px] h-[54px] rounded-full flex items-center justify-center bg-accent text-accent-fg ring-4 ring-tabbar transition-all duration-150 group-active:scale-95 ${
-                      isActive
-                        ? 'shadow-[0_10px_22px_-4px_color-mix(in_srgb,var(--color-accent)_60%,transparent)] scale-[1.03]'
-                        : 'shadow-[0_6px_16px_-4px_rgba(15,23,42,0.32)] group-hover:bg-accent-hover'
-                    }`}
-                  >
-                    <EsefhaIcon
-                      name={item.iconName}
-                      variant="active"
-                      size={24}
-                      className="w-6 h-6"
-                      aria-hidden={true}
-                    />
-                  </span>
-                  <span
-                    className={`text-[11px] leading-none whitespace-nowrap ${
-                      isActive ? 'text-accent font-extrabold' : 'text-ink font-bold'
-                    }`}
-                  >
-                    {item.label}
-                  </span>
-                </button>
-              );
-            }
 
             return (
               <button
@@ -3130,20 +3072,38 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab(item.key)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`h-16 min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
-                  isActive ? 'text-accent font-bold' : 'text-muted hover:text-ink font-medium'
+                className={`relative h-16 min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
+                  isActive
+                    ? 'text-accent font-bold'
+                    : isKasir
+                      ? 'text-ink font-semibold hover:text-accent'
+                      : 'text-muted hover:text-ink font-medium'
                 }`}
               >
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-b-full bg-accent"
+                  />
+                )}
                 <span
-                  className={`flex items-center justify-center w-10 h-8 rounded-xl transition-colors duration-150 ${
-                    isActive ? 'bg-accent-soft text-accent' : 'text-muted'
+                  className={`flex items-center justify-center w-11 h-7 rounded-xl transition-colors duration-150 ${
+                    isKasir
+                      ? isActive
+                        ? 'bg-accent text-accent-fg shadow-[0_4px_12px_-4px_color-mix(in_srgb,var(--color-accent)_60%,transparent)]'
+                        : 'bg-accent-soft text-accent'
+                      : isActive
+                        ? 'bg-accent-soft text-accent'
+                        : 'text-muted'
                   }`}
                 >
                   <EsefhaIcon
                     name={item.iconName}
                     variant={isActive ? 'active' : 'inactive'}
                     size={20}
-                    secondaryColor={isActive ? 'var(--color-accent-secondary)' : undefined}
+                    secondaryColor={
+                      isActive && !isKasir ? 'var(--color-accent-secondary)' : undefined
+                    }
                     className="w-5 h-5"
                     aria-hidden={true}
                   />

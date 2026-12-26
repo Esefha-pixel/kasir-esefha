@@ -309,6 +309,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
     );
   }
 
+
   return (
     <div className="min-h-[100dvh] bg-[#FAFAF7] text-[#0B1D39] selection:bg-[#1652E5] selection:text-white">
       {/* ==================== DESKTOP (>= 1024px) — Foto penuh 1 layar ==================== */}

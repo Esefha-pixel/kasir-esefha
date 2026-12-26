@@ -46,6 +46,7 @@ import {CustomersPage} from './CustomersPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import {ReceiptPage} from './ReceiptPage';
 import {ShiftPage} from './ShiftPage';
+import {AdaptivePanel} from './SurfaceLayer';
 
 interface CashierPageProps {
   isActive?: boolean;
@@ -1549,46 +1550,6 @@ export const CashierPage: React.FC<CashierPageProps> = ({
     );
   }
 
-  if (isCustomerPickerOpen) {
-    return (
-      <div className="font-kasir animate-module-transition">
-        <CustomersPage
-          mode="pick"
-          selectedCustomerId={selectedCustomer?.id ?? null}
-          onSelectCustomer={(customer) => {
-            setSelectedCustomer(customer);
-            if (customer && customer.diskonPersen > 0) {
-              setDiscountMode('persen');
-              setDiscountInput(String(customer.diskonPersen));
-            } else if (!customer && selectedCustomer && selectedCustomer.diskonPersen > 0) {
-              setDiscountInput('');
-            }
-          }}
-          onBack={() => setIsCustomerPickerOpen(false)}
-        />
-      </div>
-    );
-  }
-
-  if (isShiftModalOpen) {
-    return (
-      <div className="font-kasir animate-module-transition">
-        <ShiftPage
-          openedByLabel={
-            activeCashier?.role === 'staff'
-              ? activeCashier.staffName
-              : activeCashier?.role === 'demo'
-                ? 'Demo'
-                : 'Owner'
-          }
-          staffId={activeCashier?.role === 'staff' ? activeCashier.staffId : null}
-          onShiftUpdated={() => void refreshData()}
-          onBack={() => setIsShiftModalOpen(false)}
-        />
-      </div>
-    );
-  }
-
   if (isPaymentOpen) {
     return (
       <div className="font-kasir animate-module-transition min-[1024px]:hidden">
@@ -2023,8 +1984,8 @@ export const CashierPage: React.FC<CashierPageProps> = ({
         )}
       </div>
 
-      {/* Single bottom pay bar that opens the receipt panel upward (mobile only) */}
-      <div className="min-[1024px]:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px)+24px)] left-3.5 right-3.5 z-30">
+      {/* Single bottom pay bar floating cleanly above the flat bottom nav bar (mobile only) */}
+      <div className="min-[1024px]:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px)+10px)] left-3 right-3 z-30">
         <div className="max-w-6xl mx-auto">
           <button
             type="button"
@@ -2032,7 +1993,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
               setMobileStep('cart');
               setIsPaymentOpen(true);
             }}
-            className="w-full min-h-[54px] ui-btn-lg rounded-2xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-between gap-3 shadow-[0_8px_20px_-6px_rgba(8,125,235,0.42)] hover:bg-accent-hover active:scale-[0.99] transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="w-full min-h-[52px] ui-btn-lg rounded-2xl bg-accent text-accent-fg border border-accent-fg/15 px-4 py-2.5 flex items-center justify-between gap-3 shadow-[0_10px_24px_-8px_color-mix(in_srgb,var(--color-accent)_55%,rgba(15,23,42,0.35))] hover:bg-accent-hover active:scale-[0.99] transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <span className="flex items-center gap-3 min-w-0">
               <span className="font-kasir-num text-sm font-bold px-2.5 py-0.5 rounded-lg bg-white/18 whitespace-nowrap shrink-0">
@@ -2065,6 +2026,48 @@ export const CashierPage: React.FC<CashierPageProps> = ({
       >
         {renderPaymentPanel('desktop')}
       </aside>
+
+      <AdaptivePanel
+        isOpen={isCustomerPickerOpen}
+        onClose={() => setIsCustomerPickerOpen(false)}
+        hideHeader
+        ariaLabel="Pilih Pelanggan"
+      >
+        <CustomersPage
+          mode="pick"
+          selectedCustomerId={selectedCustomer?.id ?? null}
+          onSelectCustomer={(customer) => {
+            setSelectedCustomer(customer);
+            if (customer && customer.diskonPersen > 0) {
+              setDiscountMode('persen');
+              setDiscountInput(String(customer.diskonPersen));
+            } else if (!customer && selectedCustomer && selectedCustomer.diskonPersen > 0) {
+              setDiscountInput('');
+            }
+          }}
+          onBack={() => setIsCustomerPickerOpen(false)}
+        />
+      </AdaptivePanel>
+
+      <AdaptivePanel
+        isOpen={isShiftModalOpen}
+        onClose={() => setIsShiftModalOpen(false)}
+        hideHeader
+        ariaLabel="Manajemen Shift Kasir"
+      >
+        <ShiftPage
+          openedByLabel={
+            activeCashier?.role === 'staff'
+              ? activeCashier.staffName
+              : activeCashier?.role === 'demo'
+                ? 'Demo'
+                : 'Owner'
+          }
+          staffId={activeCashier?.role === 'staff' ? activeCashier.staffId : null}
+          onShiftUpdated={() => void refreshData()}
+          onBack={() => setIsShiftModalOpen(false)}
+        />
+      </AdaptivePanel>
     </div>
   );
 };

@@ -93,6 +93,7 @@ import {CustomersPage} from './CustomersPage';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
+import {AdaptivePanel, CompactDialog} from './SurfaceLayer';
 import {PWAInstallButton} from './PWAInstallButton';
 import {ReceiptSettingsPage} from './ReceiptSettingsPage';
 import {ShiftPage} from './ShiftPage';
@@ -874,69 +875,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     );
   }
 
-  if (showShiftModal) {
-    return (
-      <div className="font-kasir animate-module-transition">
-        <ShiftPage
-          openedByLabel={shiftActorLabel}
-          staffId={activeCashier?.staffId ?? null}
-          onShiftUpdated={() => {}}
-          onBack={() => setShowShiftModal(false)}
-        />
-      </div>
-    );
-  }
-
-  if (showCustomersModal) {
-    return (
-      <div className="font-kasir animate-module-transition">
-        <CustomersPage mode="manage" onBack={() => setShowCustomersModal(false)} />
-      </div>
-    );
-  }
-
-  if (pendingRestore) {
+  const pendingRestoreNode = pendingRestore ? (() => {
     const isAppendProducts = pendingRestore.importMode === 'append_products';
     return (
-      <div className="font-kasir animate-module-transition ui-stack">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => !isRestoring && setPendingRestore(null)}
-            disabled={isRestoring}
-            aria-label="Kembali"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <span
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              isAppendProducts
-                ? 'bg-accent-soft text-accent-soft-fg'
-                : 'bg-danger-bg text-danger-fg'
-            }`}
-            aria-hidden="true"
-          >
-            {isAppendProducts ? (
-              <Package className="w-5 h-5" />
-            ) : (
-              <AlertTriangle className="w-5 h-5" />
-            )}
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
-              {isAppendProducts ? 'Konfirmasi Tambah Produk' : 'Konfirmasi Pulihkan Data'}
-            </h2>
-            <p className="font-kasir-num text-xs text-muted truncate">
-              Versi backup {pendingRestore.version}
-              {pendingRestore.exportedAt
-                ? ` · ${formatDateTimeId(pendingRestore.exportedAt)}`
-                : ''}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
+      <div className="space-y-4">
           <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
             {!isAppendProducts && (
               <div className="flex items-center justify-between gap-2">
@@ -1009,46 +951,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   : 'Ya, Pulihkan'}
             </button>
           </div>
-        </div>
       </div>
     );
-  }
+  })() : null;
 
-  if (pendingResetMode && resetCounts) {
-    return (
-      <div className="font-kasir animate-module-transition ui-stack">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={closeResetModal}
-            disabled={isResetting}
-            aria-label="Kembali"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <span
-            className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0"
-            aria-hidden="true"
-          >
-            <AlertTriangle className="w-5 h-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
-              {pendingResetMode === 'transactions_only'
-                ? 'Hapus Transaksi Saja?'
-                : 'Hapus Transaksi & Produk?'}
-            </h2>
-            <p className="text-xs text-muted truncate">
-              Tindakan ini permanen dan tidak bisa dibatalkan.
-            </p>
-          </div>
-        </div>
-
-        <form
-          onSubmit={handleConfirmReset}
-          className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4"
-        >
+  const pendingResetNode = pendingResetMode && resetCounts ? (
+    <form onSubmit={handleConfirmReset} className="space-y-4">
           <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted">Transaksi akan dihapus</span>
@@ -1129,47 +1037,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    );
-  }
+  ) : null;
 
-  if (showDeleteAccountModal) {
+  const deleteAccountKode = getKodeAkun(firebaseUser?.uid);
+  const deleteAccountNode = showDeleteAccountModal ? (() => {
     const isReadyToSend =
       deleteConfirmInput.trim() === 'HAPUS' && isDeleteUnderstood && isOnline;
     const waDeleteUrl = buildWhatsAppDeleteRequestUrl(
       settings.namaUsaha,
       firebaseUser?.uid,
     );
-    const kodeAkun = getKodeAkun(firebaseUser?.uid);
 
     return (
-      <div className="font-kasir animate-module-transition ui-stack">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={closeDeleteAccountModal}
-            aria-label="Kembali"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <span
-            className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0"
-            aria-hidden="true"
-          >
-            <AlertTriangle className="w-5 h-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
-              Minta Hapus Akun dan Data Cloud
-            </h2>
-            <p className="text-xs text-muted truncate">
-              Kode akun: <span className="font-mono font-semibold text-ink">{kodeAkun}</span>
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
+      <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
           {!isOnline && (
             <div
               role="status"
@@ -1305,9 +1185,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             )}
           </div>
         </div>
-      </div>
     );
-  }
+  })() : null;
 
   if (showReceiptSettingsPage) {
     return (
@@ -3324,12 +3203,92 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-ok-bg border border-ok-line text-ok-fg shadow-lg flex items-center gap-2 text-sm font-bold whitespace-nowrap pointer-events-none animate-pop-in"
+          className="fixed top-[calc(env(safe-area-inset-top,0px)+16px)] left-1/2 -translate-x-1/2 z-[80] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-xl bg-ok-bg border border-ok-line text-ok-fg shadow-[0_12px_28px_-8px_rgba(15,23,42,0.18)] flex items-center gap-2 text-sm font-bold whitespace-nowrap pointer-events-none animate-pop-in"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>{saveToastText}</span>
+          <span className="truncate">{saveToastText}</span>
         </div>
       )}
+
+      <AdaptivePanel
+        isOpen={showShiftModal}
+        onClose={() => setShowShiftModal(false)}
+        hideHeader
+        ariaLabel="Manajemen Shift Kasir"
+      >
+        <ShiftPage
+          openedByLabel={shiftActorLabel}
+          staffId={activeCashier?.staffId ?? null}
+          onShiftUpdated={() => {}}
+          onBack={() => setShowShiftModal(false)}
+        />
+      </AdaptivePanel>
+
+      <AdaptivePanel
+        isOpen={showCustomersModal}
+        onClose={() => setShowCustomersModal(false)}
+        hideHeader
+        ariaLabel="Daftar Pelanggan"
+      >
+        <CustomersPage mode="manage" onBack={() => setShowCustomersModal(false)} />
+      </AdaptivePanel>
+
+      <AdaptivePanel
+        isOpen={showDeleteAccountModal}
+        onClose={closeDeleteAccountModal}
+        iconTone="danger"
+        icon={<AlertTriangle className="w-5 h-5" />}
+        title="Minta Hapus Akun dan Data Cloud"
+        subtitle={`Kode akun: ${deleteAccountKode}`}
+      >
+        {deleteAccountNode}
+      </AdaptivePanel>
+
+      <CompactDialog
+        isOpen={Boolean(pendingRestore)}
+        onClose={() => setPendingRestore(null)}
+        busy={isRestoring}
+        iconTone={pendingRestore?.importMode === 'append_products' ? 'default' : 'danger'}
+        icon={
+          pendingRestore?.importMode === 'append_products' ? (
+            <Package className="w-5 h-5" />
+          ) : (
+            <AlertTriangle className="w-5 h-5" />
+          )
+        }
+        title={
+          pendingRestore?.importMode === 'append_products'
+            ? 'Konfirmasi Tambah Produk'
+            : 'Konfirmasi Pulihkan Data'
+        }
+        subtitle={
+          pendingRestore
+            ? `Versi backup ${pendingRestore.version}${
+                pendingRestore.exportedAt
+                  ? ` · ${formatDateTimeId(pendingRestore.exportedAt)}`
+                  : ''
+              }`
+            : undefined
+        }
+      >
+        {pendingRestoreNode}
+      </CompactDialog>
+
+      <CompactDialog
+        isOpen={Boolean(pendingResetMode && resetCounts)}
+        onClose={closeResetModal}
+        busy={isResetting}
+        iconTone="danger"
+        icon={<AlertTriangle className="w-5 h-5" />}
+        title={
+          pendingResetMode === 'transactions_only'
+            ? 'Hapus Transaksi Saja?'
+            : 'Hapus Transaksi & Produk?'
+        }
+        subtitle="Tindakan ini permanen dan tidak bisa dibatalkan."
+      >
+        {pendingResetNode}
+      </CompactDialog>
 
       <footer className="pt-2 pb-4 text-center">
         <p className="text-sm font-medium text-muted">by Esefha Labs</p>

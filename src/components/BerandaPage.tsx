@@ -21,6 +21,7 @@ import type {EsefhaIconName} from './icons/EsefhaIconRegistry';
 import {ReceiptPage} from './ReceiptPage';
 import {ShiftPage} from './ShiftPage';
 import type {StockSupplierView} from './StockSupplierPage';
+import {AdaptivePanel} from './SurfaceLayer';
 
 interface BerandaPageProps {
   settings: StoreSettings;
@@ -188,39 +189,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           onClick: () => setShowCustomersModal(true),
         },
       ];
-
-  if (showShiftModal) {
-    return (
-      <div className="font-kasir animate-module-transition">
-        <ShiftPage
-          openedByLabel={
-            isStaffSession
-              ? activeCashier.staffName
-              : activeCashier.role === 'demo'
-                ? 'Demo'
-                : 'Owner'
-          }
-          staffId={isStaffSession ? activeCashier.staffId : null}
-          onShiftUpdated={() => void refreshData()}
-          onBack={() => setShowShiftModal(false)}
-        />
-      </div>
-    );
-  }
-
-  if (showCustomersModal) {
-    return (
-      <div className="font-kasir animate-module-transition">
-        <CustomersPage
-          mode="manage"
-          onBack={() => {
-            setShowCustomersModal(false);
-            void refreshData();
-          }}
-        />
-      </div>
-    );
-  }
 
   if (reprintTx) {
     return (
@@ -587,6 +555,44 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           )}
         </div>
       </div>
+
+      <AdaptivePanel
+        isOpen={showShiftModal}
+        onClose={() => setShowShiftModal(false)}
+        hideHeader
+        ariaLabel="Manajemen Shift Kasir"
+      >
+        <ShiftPage
+          openedByLabel={
+            isStaffSession
+              ? activeCashier.staffName
+              : activeCashier.role === 'demo'
+                ? 'Demo'
+                : 'Owner'
+          }
+          staffId={isStaffSession ? activeCashier.staffId : null}
+          onShiftUpdated={() => void refreshData()}
+          onBack={() => setShowShiftModal(false)}
+        />
+      </AdaptivePanel>
+
+      <AdaptivePanel
+        isOpen={showCustomersModal}
+        onClose={() => {
+          setShowCustomersModal(false);
+          void refreshData();
+        }}
+        hideHeader
+        ariaLabel="Daftar Pelanggan"
+      >
+        <CustomersPage
+          mode="manage"
+          onBack={() => {
+            setShowCustomersModal(false);
+            void refreshData();
+          }}
+        />
+      </AdaptivePanel>
     </div>
   );
 };

@@ -42,6 +42,7 @@ import {
 } from '../config/lisensi';
 import {formatDateTimeId} from '../utils/format';
 import {updateEntitlementAsAdmin} from '../utils/paymentApi';
+import {CompactDialog} from './SurfaceLayer';
 
 interface AdminPageProps {
   onBack: () => void;
@@ -658,296 +659,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     );
   }
 
-  if (noteTarget) {
-    return (
-      <div className="font-kasir animate-module-transition ui-stack max-w-4xl mx-auto px-3.5 sm:px-5 py-4 pb-20">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => !isSavingNote && setNoteTarget(null)}
-            disabled={isSavingNote}
-            aria-label="Kembali"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <span
-            className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
-            aria-hidden="true"
-          >
-            <StickyNote className="w-5 h-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
-              Catatan Aktivasi Pelanggan
-            </h2>
-            <p className="text-xs text-muted truncate">{noteTarget.email}</p>
-          </div>
-        </div>
-
-        <form
-          onSubmit={handleSaveNote}
-          className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4"
-        >
-          <div>
-            <label htmlFor="admin-note-input" className="block text-xs font-bold text-ink mb-1">
-              Catatan (internal admin, maks. 250 karakter)
-            </label>
-            <textarea
-              id="admin-note-input"
-              rows={3}
-              maxLength={250}
-              value={noteDraft}
-              onChange={(e) => setNoteDraft(e.target.value)}
-              placeholder="Mis. Lunas transfer BCA 18 Des 2026 - WA dikonfirmasi"
-              className="w-full rounded-xl bg-field border border-line px-3 py-2 text-sm text-ink focus:outline-2 focus:outline-accent resize-y"
-            />
-          </div>
-          <div className="flex gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setNoteTarget(null)}
-              disabled={isSavingNote}
-              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={isSavingNote}
-              className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
-            >
-              {isSavingNote ? 'Menyimpan...' : 'Simpan Catatan'}
-            </button>
-          </div>
-        </form>
-      </div>
-    );
-  }
-
-  if (deviceTarget) {
-    const closeDeviceView = () => {
-      setDeviceTarget(null);
-      setDeviceInfo(null);
-      setDeviceError(null);
-      setConfirmResetDevice(false);
-    };
-    return (
-      <div className="font-kasir animate-module-transition ui-stack max-w-4xl mx-auto px-3.5 sm:px-5 py-4 pb-20">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            disabled={isResettingDevice}
-            onClick={closeDeviceView}
-            aria-label="Kembali"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <span
-            className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
-            aria-hidden="true"
-          >
-            <Smartphone className="w-5 h-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
-              Perangkat Aktif Akun Reguler
-            </h2>
-            <p className="text-xs text-muted truncate">{deviceTarget.email}</p>
-          </div>
-        </div>
-
-        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
-          {isLoadingDevice ? (
-            <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted">
-              <RefreshCw className="w-4 h-4 animate-spin text-accent" />
-              <span>Memuat info perangkat...</span>
-            </div>
-          ) : deviceInfo && !deviceInfo.exists ? (
-            <div className="rounded-xl bg-surface-subtle border border-line p-4 text-xs text-muted leading-relaxed">
-              Akun ini belum terikat ke perangkat mana pun. Perangkat pertama yang login nanti akan otomatis terdaftar.
-            </div>
-          ) : deviceInfo ? (
-            <div className="space-y-3">
-              <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Perangkat terikat</span>
-                  <span className="font-bold text-ink text-right">
-                    {deviceInfo.activeDeviceLabel}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Terdaftar sejak</span>
-                  <span className="font-semibold text-ink font-kasir-num">
-                    {deviceInfo.boundAtMs ? formatDateTimeId(deviceInfo.boundAtMs) : '-'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Pemindahan terakhir</span>
-                  <span className="font-semibold text-ink font-kasir-num">
-                    {deviceInfo.lastTransferAtMs
-                      ? formatDateTimeId(deviceInfo.lastTransferAtMs)
-                      : 'Belum pernah'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Total pindah perangkat</span>
-                  <span className="font-semibold text-ink font-kasir-num">
-                    {deviceInfo.transferCount} kali
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-line">
-                  <span className="text-muted">Status kuota 30 hari</span>
-                  <span
-                    className={`font-bold text-right ${
-                      deviceInfo.canTransfer ? 'text-ok-fg' : 'text-warn-fg'
-                    }`}
-                  >
-                    {deviceInfo.canTransfer
-                      ? 'Siap dipindahkan'
-                      : `Tunggu s.d. ${
-                          deviceInfo.nextTransferAtMs
-                            ? formatDateTimeId(deviceInfo.nextTransferAtMs)
-                            : '-'
-                        } (${Math.max(
-                          1,
-                          Math.ceil(
-                            ((deviceInfo.nextTransferAtMs ?? Date.now()) - Date.now()) /
-                              (24 * 60 * 60 * 1000),
-                          ),
-                        )} hari)`}
-                  </span>
-                </div>
-              </div>
-
-              {confirmResetDevice && (
-                <div className="rounded-xl bg-danger-bg border border-danger-line p-3 text-xs text-danger-fg leading-relaxed">
-                  Yakin ingin mereset kunci perangkat ini? Masa tunggu 30 hari akan langsung terbuka dan perangkat pertama yang login berikutnya menjadi perangkat aktif baru. Data usaha lokal di perangkat lama tidak ikut terhapus.
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          {deviceError && (
-            <p role="alert" className="text-xs font-semibold text-danger-fg">
-              {deviceError}
-            </p>
-          )}
-
-          <div className="flex gap-2 pt-1">
-            <button
-              type="button"
-              disabled={isResettingDevice}
-              onClick={() => {
-                if (confirmResetDevice) {
-                  setConfirmResetDevice(false);
-                } else {
-                  closeDeviceView();
-                }
-              }}
-              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
-            >
-              {confirmResetDevice ? 'Batal' : 'Kembali'}
-            </button>
-            {deviceInfo?.exists && !isLoadingDevice && (
-              <button
-                type="button"
-                disabled={isResettingDevice}
-                onClick={() => {
-                  if (!confirmResetDevice) {
-                    setConfirmResetDevice(true);
-                    return;
-                  }
-                  void handleResetDeviceBinding();
-                }}
-                className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line text-xs sm:text-sm font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
-              >
-                <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>
-                  {isResettingDevice
-                    ? 'Mereset...'
-                    : confirmResetDevice
-                      ? 'Ya, Reset Sekarang'
-                      : 'Reset Kunci'}
-                </span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (resetPinTarget) {
-    const closePinView = () => {
-      setResetPinTarget(null);
-      setResetPinError(null);
-    };
-    return (
-      <div className="font-kasir animate-module-transition ui-stack max-w-4xl mx-auto px-3.5 sm:px-5 py-4 pb-20">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            disabled={isResettingPin}
-            onClick={closePinView}
-            aria-label="Kembali"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <span
-            className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0"
-            aria-hidden="true"
-          >
-            <KeyRound className="w-5 h-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
-              Reset Darurat PIN Owner
-            </h2>
-            <p className="text-xs text-muted truncate">{resetPinTarget.email}</p>
-          </div>
-        </div>
-
-        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
-          <div className="rounded-xl bg-warn-bg border border-warn-line p-3.5 text-xs text-warn-fg leading-relaxed space-y-1.5">
-            <p className="font-bold">Pastikan identitas pemilik toko sudah diverifikasi.</p>
-            <p>
-              Tindakan ini akan mengosongkan PIN Owner dan Kode Pemulihan lama untuk akun ini (admin tetap tidak dapat melihat PIN asli). Saat pemilik toko membuka aplikasi dalam kondisi online, form pembuatan PIN 6 digit baru akan muncul otomatis.
-            </p>
-          </div>
-
-          {resetPinError && (
-            <p role="alert" className="text-xs font-semibold text-danger-fg">
-              {resetPinError}
-            </p>
-          )}
-
-          <div className="flex gap-2 pt-1">
-            <button
-              type="button"
-              disabled={isResettingPin}
-              onClick={closePinView}
-              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
-            >
-              Batal
-            </button>
-            <button
-              type="button"
-              disabled={isResettingPin}
-              onClick={() => void handleConfirmResetOwnerPin()}
-              className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line text-xs sm:text-sm font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
-            >
-              <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{isResettingPin ? 'Mereset...' : 'Ya, Reset PIN'}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="font-kasir space-y-4 max-w-6xl mx-auto px-3.5 sm:px-5 py-4 pb-20">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-3.5">
@@ -1280,6 +991,242 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           })}
         </div>
       )}
+
+      <CompactDialog
+        isOpen={Boolean(noteTarget)}
+        onClose={() => setNoteTarget(null)}
+        busy={isSavingNote}
+        icon={<StickyNote className="w-5 h-5" />}
+        title="Catatan Aktivasi Pelanggan"
+        subtitle={noteTarget?.email}
+      >
+        {noteTarget && (
+          <form onSubmit={handleSaveNote} className="space-y-4">
+            <div>
+              <label htmlFor="admin-note-input" className="block text-xs font-bold text-ink mb-1">
+                Catatan (internal admin, maks. 250 karakter)
+              </label>
+              <textarea
+                id="admin-note-input"
+                rows={3}
+                maxLength={250}
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                placeholder="Mis. Lunas transfer BCA 18 Des 2026 - WA dikonfirmasi"
+                className="w-full rounded-xl bg-field border border-line px-3 py-2 text-sm text-ink focus:outline-2 focus:outline-accent resize-y"
+              />
+            </div>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setNoteTarget(null)}
+                disabled={isSavingNote}
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingNote}
+                className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+              >
+                {isSavingNote ? 'Menyimpan...' : 'Simpan Catatan'}
+              </button>
+            </div>
+          </form>
+        )}
+      </CompactDialog>
+
+      <CompactDialog
+        isOpen={Boolean(deviceTarget)}
+        onClose={() => {
+          setDeviceTarget(null);
+          setDeviceInfo(null);
+          setDeviceError(null);
+          setConfirmResetDevice(false);
+        }}
+        busy={isResettingDevice}
+        icon={<Smartphone className="w-5 h-5" />}
+        title="Perangkat Aktif Akun Reguler"
+        subtitle={deviceTarget?.email}
+        maxWidthClass="max-w-lg"
+      >
+        {deviceTarget && (
+          <div className="space-y-4">
+            {isLoadingDevice ? (
+              <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted">
+                <RefreshCw className="w-4 h-4 animate-spin text-accent" />
+                <span>Memuat info perangkat...</span>
+              </div>
+            ) : deviceInfo && !deviceInfo.exists ? (
+              <div className="rounded-xl bg-surface-subtle border border-line p-4 text-xs text-muted leading-relaxed">
+                Akun ini belum terikat ke perangkat mana pun. Perangkat pertama yang login nanti akan otomatis terdaftar.
+              </div>
+            ) : deviceInfo ? (
+              <div className="space-y-3">
+                <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">Perangkat terikat</span>
+                    <span className="font-bold text-ink text-right">
+                      {deviceInfo.activeDeviceLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">Terdaftar sejak</span>
+                    <span className="font-semibold text-ink font-kasir-num">
+                      {deviceInfo.boundAtMs ? formatDateTimeId(deviceInfo.boundAtMs) : '-'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">Pemindahan terakhir</span>
+                    <span className="font-semibold text-ink font-kasir-num">
+                      {deviceInfo.lastTransferAtMs
+                        ? formatDateTimeId(deviceInfo.lastTransferAtMs)
+                        : 'Belum pernah'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">Total pindah perangkat</span>
+                    <span className="font-semibold text-ink font-kasir-num">
+                      {deviceInfo.transferCount} kali
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-line">
+                    <span className="text-muted">Status kuota 30 hari</span>
+                    <span
+                      className={`font-bold text-right ${
+                        deviceInfo.canTransfer ? 'text-ok-fg' : 'text-warn-fg'
+                      }`}
+                    >
+                      {deviceInfo.canTransfer
+                        ? 'Siap dipindahkan'
+                        : `Tunggu s.d. ${
+                            deviceInfo.nextTransferAtMs
+                              ? formatDateTimeId(deviceInfo.nextTransferAtMs)
+                              : '-'
+                          } (${Math.max(
+                            1,
+                            Math.ceil(
+                              ((deviceInfo.nextTransferAtMs ?? Date.now()) - Date.now()) /
+                                (24 * 60 * 60 * 1000),
+                            ),
+                          )} hari)`}
+                    </span>
+                  </div>
+                </div>
+
+                {confirmResetDevice && (
+                  <div className="rounded-xl bg-danger-bg border border-danger-line p-3 text-xs text-danger-fg leading-relaxed">
+                    Yakin ingin mereset kunci perangkat ini? Masa tunggu 30 hari akan langsung terbuka dan perangkat pertama yang login berikutnya menjadi perangkat aktif baru. Data usaha lokal di perangkat lama tidak ikut terhapus.
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {deviceError && (
+              <p role="alert" className="text-xs font-semibold text-danger-fg">
+                {deviceError}
+              </p>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isResettingDevice}
+                onClick={() => {
+                  if (confirmResetDevice) {
+                    setConfirmResetDevice(false);
+                  } else {
+                    setDeviceTarget(null);
+                    setDeviceInfo(null);
+                    setDeviceError(null);
+                    setConfirmResetDevice(false);
+                  }
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
+              >
+                {confirmResetDevice ? 'Batal' : 'Tutup'}
+              </button>
+              {deviceInfo?.exists && !isLoadingDevice && (
+                <button
+                  type="button"
+                  disabled={isResettingDevice}
+                  onClick={() => {
+                    if (!confirmResetDevice) {
+                      setConfirmResetDevice(true);
+                      return;
+                    }
+                    void handleResetDeviceBinding();
+                  }}
+                  className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line text-xs sm:text-sm font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {isResettingDevice
+                      ? 'Mereset...'
+                      : confirmResetDevice
+                        ? 'Ya, Reset Sekarang'
+                        : 'Reset Kunci'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </CompactDialog>
+
+      <CompactDialog
+        isOpen={Boolean(resetPinTarget)}
+        onClose={() => {
+          setResetPinTarget(null);
+          setResetPinError(null);
+        }}
+        busy={isResettingPin}
+        iconTone="danger"
+        icon={<KeyRound className="w-5 h-5" />}
+        title="Reset Darurat PIN Owner"
+        subtitle={resetPinTarget?.email}
+      >
+        {resetPinTarget && (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-warn-bg border border-warn-line p-3.5 text-xs text-warn-fg leading-relaxed space-y-1.5">
+              <p className="font-bold">Pastikan identitas pemilik toko sudah diverifikasi.</p>
+              <p>
+                Tindakan ini akan mengosongkan PIN Owner dan Kode Pemulihan lama untuk akun ini (admin tetap tidak dapat melihat PIN asli). Saat pemilik toko membuka aplikasi dalam kondisi online, form pembuatan PIN 6 digit baru akan muncul otomatis.
+              </p>
+            </div>
+
+            {resetPinError && (
+              <p role="alert" className="text-xs font-semibold text-danger-fg">
+                {resetPinError}
+              </p>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isResettingPin}
+                onClick={() => {
+                  setResetPinTarget(null);
+                  setResetPinError(null);
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={isResettingPin}
+                onClick={() => void handleConfirmResetOwnerPin()}
+                className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line text-xs sm:text-sm font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
+              >
+                <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{isResettingPin ? 'Mereset...' : 'Ya, Reset PIN'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </CompactDialog>
     </div>
   );
 };

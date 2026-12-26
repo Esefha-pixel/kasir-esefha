@@ -35,6 +35,7 @@ import type {DisplayStylePreference} from '../utils/displayPreferences';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {requestPersistentStorage} from '../utils/storagePersistence';
 import {BarcodeScannerPage, isBarcodeScannerSupported} from './BarcodeScannerPage';
+import {AdaptivePanel, CompactDialog} from './SurfaceLayer';
 
 interface ProductsPageProps {
   displayStyle?: DisplayStylePreference;
@@ -648,94 +649,11 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     );
   }
 
-  if (itemToDelete) {
-    return (
-      <div className="font-kasir animate-module-transition ui-stack">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => !isDeleting && setItemToDelete(null)}
-            disabled={isDeleting}
-            aria-label="Kembali"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <span
-            className="w-10 h-10 rounded-xl bg-danger-bg text-danger-fg flex items-center justify-center shrink-0"
-            aria-hidden="true"
-          >
-            <Trash2 className="w-5 h-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
-              Hapus {itemToDelete.jenis === 'jasa' ? 'Jasa' : 'Produk'}?
-            </h2>
-            <p className="text-xs text-muted truncate">{itemToDelete.nama}</p>
-          </div>
-        </div>
-
-        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
-          <p className="text-sm leading-relaxed text-muted">
-            Anda yakin ingin menghapus{' '}
-            <strong className="text-ink">{itemToDelete.nama}</strong>? Data yang dihapus tidak
-            dapat dikembalikan.
-          </p>
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setItemToDelete(null)}
-              disabled={isDeleting}
-              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer disabled:opacity-50"
-            >
-              Batal
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirmDelete}
-              disabled={isDeleting}
-              className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
-            >
-              {isDeleting ? 'Menghapus...' : 'Hapus'}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (isFormOpen) {
-    return (
-      <div className="font-kasir animate-module-transition ui-stack">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={closeForm}
-            aria-label="Kembali"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <span
-            className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
-            aria-hidden="true"
-          >
-            <Package className="w-5 h-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
-              {form.id ? 'Ubah Produk / Jasa' : 'Tambah Produk / Jasa'}
-            </h2>
-            <p className="text-xs text-muted truncate">
-              {form.id ? 'Perbarui detail produk atau layanan' : 'Isi informasi produk atau jasa baru'}
-            </p>
-          </div>
-        </div>
-
-        <form
-          onSubmit={handleSubmitForm}
-          className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4 text-ink"
-        >
+  const productFormNode = isFormOpen ? (
+    <form
+      onSubmit={handleSubmitForm}
+      className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4 text-ink"
+    >
           <div>
             <span className="block text-xs font-bold uppercase text-muted mb-1.5">Jenis</span>
             <div className="grid grid-cols-2 rounded-xl border border-line bg-surface-subtle p-1 gap-1">
@@ -1041,9 +959,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    );
-  }
+  ) : null;
 
   return (
     <div className="font-kasir ui-stack">
@@ -1536,6 +1452,61 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           </div>
         </div>
       )}
+
+      <AdaptivePanel
+        isOpen={isFormOpen}
+        onClose={closeForm}
+        busy={isSaving}
+        icon={<Package className="w-5 h-5" />}
+        title={form.id ? 'Ubah Produk / Jasa' : 'Tambah Produk / Jasa'}
+        subtitle={
+          form.id ? 'Perbarui detail produk atau layanan' : 'Isi informasi produk atau jasa baru'
+        }
+      >
+        {productFormNode}
+      </AdaptivePanel>
+
+      <CompactDialog
+        isOpen={Boolean(itemToDelete)}
+        onClose={() => setItemToDelete(null)}
+        busy={isDeleting}
+        iconTone="danger"
+        icon={<Trash2 className="w-5 h-5" />}
+        title={
+          itemToDelete
+            ? `Hapus ${itemToDelete.jenis === 'jasa' ? 'Jasa' : 'Produk'}?`
+            : 'Hapus Produk?'
+        }
+        subtitle={itemToDelete?.nama}
+      >
+        {itemToDelete && (
+          <div className="space-y-4">
+            <p className="text-sm leading-relaxed text-muted">
+              Anda yakin ingin menghapus{' '}
+              <strong className="text-ink">{itemToDelete.nama}</strong>? Data yang dihapus tidak
+              dapat dikembalikan.
+            </p>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setItemToDelete(null)}
+                disabled={isDeleting}
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={isDeleting}
+                className="flex-1 min-h-[44px] rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {isDeleting ? 'Menghapus...' : 'Hapus'}
+              </button>
+            </div>
+          </div>
+        )}
+      </CompactDialog>
     </div>
   );
 };
