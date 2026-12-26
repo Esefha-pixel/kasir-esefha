@@ -50,10 +50,12 @@ import {
 } from '../db/indexedDb';
 import {getThemeById, THEMES, type ThemeId} from '../themes';
 import {
-  buildBackupPayload,
+  buildSignedBackupPayload,
+  checkBackupRestoreAuthorization,
   createBackupFilename,
   downloadBackupFile,
   parseAndValidateBackup,
+  verifyBackupIntegrity,
   type ValidatedBackupPreview,
 } from '../utils/backup';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
@@ -252,6 +254,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<ValidatedBackupPreview | null>(null);
+  const pendingRestoreRawRef = useRef<string | null>(null);
   const [backupStatus, setBackupStatus] = useState<{
     type: 'ok' | 'error';
     text: string;
@@ -620,20 +623,30 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
   };
 
+  const getBackupAccountOwner = () =>
+    firebaseUser
+      ? {uid: firebaseUser.uid, email: firebaseUser.email}
+      : null;
+
   const handleBackupDownload = async () => {
     if (isBackingUp) return;
     setIsBackingUp(true);
     setBackupStatus(null);
     try {
       const snapshot = await exportAllDataSnapshot();
-      const payload = buildBackupPayload(snapshot);
+      const payload = await buildSignedBackupPayload(
+        snapshot,
+        undefined,
+        undefined,
+        getBackupAccountOwner(),
+      );
       const filename = createBackupFilename(snapshot.settings.namaUsaha, 'backup');
       downloadBackupFile(payload, filename);
       recordBackupCompleted();
       onBackupCompleted?.();
       setBackupStatus({
         type: 'ok',
-        text: `File backup "${filename}" berhasil diunduh.`,
+        text: `File backup "${filename}" berhasil diunduh dan dikunci ke akun ini.`,
       });
     } catch {
       setBackupStatus({
@@ -645,28 +658,35 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
   };
 
-  const isAuthorizedForRestrictedImport = (restrictedEmail: string | null): boolean => {
-    if (!restrictedEmail) return true;
-    if (!firebaseUser || !firebaseUser.emailVerified) return false;
-    return (firebaseUser.email ?? '').trim().toLowerCase() === restrictedEmail.toLowerCase();
-  };
-
   const handleRestoreFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
 
     setBackupStatus(null);
+    pendingRestoreRawRef.current = null;
     try {
       const rawText = await file.text();
       const preview = parseAndValidateBackup(rawText);
-      if (!isAuthorizedForRestrictedImport(preview.restrictedEmail)) {
+      const authCheck = checkBackupRestoreAuthorization(preview, firebaseUser);
+      if (!authCheck.allowed) {
         setBackupStatus({
           type: 'error',
-          text: `File ini dikunci khusus untuk akun ${preview.restrictedEmail}. Masuk dengan akun Google tersebut terlebih dahulu untuk mengimpor.`,
+          text: authCheck.reason,
         });
         return;
       }
+      if (preview.importMode === 'replace') {
+        const isIntegrityValid = await verifyBackupIntegrity(rawText);
+        if (!isIntegrityValid) {
+          setBackupStatus({
+            type: 'error',
+            text: 'Isi file backup tidak cocok dengan tanda tangan keaslian (kemungkinan file sudah diubah). Pemulihan ditolak.',
+          });
+          return;
+        }
+      }
+      pendingRestoreRawRef.current = rawText;
       setPendingRestore(preview);
     } catch (err) {
       setBackupStatus({
@@ -681,14 +701,29 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const handleConfirmRestore = async () => {
     if (!pendingRestore || isRestoring) return;
-    if (!isAuthorizedForRestrictedImport(pendingRestore.restrictedEmail)) {
-      const targetEmail = pendingRestore.restrictedEmail;
+    const authCheck = checkBackupRestoreAuthorization(pendingRestore, firebaseUser);
+    if (!authCheck.allowed) {
+      pendingRestoreRawRef.current = null;
       setPendingRestore(null);
       setBackupStatus({
         type: 'error',
-        text: `File ini dikunci khusus untuk akun ${targetEmail}. Masuk dengan akun Google tersebut terlebih dahulu untuk mengimpor.`,
+        text: authCheck.reason,
       });
       return;
+    }
+
+    if (pendingRestore.importMode === 'replace') {
+      const rawText = pendingRestoreRawRef.current;
+      const isIntegrityValid = rawText ? await verifyBackupIntegrity(rawText) : false;
+      if (!isIntegrityValid) {
+        pendingRestoreRawRef.current = null;
+        setPendingRestore(null);
+        setBackupStatus({
+          type: 'error',
+          text: 'Verifikasi keaslian file backup gagal. Data lamamu tetap utuh.',
+        });
+        return;
+      }
     }
 
     setIsRestoring(true);
@@ -697,6 +732,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       if (pendingRestore.importMode === 'append_products') {
         const res = await appendProductsSnapshot(pendingRestore.snapshot.products);
+        pendingRestoreRawRef.current = null;
         setPendingRestore(null);
         setBackupStatus({
           type: 'ok',
@@ -707,7 +743,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       // Buat backup otomatis dari data saat ini sebelum mengganti
       const currentSnapshot = await exportAllDataSnapshot();
-      const autoBackupPayload = buildBackupPayload(currentSnapshot);
+      const autoBackupPayload = await buildSignedBackupPayload(
+        currentSnapshot,
+        undefined,
+        undefined,
+        getBackupAccountOwner(),
+      );
       const autoFilename = createBackupFilename(
         currentSnapshot.settings.namaUsaha,
         'backup-otomatis',
@@ -721,12 +762,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       }
       onSelectDisplayStyle?.(pendingRestore.displayStyle ?? 'nyaman');
       onRestoreComplete(restoredSettings);
+      pendingRestoreRawRef.current = null;
       setPendingRestore(null);
       setBackupStatus({
         type: 'ok',
         text: `Data berhasil dipulihkan. Backup otomatis data lama (${autoFilename}) ikut diunduh.`,
       });
     } catch (err) {
+      pendingRestoreRawRef.current = null;
       setPendingRestore(null);
       setBackupStatus({
         type: 'error',
@@ -773,7 +816,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setIsBackingUp(true);
     try {
       const snapshot = await exportAllDataSnapshot();
-      const payload = buildBackupPayload(snapshot);
+      const payload = await buildSignedBackupPayload(
+        snapshot,
+        undefined,
+        undefined,
+        getBackupAccountOwner(),
+      );
       const filename = createBackupFilename(snapshot.settings.namaUsaha, 'backup');
       downloadBackupFile(payload, filename);
       recordBackupCompleted();
@@ -3246,7 +3294,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       <CompactDialog
         isOpen={Boolean(pendingRestore)}
-        onClose={() => setPendingRestore(null)}
+        onClose={() => {
+          pendingRestoreRawRef.current = null;
+          setPendingRestore(null);
+        }}
         busy={isRestoring}
         iconTone={pendingRestore?.importMode === 'append_products' ? 'default' : 'danger'}
         icon={

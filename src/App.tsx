@@ -120,7 +120,7 @@ import {usePWAUpdate} from './hooks/usePWAUpdate';
 import {type ThemeId} from './themes';
 import {formatRupiah} from './utils/format';
 import {
-  buildBackupPayload,
+  buildSignedBackupPayload,
   createBackupFilename,
   downloadBackupFile,
 } from './utils/backup';
@@ -2142,7 +2142,12 @@ export default function App() {
     setIsQuickBackingUp(true);
     try {
       const snapshot = await exportAllDataSnapshot();
-      const payload = buildBackupPayload(snapshot);
+      const payload = await buildSignedBackupPayload(
+        snapshot,
+        undefined,
+        undefined,
+        firebaseUser ? {uid: firebaseUser.uid, email: firebaseUser.email} : null,
+      );
       const filename = createBackupFilename(snapshot.settings.namaUsaha, 'backup');
       downloadBackupFile(payload, filename);
       recordBackupCompleted();

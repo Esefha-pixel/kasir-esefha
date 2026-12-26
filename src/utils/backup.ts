@@ -27,15 +27,24 @@ import {
 
 export const BACKUP_APP_ID = 'kasir-esefha';
 export const BACKUP_SCHEMA_VERSION = 1;
+export const DEMO_BACKUP_OWNER_UID = 'demo-local-only';
+const BACKUP_INTEGRITY_DOMAIN = 'mejanota-backup-integrity-v1';
 
 export type BackupImportMode = 'replace' | 'append_products';
+
+export interface BackupAccountOwner {
+  uid: string;
+  email?: string | null;
+}
 
 export interface KasirBackupFile {
   app: typeof BACKUP_APP_ID;
   version: number;
   exportedAt: number;
+  ownerUid?: string;
   restrictedEmail?: string;
   importMode?: BackupImportMode;
+  integrity?: string;
   data: AllDatabaseSnapshot;
   receiptSettings?: ReceiptSettings;
   displayStyle?: DisplayStylePreference;
@@ -44,8 +53,10 @@ export interface KasirBackupFile {
 export interface ValidatedBackupPreview {
   version: number;
   exportedAt: number | null;
+  ownerUid: string | null;
   restrictedEmail: string | null;
   importMode: BackupImportMode;
+  hasIntegrity: boolean;
   namaUsaha: string;
   productCount: number;
   transactionCount: number;
@@ -67,19 +78,208 @@ const VALID_STOCK_MOVEMENT_TYPES = new Set<StockMovementType>([
   'batal_penjualan',
 ]);
 
+async function computeSha256Hex(input: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(input);
+    const buffer = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(buffer))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  // Fallback non-empty deterministic digest for environments without SubtleCrypto
+  let h1 = 0xdeadbeef ^ input.length;
+  let h2 = 0x41c6ce57 ^ input.length;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `fb-${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function buildIntegrityCanonicalString(params: {
+  app: string;
+  version: number;
+  importMode: BackupImportMode;
+  ownerUid: string;
+  restrictedEmail: string;
+  data: unknown;
+}): string {
+  return JSON.stringify({
+    domain: BACKUP_INTEGRITY_DOMAIN,
+    app: params.app,
+    version: params.version,
+    importMode: params.importMode,
+    ownerUid: params.ownerUid,
+    restrictedEmail: params.restrictedEmail,
+    data: params.data,
+  });
+}
+
 export function buildBackupPayload(
   snapshot: AllDatabaseSnapshot,
   receiptSettings: ReceiptSettings = loadReceiptSettings(),
   displayStyle: DisplayStylePreference = loadDisplayStylePreference(),
+  accountOwner?: BackupAccountOwner | null,
 ): KasirBackupFile {
-  return {
+  const cleanUid = accountOwner?.uid?.trim() || DEMO_BACKUP_OWNER_UID;
+  const cleanEmail = accountOwner?.email?.trim().toLowerCase() || '';
+  const payload: KasirBackupFile = {
     app: BACKUP_APP_ID,
     version: BACKUP_SCHEMA_VERSION,
     exportedAt: Date.now(),
+    ownerUid: cleanUid,
+    importMode: 'replace',
     data: snapshot,
     receiptSettings: normalizeReceiptSettings(receiptSettings),
     displayStyle: normalizeDisplayStylePreference(displayStyle),
   };
+  if (cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    payload.restrictedEmail = cleanEmail;
+  }
+  return payload;
+}
+
+export async function buildSignedBackupPayload(
+  snapshot: AllDatabaseSnapshot,
+  receiptSettings: ReceiptSettings = loadReceiptSettings(),
+  displayStyle: DisplayStylePreference = loadDisplayStylePreference(),
+  accountOwner?: BackupAccountOwner | null,
+): Promise<KasirBackupFile> {
+  const payload = buildBackupPayload(snapshot, receiptSettings, displayStyle, accountOwner);
+  const canonical = buildIntegrityCanonicalString({
+    app: payload.app,
+    version: payload.version,
+    importMode: payload.importMode ?? 'replace',
+    ownerUid: payload.ownerUid ?? '',
+    restrictedEmail: payload.restrictedEmail ?? '',
+    data: payload.data,
+  });
+  payload.integrity = await computeSha256Hex(canonical);
+  return payload;
+}
+
+export async function verifyBackupIntegrity(rawText: string): Promise<boolean> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return false;
+  }
+  if (!isRecord(parsed)) return false;
+  if (typeof parsed.integrity !== 'string' || !parsed.integrity.trim()) {
+    return false;
+  }
+  const importMode: BackupImportMode =
+    parsed.importMode === 'append_products' ? 'append_products' : 'replace';
+  const ownerUid = typeof parsed.ownerUid === 'string' ? parsed.ownerUid.trim() : '';
+  const restrictedEmail =
+    typeof parsed.restrictedEmail === 'string'
+      ? parsed.restrictedEmail.trim().toLowerCase()
+      : '';
+  const canonical = buildIntegrityCanonicalString({
+    app: typeof parsed.app === 'string' ? parsed.app : '',
+    version: typeof parsed.version === 'number' ? parsed.version : 0,
+    importMode,
+    ownerUid,
+    restrictedEmail,
+    data: parsed.data,
+  });
+  const expected = await computeSha256Hex(canonical);
+  return parsed.integrity.trim() === expected;
+}
+
+export function checkBackupRestoreAuthorization(
+  preview: Pick<
+    ValidatedBackupPreview,
+    'importMode' | 'ownerUid' | 'restrictedEmail' | 'hasIntegrity'
+  >,
+  user: {uid: string; email?: string | null; emailVerified?: boolean} | null,
+): {allowed: true} | {allowed: false; reason: string} {
+  const userUid = user?.uid?.trim() ?? '';
+  const userEmail = (user?.email ?? '').trim().toLowerCase();
+  const isVerifiedEmail = Boolean(user && user.emailVerified && userEmail);
+
+  // Khusus file impor produk tambahan yang dikunci ke email tertentu
+  if (preview.importMode === 'append_products') {
+    if (!preview.restrictedEmail) {
+      return {
+        allowed: false,
+        reason: 'File impor produk ini tidak memiliki kunci akun tujuan.',
+      };
+    }
+    if (!isVerifiedEmail || userEmail !== preview.restrictedEmail) {
+      return {
+        allowed: false,
+        reason: `File ini dikunci khusus untuk akun ${preview.restrictedEmail}. Masuk dengan akun Google tersebut terlebih dahulu untuk mengimpor.`,
+      };
+    }
+    if (preview.ownerUid && preview.ownerUid !== userUid) {
+      return {
+        allowed: false,
+        reason: 'File impor ini tidak cocok dengan akun Google yang sedang aktif.',
+      };
+    }
+    return {allowed: true};
+  }
+
+  // Backup penuh (replace) wajib terikat ke akun pemilik yang sama
+  if (!user || !userUid) {
+    if (preview.ownerUid || preview.restrictedEmail) {
+      return {
+        allowed: false,
+        reason:
+          'File backup ini milik akun Google tertentu. Masuk dengan akun tersebut terlebih dahulu untuk memulihkan.',
+      };
+    }
+    return {
+      allowed: false,
+      reason: 'Mode demo atau tamu tidak dapat memulihkan file backup penuh.',
+    };
+  }
+
+  if (preview.ownerUid === DEMO_BACKUP_OWNER_UID) {
+    return {
+      allowed: false,
+      reason: 'File backup dari Mode Demo tidak dapat dipulihkan ke akun terdaftar.',
+    };
+  }
+
+  if (!preview.ownerUid && !preview.restrictedEmail) {
+    return {
+      allowed: false,
+      reason:
+        'File backup ini tidak memiliki kunci identitas akun (atau merupakan backup lama) sehingga tidak dapat dipulihkan. Silakan buat backup baru dari akun yang sedang aktif.',
+    };
+  }
+
+  if (preview.ownerUid && preview.ownerUid !== userUid) {
+    return {
+      allowed: false,
+      reason: preview.restrictedEmail
+        ? `File backup ini milik akun ${preview.restrictedEmail} dan tidak dapat dipulihkan ke akun lain.`
+        : 'File backup ini berasal dari akun Google berbeda dan tidak dapat dipulihkan ke akun ini.',
+    };
+  }
+
+  if (preview.restrictedEmail && (!isVerifiedEmail || userEmail !== preview.restrictedEmail)) {
+    return {
+      allowed: false,
+      reason: `File backup ini dikunci khusus untuk akun ${preview.restrictedEmail}. Masuk dengan akun Google tersebut terlebih dahulu untuk memulihkan.`,
+    };
+  }
+
+  if (!preview.hasIntegrity) {
+    return {
+      allowed: false,
+      reason:
+        'File backup ini tidak memiliki tanda tangan keaslian (atau sudah dimodifikasi) sehingga tidak dapat dipulihkan. Silakan buat backup baru dari akun yang sedang aktif.',
+    };
+  }
+
+  return {allowed: true};
 }
 
 function sanitizeFilenamePart(raw: string): string {
@@ -533,6 +733,17 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
     );
   }
 
+  let ownerUid: string | null = null;
+  if (parsed.ownerUid !== undefined && parsed.ownerUid !== null) {
+    if (typeof parsed.ownerUid !== 'string') {
+      throw new Error('Identitas pemilik pada file backup tidak valid.');
+    }
+    const cleanUid = parsed.ownerUid.trim();
+    if (cleanUid) {
+      ownerUid = cleanUid;
+    }
+  }
+
   let restrictedEmail: string | null = null;
   if (parsed.restrictedEmail !== undefined && parsed.restrictedEmail !== null) {
     if (typeof parsed.restrictedEmail !== 'string') {
@@ -554,6 +765,9 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
     }
     importMode = parsed.importMode;
   }
+
+  const hasIntegrity =
+    typeof parsed.integrity === 'string' && parsed.integrity.trim().length > 0;
 
   if (!isRecord(parsed.data)) {
     throw new Error('Isi data pada file backup tidak ditemukan.');
@@ -616,8 +830,10 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
       typeof parsed.exportedAt === 'number' && Number.isFinite(parsed.exportedAt)
         ? parsed.exportedAt
         : null,
+    ownerUid,
     restrictedEmail,
     importMode,
+    hasIntegrity,
     namaUsaha: settings.namaUsaha,
     productCount: products.length,
     transactionCount: transactions.length,
