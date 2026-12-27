@@ -25,7 +25,7 @@ export interface CachedLoginBranding {
   logoDataUrl: string | null;
   loginBgDataUrl: string | null;
   headerBannerDataUrl: string | null;
-  accountTier: AccountTier | 'demo' | 'developer';
+  accountTier: AccountTier | 'developer';
   ownerUid: string | null;
   kodeAkun: string;
 }
@@ -49,7 +49,7 @@ export function loadCachedLoginBranding(): CachedLoginBranding {
     logoDataUrl: null,
     loginBgDataUrl: null,
     headerBannerDataUrl: null,
-    accountTier: 'demo',
+    accountTier: 'gratis',
     ownerUid: null,
     kodeAkun: '',
   };
@@ -57,14 +57,13 @@ export function loadCachedLoginBranding(): CachedLoginBranding {
   try {
     const raw = window.localStorage.getItem(LOGIN_BRANDING_KEY);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<CachedLoginBranding>;
-    const tier: AccountTier | 'demo' | 'developer' =
+    const parsed = JSON.parse(raw) as Partial<CachedLoginBranding & {accountTier?: string}>;
+    const tier: AccountTier | 'developer' =
       parsed.accountTier === 'reguler' ||
       parsed.accountTier === 'bisnis' ||
-      parsed.accountTier === 'trial' ||
       parsed.accountTier === 'developer'
         ? parsed.accountTier
-        : 'demo';
+        : 'gratis';
     return {
       namaUsaha:
         typeof parsed.namaUsaha === 'string' && parsed.namaUsaha.trim()

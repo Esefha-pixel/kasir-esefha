@@ -8,8 +8,14 @@ export const MAX_RECEIPT_FOOTER_LENGTH = 120;
 export const RECEIPT_CASHIER_LABEL = 'Petugas Kasir';
 export const FREE_WATERMARK_TEXT = 'Dicetak dengan MejaNota';
 
+let runtimeWatermarkLocked = true;
+
+export function setReceiptWatermarkLocked(locked: boolean): void {
+  runtimeWatermarkLocked = Boolean(locked);
+}
+
 export function isReceiptWatermarkLocked(): boolean {
-  return isFreeLocalMode();
+  return runtimeWatermarkLocked || isFreeLocalMode();
 }
 
 export interface ReceiptSettings {

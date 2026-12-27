@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private root user account record anchoring ownership, tier (trial, reguler, bisnis), and license status.",
+      "description": "Private root user account record anchoring ownership, tier (gratis, reguler, bisnis, legacy trial), and subscription expiry.",
       "type": "object",
       "properties": {
         "uid": {
@@ -28,8 +28,12 @@
         },
         "account_tier": {
           "type": "string",
-          "enum": ["trial", "reguler", "bisnis"],
+          "enum": ["gratis", "reguler", "bisnis", "trial"],
           "maxLength": 16
+        },
+        "regular_expires_at": {
+          "type": "string",
+          "format": "date-time"
         },
         "business_expires_at": {
           "type": "string",

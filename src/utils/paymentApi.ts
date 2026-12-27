@@ -17,8 +17,9 @@ export interface PaymentStatusResponse {
     expiresAt: string | null;
   } | null;
   entitlement: {
-    account_tier: 'trial' | 'reguler' | 'bisnis' | string;
+    account_tier: 'gratis' | 'reguler' | 'bisnis' | string;
     is_lifetime_licensed: boolean;
+    regular_expires_at: string | null;
     business_expires_at: string | null;
     plan_code: string | null;
     paid_at: string | null;
@@ -26,7 +27,12 @@ export interface PaymentStatusResponse {
   };
 }
 
-export type AdminEntitlementAction = 'set_regular' | 'activate_business' | 'revoke_trial';
+export type AdminEntitlementAction =
+  | 'set_regular'
+  | 'activate_regular'
+  | 'activate_business'
+  | 'revoke_trial'
+  | 'revoke_free';
 
 const PENDING_ORDER_KEY = 'kasir_esefha_pending_order_v1';
 const ORDER_ID_REGEX = /^MN-[A-F0-9]{16}$/;
@@ -195,6 +201,7 @@ export async function updateEntitlementAsAdmin(
 ): Promise<{
   account_tier: string;
   is_lifetime_licensed: boolean;
+  regular_expires_at: string | null;
   business_expires_at: string | null;
 }> {
   const sendRequest = async (forceRefresh: boolean): Promise<Response> => {
@@ -219,6 +226,7 @@ export async function updateEntitlementAsAdmin(
   return parseJsonResponse<{
     account_tier: string;
     is_lifetime_licensed: boolean;
+    regular_expires_at: string | null;
     business_expires_at: string | null;
   }>(res, 'Gagal membaca respons pembaruan lisensi.');
 }

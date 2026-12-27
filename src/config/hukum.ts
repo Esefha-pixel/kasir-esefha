@@ -48,7 +48,7 @@ export const KEBIJAKAN_PRIVASI: LegalDocumentConfig = {
     {
       judul: '3. Tujuan Penggunaan Data',
       isi: [
-        'Data digunakan semata-mata untuk menjalankan fungsi kasir, mengelola masa uji coba (trial), memeriksa status lisensi, dan menyinkronkan data Anda antar-perangkat.',
+        'Data digunakan semata-mata untuk menjalankan fungsi kasir, memeriksa status paket akun, dan menyinkronkan data Anda antar-perangkat (khusus Akun Reguler dan Akun Bisnis aktif).',
         'Kami tidak menjual, menyewakan, atau membagikan data Anda kepada pihak lain untuk keperluan iklan maupun pemasaran.',
       ],
     },
@@ -63,13 +63,13 @@ export const KEBIJAKAN_PRIVASI: LegalDocumentConfig = {
       judul: '5. Keamanan dan Keterbatasan Penyimpanan Lokal',
       isi: [
         'Data yang hanya tersimpan di perangkat dapat hilang sewaktu-waktu apabila perangkat rusak, hilang, atau data/cache browser dihapus oleh pengguna maupun sistem.',
-        'Pengguna bertanggung jawab penuh untuk melakukan backup data secara berkala atau mengaktifkan sinkronisasi akun Google.',
+        'Pengguna bertanggung jawab penuh untuk melakukan backup data secara berkala atau mengaktifkan sinkronisasi cloud pada Akun Reguler maupun Akun Bisnis.',
       ],
     },
     {
       judul: '6. Akses Pengelola Layanan',
       isi: [
-        'Untuk keperluan aktivasi dan pengelolaan lisensi, pengelola layanan dapat melihat daftar akun terdaftar yang berisi nama, email, tanggal pendaftaran, dan status lisensi.',
+        'Untuk keperluan aktivasi dan pengelolaan lisensi, pengelola layanan dapat melihat daftar akun terdaftar yang berisi nama, email, tanggal pendaftaran, dan status paket.',
         'Pengelola layanan tidak membaca isi daftar produk, harga modal, maupun catatan transaksi penjualan usaha Anda.',
       ],
     },
@@ -96,18 +96,18 @@ export const KETENTUAN_LAYANAN: LegalDocumentConfig = {
       ],
     },
     {
-      judul: '2. Masa Uji Coba (Trial 14 Hari)',
+      judul: '2. Akun Gratis (Offline 1 HP/Tablet)',
       isi: [
-        'Pengguna baru yang masuk dengan akun Google mendapatkan masa uji coba gratis selama 14 hari kalender sejak pertama kali mendaftar.',
-        'Setelah masa uji coba berakhir tanpa aktivasi Akun Reguler atau Akun Bisnis, fitur pembuatan transaksi baru serta penambahan, pengubahan, dan penghapusan produk akan dikunci.',
-        'Meskipun masa uji coba telah berakhir, Anda tetap dapat membuka riwayat transaksi, melihat laporan, dan mengunduh file backup data Anda.',
+        'Setiap pengguna yang masuk dengan akun Google langsung mendapatkan Akun Gratis tanpa biaya bulanan maupun tahunan selama aplikasi PWA MejaNota tersedia.',
+        'Akun Gratis hanya dapat diakses melalui aplikasi PWA di HP atau Tablet dengan penyimpanan lokal (offline), tanpa sinkronisasi cloud, tanpa akun staff, dan menampilkan watermark "Dicetak dengan MejaNota" pada struk.',
       ],
     },
     {
-      judul: '3. Akun Reguler dan Akun Bisnis',
+      judul: '3. Akun Reguler dan Akun Bisnis (Tahunan)',
       isi: [
-        'Akun Reguler (Paket Dasar, sekali bayar) berlaku selama aplikasi PWA MejaNota tersedia dan dapat dioperasikan, termasuk pembaruan dan perbaikan error selama 12 bulan sejak tanggal pembelian.',
-        'Akun Bisnis (Paket Tahunan) memberikan akses penuh web browser, sinkronisasi cloud, hingga 9 akun staff dengan PIN, dashboard monitoring owner, serta custom header dan background logo selama masa aktif 12 bulan.',
+        'Akun Reguler (Rp99.500/tahun) aktif selama 12 bulan untuk aplikasi PWA HP & Tablet (tidak termasuk akses browser web/desktop). Mencakup sinkronisasi cloud otomatis, hingga 1 akun staff dengan PIN, hapus watermark struk, serta custom nama dan logo toko.',
+        'Akun Bisnis (Rp349.000/tahun) aktif selama 12 bulan dengan akses penuh browser web dan PWA Desktop maupun mobile/tablet, sinkronisasi cloud otomatis, hingga 9 akun staff dengan PIN, dashboard monitoring owner, serta custom header dan background logo Login Page.',
+        'Apabila masa berlaku Akun Reguler atau Akun Bisnis berakhir tanpa diperpanjang, akun otomatis kembali ke Akun Gratis (tetap dapat bertransaksi offline di HP/Tablet). Database di cloud dan akun staff tidak dihapus/hilang, hanya tidak dapat diakses sementara hingga paket diperpanjang.',
       ],
     },
     {

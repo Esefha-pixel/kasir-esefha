@@ -17,7 +17,6 @@ import {BerandaPage} from './components/BerandaPage';
 import {BrandLogo} from './components/BrandLogo';
 import {CashierPage} from './components/CashierPage';
 import {CompactDialog} from './components/SurfaceLayer';
-import {DemoLimitModal} from './components/DemoLimitModal';
 import {HelpPage} from './components/HelpPage';
 import type {LaporanSubTab} from './components/LaporanPage';
 import {MigrateDemoDataModal} from './components/MigrateDemoDataModal';
@@ -144,7 +143,10 @@ import {
   type DisplayStylePreference,
   type FontSizePreference,
 } from './utils/displayPreferences';
-import {resetDemoReceiptSettings} from './utils/receiptSettings';
+import {
+  resetDemoReceiptSettings,
+  setReceiptWatermarkLocked,
+} from './utils/receiptSettings';
 import {
   clearActiveCashierSession,
   clearCachedLoginBranding,
@@ -566,17 +568,17 @@ export default function App() {
         // pertahankan cache branding lama agar logo & background login tidak hilang.
         return;
       }
-      const demoBranding: CachedLoginBranding = {
+      const guestBranding: CachedLoginBranding = {
         namaUsaha: settings.namaUsaha || 'MejaNota',
         logoDataUrl: null,
         loginBgDataUrl: null,
         headerBannerDataUrl: null,
-        accountTier: 'demo',
+        accountTier: 'gratis',
         ownerUid: null,
         kodeAkun: '',
       };
-      saveCachedLoginBranding(demoBranding);
-      setCachedBranding(demoBranding);
+      saveCachedLoginBranding(guestBranding);
+      setCachedBranding(guestBranding);
       return;
     }
 
@@ -591,11 +593,11 @@ export default function App() {
       cachedBranding.accountTier === 'bisnis' ||
       cachedBranding.accountTier === 'developer';
 
-    // Jika status akun sementara masih terbaca 'trial' (mis. offline atau checkIsAdmin/sync awal belum selesai)
+    // Jika status akun sementara masih terbaca 'gratis' (mis. offline atau checkIsAdmin/sync awal belum selesai)
     // padahal cache milik UID yang sama sudah tercatat berbayar/developer, jangan turunkan paksa.
     const initialCloudVerified = hasRunInitialSyncForUidRef.current === firebaseUser.uid;
     const effectiveTier: CachedLoginBranding['accountTier'] =
-      computedTier === 'trial' &&
+      computedTier === 'gratis' &&
       hasSameCachedOwner &&
       isCachedPaidTier &&
       (!isOnline || !initialCloudVerified)
@@ -862,8 +864,8 @@ export default function App() {
       await reloadLocalDataForActiveUid(null);
       const desktopMsg =
         messageContext === 'browser'
-          ? 'Akun Trial dan Akun Reguler hanya tersedia di aplikasi PWA HP dan Tablet. Di komputer/laptop, hanya Akun Bisnis (atau Mode Demo di PWA Desktop) yang dapat digunakan.'
-          : 'Login Google di PWA Desktop khusus untuk Owner Akun Bisnis. Akun Trial dan Akun Reguler hanya tersedia di HP atau Tablet. Anda tetap dapat mencoba Mode Demo sementara di komputer ini.';
+          ? 'Akses browser web khusus untuk Owner Akun Bisnis aktif. Akun Gratis dan Akun Reguler hanya tersedia di aplikasi PWA HP dan Tablet.'
+          : 'Login di PWA Desktop khusus untuk Owner Akun Bisnis aktif. Akun Gratis dan Akun Reguler hanya tersedia di aplikasi PWA HP dan Tablet.';
       if (messageContext === 'browser') {
         setBrowserAccessNotice(desktopMsg);
         setPwaLoginNotice(null);
@@ -906,7 +908,7 @@ export default function App() {
           return;
         }
 
-        if (latestStatus.hasFullAccess) {
+        if (latestStatus.hasCloudAccess) {
           const summary = await syncAllWithCloud();
           hasRunInitialSyncForUidRef.current = user.uid;
           setLastCloudSyncAt(summary.syncedAt);
@@ -1048,7 +1050,7 @@ export default function App() {
       ) {
         return;
       }
-      if (!getTrialStatus().hasFullAccess) return;
+      if (!getTrialStatus().hasCloudAccess) return;
 
       isSyncingDeltaRef.current = true;
       setIsSyncingDelta(true);
@@ -1169,7 +1171,7 @@ export default function App() {
     }
     const latest = await ensureUserRootDocument(user);
     setTrialStatus(latest);
-    if (latest.hasFullAccess) {
+    if (latest.hasCloudAccess) {
       await runCloudSync(false);
     }
   }, [runCloudSync]);
@@ -1278,7 +1280,7 @@ export default function App() {
           setSessionEnteredPersisted(true);
         } else {
           setBrowserAccessNotice(
-            'Akses browser web khusus untuk Owner Akun Bisnis aktif. Untuk Demo, silakan pasang dan buka aplikasi PWA MejaNota Desktop; untuk Trial atau Akun Reguler gunakan aplikasi PWA di HP atau Tablet.',
+            'Akses browser web khusus untuk Owner Akun Bisnis aktif. Akun Gratis dan Akun Reguler dapat digunakan melalui aplikasi PWA di HP atau Tablet.',
           );
           setSessionEnteredPersisted(false);
         }
@@ -1413,7 +1415,7 @@ export default function App() {
           ) {
             const hasTimestamp =
               getLastDeltaSyncAt(user.uid) !== null || getLastCloudSyncAt(user.uid) !== null;
-            if (hasTimestamp && getTrialStatus().hasFullAccess) {
+            if (hasTimestamp && getTrialStatus().hasCloudAccess) {
               void runDeltaSync(false);
             } else {
               void runCloudSync(false);
@@ -1474,7 +1476,7 @@ export default function App() {
       void refreshCounts();
       if (!auth.currentUser || isSwitchingAccountRef.current) return;
       if (event.type === 'settings' && isSavingProfileToCloudRef.current) return;
-      if (!getTrialStatus().hasFullAccess) return;
+      if (!getTrialStatus().hasCloudAccess) return;
 
       const currentUid = auth.currentUser.uid;
       isFlushingLocalChangeRef.current = true;
@@ -1525,7 +1527,7 @@ export default function App() {
       const hasTimestamp =
         getLastDeltaSyncAt(firebaseUser.uid) !== null ||
         getLastCloudSyncAt(firebaseUser.uid) !== null;
-      if (hasTimestamp && trialStatus.hasFullAccess) {
+      if (hasTimestamp && trialStatus.hasCloudAccess) {
         void runDeltaSync(false);
       } else {
         void runCloudSync(false);
@@ -1533,7 +1535,7 @@ export default function App() {
       return;
     }
 
-    if (trialStatus.hasFullAccess && hasPendingCloud) {
+    if (trialStatus.hasCloudAccess && hasPendingCloud) {
       const currentUid = firebaseUser.uid;
       isFlushingLocalChangeRef.current = true;
       void flushPendingCloudChanges()
@@ -1551,7 +1553,7 @@ export default function App() {
   }, [
     authReady,
     firebaseUser,
-    trialStatus.hasFullAccess,
+    trialStatus.hasCloudAccess,
     isOnline,
     hasPendingCloud,
     isSyncingCloud,
@@ -1565,7 +1567,7 @@ export default function App() {
       !authReady ||
       !firebaseUser ||
       !firebaseUser.emailVerified ||
-      !trialStatus.hasFullAccess ||
+      !trialStatus.hasCloudAccess ||
       !isSessionEntered ||
       activeCashier.role === 'demo' ||
       !isOnline
@@ -1611,7 +1613,7 @@ export default function App() {
   }, [
     authReady,
     firebaseUser,
-    trialStatus.hasFullAccess,
+    trialStatus.hasCloudAccess,
     isSessionEntered,
     activeCashier.role,
     isOnline,
@@ -1634,7 +1636,7 @@ export default function App() {
     const canPollDelta =
       authReady &&
       Boolean(firebaseUser?.emailVerified) &&
-      trialStatus.hasFullAccess &&
+      trialStatus.hasCloudAccess &&
       isSessionEntered &&
       activeCashier.role !== 'demo' &&
       isOnline;
@@ -1752,7 +1754,7 @@ export default function App() {
   }, [
     authReady,
     firebaseUser,
-    trialStatus.hasFullAccess,
+    trialStatus.hasCloudAccess,
     isSessionEntered,
     activeCashier.role,
     isOnline,
@@ -2032,7 +2034,7 @@ export default function App() {
     const shouldCheckCloudPending =
       !forceSignOut &&
       Boolean(activeUid) &&
-      (getTrialStatus().hasFullAccess || isAdminUser) &&
+      (getTrialStatus().hasCloudAccess || isAdminUser) &&
       hasPendingCloudChanges(activeUid);
 
     if (shouldCheckCloudPending) {
@@ -2236,15 +2238,11 @@ export default function App() {
         visibleNavItems.find((item) => item.key === 'kasir') ??
         visibleNavItems[0]);
   const hasRememberedGoogleSession = hasPreviousGoogleLogin();
-  const isDesktopEnv = isDesktopPlatform();
   const isFreeMode =
-    !firebaseUser &&
-    !hasRememberedGoogleSession &&
-    isStandaloneMode &&
-    !isDesktopEnv &&
-    isFreeLocalMode();
-  const isDemoMode = !firebaseUser && !hasRememberedGoogleSession && !isFreeMode;
-  isDemoModeRef.current = isDemoMode;
+    Boolean(firebaseUser) && !trialStatus.hasCloudAccess && !isAdminUser;
+  const isDemoMode = false;
+  isDemoModeRef.current = false;
+  setReceiptWatermarkLocked(!trialStatus.hasCloudAccess && !isAdminUser);
   const isDesktopView = resolveIsDesktopView(layoutMode);
   const containerWidthClass = isDesktopView
     ? 'max-w-[1280px]'
@@ -2257,6 +2255,12 @@ export default function App() {
         : 'max-w-4xl';
   const canAccessBusinessMonitoring =
     Boolean(firebaseUser) && (trialStatus.hasFullAccess || isAdminUser) && !isStaffSession;
+  const canManageRegularStaff =
+    Boolean(firebaseUser) &&
+    trialStatus.isRegularActive &&
+    !trialStatus.hasFullAccess &&
+    !isAdminUser &&
+    !isStaffSession;
   const hasCustomHeaderBanner =
     (trialStatus.hasFullAccess || isAdminUser) && Boolean(settings.headerBannerDataUrl);
   const hasBlockingOverlay =
@@ -2342,11 +2346,11 @@ export default function App() {
           ownerUid={firebaseUser?.uid ?? cachedBranding.ownerUid}
           ownerEmail={firebaseUser?.email ?? null}
           isCashierDeviceMode={isCashierDeviceMode}
-          isCloudSyncEnabled={trialStatus.hasFullAccess || isAdminUser}
+          isCloudSyncEnabled={trialStatus.hasCloudAccess || isAdminUser}
           securityRevision={ownerSecurityRevision}
           onSyncOwnerSecurity={handleSyncOwnerSecurity}
           onRefreshStaffCache={
-            trialStatus.hasFullAccess ? handleRefreshStaffCache : undefined
+            trialStatus.hasCloudAccess ? handleRefreshStaffCache : undefined
           }
           isSigningIn={isSyncingCloud}
           statusMessage={pwaLoginNotice}
@@ -2354,9 +2358,6 @@ export default function App() {
           onOwnerSignOut={() => void handleGoogleSignOut()}
           onContinueAsOwner={handleContinueAsOwner}
           onStaffAuthenticated={handleStaffAuthenticated}
-          onEnterDemoMode={handleEnterDemoMode}
-          onEnterFreeMode={handleEnterFreeMode}
-          isFreeModeActive={isFreeMode}
         />
         <DeviceBindingModal
           conflict={deviceConflict}
@@ -2528,17 +2529,15 @@ export default function App() {
                     hasCustomHeaderBanner ? 'text-white/85' : 'text-muted'
                   }`}
                 >
-                  {isFreeMode
-                    ? 'Paket Gratis · Offline 1 HP'
-                    : isStaffSession
-                      ? `Kasir: ${activeCashier.staffName}`
-                      : trialStatus.isDeveloper || isAdminUser
-                        ? 'Developer · Akses Penuh'
-                        : trialStatus.isBusinessActive
-                          ? 'Owner · Akun Bisnis'
-                          : trialStatus.isRegularActive
-                            ? 'Owner · Akun Reguler'
-                            : 'Owner · Trial'}
+                  {isStaffSession
+                    ? `Kasir: ${activeCashier.staffName}`
+                    : trialStatus.isDeveloper || isAdminUser
+                      ? 'Developer · Akses Penuh'
+                      : trialStatus.isBusinessActive
+                        ? 'Owner · Akun Bisnis'
+                        : trialStatus.isRegularActive
+                          ? 'Owner · Akun Reguler'
+                          : 'Owner · Akun Gratis'}
                 </p>
               )}
             </div>
@@ -2712,21 +2711,27 @@ export default function App() {
           </div>
         )}
 
-        {isFreeMode && (
+        {isFreeMode && !isStaffSession && (
           <div
             role="status"
             aria-live="polite"
-            className="rounded-2xl bg-surface border border-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+            className={`rounded-2xl border shadow-[0_1px_2px_rgba(23,43,77,0.03)] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+              trialStatus.expiredFromTier
+                ? 'bg-warn-bg border-warn-line text-warn-fg'
+                : 'bg-surface border-line text-ink'
+            }`}
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-bold text-accent tracking-wide uppercase text-[11px]">
-                Paket Gratis
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="font-bold tracking-wide uppercase text-[11px] shrink-0">
+                {trialStatus.expiredFromTier ? 'Masa Aktif Habis' : 'Akun Gratis'}
               </span>
-              <span className="text-muted/60" aria-hidden="true">
+              <span className="opacity-60" aria-hidden="true">
                 ·
               </span>
-              <span className="text-ink">
-                Offline di HP ini &bull; Struk dengan watermark &ldquo;Dicetak dengan MejaNota&rdquo;
+              <span className="leading-snug">
+                {trialStatus.expiredFromTier
+                  ? `Akun ${trialStatus.expiredFromTier === 'bisnis' ? 'Bisnis' : 'Reguler'} berakhir — kini aktif di Akun Gratis (offline 1 HP). Data cloud & staff tidak hilang, hanya tidak bisa diakses sementara.`
+                  : 'Offline di HP ini · Struk memakai watermark “Dicetak dengan MejaNota”'}
               </span>
             </div>
             <button
@@ -2734,46 +2739,8 @@ export default function App() {
               onClick={handleOpenLicensePage}
               className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
             >
-              Hapus Watermark &amp; Upgrade
+              {trialStatus.expiredFromTier ? 'Perpanjang Paket' : 'Lihat Paket Cloud'}
             </button>
-          </div>
-        )}
-
-        {isDemoMode && !trialStatus.isExpired && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="rounded-2xl bg-surface border border-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-bold text-accent tracking-wide uppercase text-[11px]">
-                Mode Demo
-              </span>
-              <span className="text-muted/60" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-ink font-kasir-num">
-                Sementara di memori (hilang saat refresh) &bull; Maks. {DEMO_LIMITS.MAX_TRANSACTIONS} transaksi ({dataCounts.transactionCount}/{DEMO_LIMITS.MAX_TRANSACTIONS}) &bull; Maks. {DEMO_LIMITS.MAX_PRODUCTS} produk ({dataCounts.productCount}/{DEMO_LIMITS.MAX_PRODUCTS})
-              </span>
-            </div>
-            {isDesktopEnv ? (
-              <button
-                type="button"
-                onClick={handleOpenLicensePage}
-                className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
-              >
-                Lihat Paket Akun Bisnis
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleFocusLoginScreen}
-                disabled={isSyncingCloud}
-                className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
-              >
-                {isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google & Mulai Trial 14 Hari'}
-              </button>
-            )}
           </div>
         )}
 
@@ -2933,7 +2900,7 @@ export default function App() {
                     setActiveTab('produk');
                   }}
                   onLoadOlderTransactions={
-                    trialStatus.hasFullAccess && firebaseUser?.emailVerified && isOnline
+                    trialStatus.hasCloudAccess && firebaseUser?.emailVerified && isOnline
                       ? handleLoadOlderTransactions
                       : undefined
                   }
@@ -2941,20 +2908,24 @@ export default function App() {
               </Suspense>
             )}
 
-            {activeTab === 'monitoring' && canAccessBusinessMonitoring && firebaseUser && (
-              <Suspense fallback={<LazyPageFallback />}>
-                <BusinessMonitoringPage
-                  key={`monitoring-${cloudSyncRevision}`}
-                  ownerUid={firebaseUser.uid}
-                  namaUsaha={settings.namaUsaha}
-                  isOnline={isOnline}
-                  initialSection={monitoringSection}
-                  onStaffListUpdated={setStaffList}
-                  onSyncTransactions={() => void runCloudSync(true)}
-                  isSyncingCloud={isSyncingCloud}
-                />
-              </Suspense>
-            )}
+            {activeTab === 'monitoring' &&
+              (canAccessBusinessMonitoring || canManageRegularStaff) &&
+              firebaseUser && (
+                <Suspense fallback={<LazyPageFallback />}>
+                  <BusinessMonitoringPage
+                    key={`monitoring-${cloudSyncRevision}`}
+                    ownerUid={firebaseUser.uid}
+                    namaUsaha={settings.namaUsaha}
+                    isOnline={isOnline}
+                    initialSection={canManageRegularStaff ? 'staff' : monitoringSection}
+                    maxStaffCount={canManageRegularStaff ? 1 : 9}
+                    staffOnlyMode={canManageRegularStaff}
+                    onStaffListUpdated={setStaffList}
+                    onSyncTransactions={() => void runCloudSync(true)}
+                    isSyncingCloud={isSyncingCloud}
+                  />
+                </Suspense>
+              )}
 
             {activeTab === 'pengaturan' && (
               <Suspense fallback={<LazyPageFallback />}>
@@ -3000,10 +2971,14 @@ export default function App() {
                   onConsumeFocusLoginNonce={() => setFocusLoginNonce(0)}
                   activeCashier={activeCashier}
                   onSwitchCashier={isStandaloneMode ? handleSwitchCashier : undefined}
-                  onOpenMonitoring={canAccessBusinessMonitoring ? handleOpenMonitoring : undefined}
+                  onOpenMonitoring={
+                    canAccessBusinessMonitoring || canManageRegularStaff
+                      ? handleOpenMonitoring
+                      : undefined
+                  }
                   isCashierDeviceMode={isCashierDeviceMode}
                   onToggleCashierDeviceMode={handleToggleCashierDeviceMode}
-                  isOwnerSecurityCloudEnabled={trialStatus.hasFullAccess || isAdminUser}
+                  isOwnerSecurityCloudEnabled={trialStatus.hasCloudAccess || isAdminUser}
                   ownerSecurityRevision={ownerSecurityRevision}
                   onSyncOwnerSecurity={handleSyncOwnerSecurity}
                   onRefreshEntitlement={handleRefreshEntitlement}
@@ -3051,13 +3026,7 @@ export default function App() {
         onSignOut={() => void handleGoogleSignOut(true)}
       />
 
-      <DemoLimitModal
-        isOpen={demoModal.isOpen}
-        reason={demoModal.reason}
-        onClose={handleCloseDemoLimit}
-        onGoogleSignIn={() => void handleGoogleSignIn(false)}
-        isSigningIn={isSyncingCloud}
-      />
+
 
       <MigrateDemoDataModal
         isOpen={migrateModal.isOpen}

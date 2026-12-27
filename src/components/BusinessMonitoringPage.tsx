@@ -43,6 +43,8 @@ interface BusinessMonitoringPageProps {
   namaUsaha: string;
   isOnline: boolean;
   initialSection?: 'monitoring' | 'staff';
+  maxStaffCount?: number;
+  staffOnlyMode?: boolean;
   onStaffListUpdated?: (staff: StaffMemberRecord[]) => void;
   onSyncTransactions?: () => void;
   isSyncingCloud?: boolean;
@@ -94,11 +96,15 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
   namaUsaha,
   isOnline,
   initialSection = 'monitoring',
+  maxStaffCount = MAX_BUSINESS_STAFF,
+  staffOnlyMode = false,
   onStaffListUpdated,
   onSyncTransactions,
   isSyncingCloud = false,
 }) => {
-  const [section, setSection] = useState<'monitoring' | 'staff'>(initialSection);
+  const [section, setSection] = useState<'monitoring' | 'staff'>(
+    staffOnlyMode ? 'staff' : initialSection,
+  );
   const [timeRange, setTimeRange] = useState<TimeRangeKey>('hari_ini');
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [staffList, setStaffList] = useState<StaffMemberRecord[]>(() =>
@@ -130,8 +136,8 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
   const kodeAkun = useMemo(() => getKodeAkun(ownerUid), [ownerUid]);
 
   useEffect(() => {
-    setSection(initialSection);
-  }, [initialSection]);
+    setSection(staffOnlyMode ? 'staff' : initialSection);
+  }, [initialSection, staffOnlyMode]);
 
   const loadAll = useCallback(async () => {
     setIsLoadingData(true);
@@ -299,10 +305,10 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
     e.preventDefault();
     setNotice(null);
 
-    if (staffList.length >= MAX_BUSINESS_STAFF) {
+    if (staffList.length >= maxStaffCount) {
       setNotice({
         type: 'error',
-        text: `Batas maksimal ${MAX_BUSINESS_STAFF} akun staff sudah tercapai.`,
+        text: `Batas maksimal ${maxStaffCount} akun staff sudah tercapai.`,
       });
       return;
     }
@@ -552,34 +558,36 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
       </section>
 
       {/* Sub-navigation */}
-      <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-surface border border-line">
-        <button
-          type="button"
-          onClick={() => setSection('monitoring')}
-          className={`min-h-[44px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-            section === 'monitoring'
-              ? 'bg-accent text-accent-fg shadow-xs'
-              : 'text-muted hover:text-ink'
-          }`}
-        >
-          <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Performa Penjualan</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setSection('staff')}
-          className={`min-h-[44px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-            section === 'staff'
-              ? 'bg-accent text-accent-fg shadow-xs'
-              : 'text-muted hover:text-ink'
-          }`}
-        >
-          <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>
-            Kelola Staff ({staffList.length}/{MAX_BUSINESS_STAFF})
-          </span>
-        </button>
-      </div>
+      {!staffOnlyMode && (
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-surface border border-line">
+          <button
+            type="button"
+            onClick={() => setSection('monitoring')}
+            className={`min-h-[44px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+              section === 'monitoring'
+                ? 'bg-accent text-accent-fg shadow-xs'
+                : 'text-muted hover:text-ink'
+            }`}
+          >
+            <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Performa Penjualan</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('staff')}
+            className={`min-h-[44px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+              section === 'staff'
+                ? 'bg-accent text-accent-fg shadow-xs'
+                : 'text-muted hover:text-ink'
+            }`}
+          >
+            <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>
+              Kelola Staff ({staffList.length}/{maxStaffCount})
+            </span>
+          </button>
+        </div>
+      )}
 
       {notice && (
         <div
@@ -906,7 +914,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
             <div className="px-4 sm:px-5 py-3.5 border-b border-line flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-ink">
-                  Daftar Staff Kasir ({staffList.length}/{MAX_BUSINESS_STAFF})
+                  Daftar Staff Kasir ({staffList.length}/{maxStaffCount})
                 </h3>
                 <p className="text-xs text-muted">
                   Login shift staff aktif pada perangkat toko yang sudah terhubung dengan akun Owner.
@@ -916,7 +924,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
                 <button
                   type="button"
                   onClick={handleOpenAddForm}
-                  disabled={staffList.length >= MAX_BUSINESS_STAFF}
+                  disabled={staffList.length >= maxStaffCount}
                   className="min-h-[42px] px-3.5 rounded-xl bg-accent text-accent-fg text-xs font-bold inline-flex items-center gap-1.5 hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer shrink-0"
                 >
                   <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1036,7 +1044,7 @@ export const BusinessMonitoringPage: React.FC<BusinessMonitoringPageProps> = ({
             {staffList.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted space-y-1">
                 <p className="font-bold text-ink text-sm">Belum ada akun staff</p>
-                <p>Tambahkan hingga {MAX_BUSINESS_STAFF} staff agar transaksi tercatat per kasir.</p>
+                <p>Tambahkan hingga {maxStaffCount} staff agar transaksi tercatat per kasir.</p>
               </div>
             ) : (
               <div className="divide-y divide-line">

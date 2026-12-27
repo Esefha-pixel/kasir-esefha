@@ -2,16 +2,26 @@ import React, {useState} from 'react';
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   ChevronRight,
   Download,
   ExternalLink,
   KeyRound,
   LogIn,
   MonitorSmartphone,
+  Printer,
+  ShieldCheck,
+  WifiOff,
   X,
 } from 'lucide-react';
 import {usePWAInstall} from '../hooks/usePWAInstall';
-import {PAKET_DASAR, PAKET_TAHUNAN, buildWhatsAppOrderUrl} from '../config/lisensi';
+import {
+  LANDING_FAQ,
+  PAKET_DASAR,
+  PAKET_GRATIS,
+  PAKET_TAHUNAN,
+  buildWhatsAppOrderUrl,
+} from '../config/lisensi';
 import {saveLegalConsent} from '../config/hukum';
 import {isDesktopPlatform} from '../utils/deviceIdentity';
 import {BrandLogo} from './BrandLogo';
@@ -47,6 +57,29 @@ const GoogleMark: React.FC<{className?: string}> = ({className = 'w-5 h-5 shrink
   </svg>
 );
 
+const HIGHLIGHTS = [
+  {
+    icon: WifiOff,
+    title: 'Offline Tanpa Kuota',
+    desc: 'Transaksi tetap jalan lancar meski sinyal lemah atau mati listrik internet.',
+  },
+  {
+    icon: Printer,
+    title: 'Struk 58/80 mm & WA',
+    desc: 'Cetak ke printer thermal Bluetooth atau kirim nota langsung ke WhatsApp pelanggan.',
+  },
+  {
+    icon: MonitorSmartphone,
+    title: 'Stok & HPP Otomatis',
+    desc: 'Pantau modal, stok menipis, laba bersih, dan riwayat penjualan harian.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Data Aman Tanpa Jebakan',
+    desc: 'Akun berbayar habis? Otomatis turun ke Akun Gratis tanpa menghapus data cloud & staff.',
+  },
+];
+
 export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
   onOwnerGoogleSignIn,
   isSigningIn = false,
@@ -58,7 +91,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [showOwnerLogin, setShowOwnerLogin] = useState(Boolean(accessNotice));
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
-  const [detailPaket, setDetailPaket] = useState<'dasar' | 'tahunan' | null>(null);
+  const [detailPaket, setDetailPaket] = useState<'gratis' | 'dasar' | 'tahunan' | null>(null);
 
   const handleInstallClick = () => {
     if (isInstallable && !isIOS) {
@@ -92,7 +125,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                 {isIOS
                   ? 'Pasang di iPhone / iPad'
                   : isDesktop
-                    ? 'Pasang PWA Desktop'
+                    ? 'Pasang Aplikasi Desktop'
                     : 'Pasang di HP / Tablet Android'}
               </h2>
               <p className="text-xs text-slate-500 truncate">Panduan pemasangan aplikasi MejaNota</p>
@@ -101,7 +134,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
 
           <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-[0_1px_3px_rgba(23,43,77,0.04)] text-left">
             {isIOS ? (
-              <ol className="space-y-2.5 text-sm text-slate-600 list-decimal list-inside leading-relaxed">
+              <ol className="space-y-2.5 text-sm text-slate-700 list-decimal list-inside leading-relaxed">
                 <li>
                   Buka tautan ini di <strong className="text-[#0B1D39]">Safari</strong>.
                 </li>
@@ -114,7 +147,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                 </li>
               </ol>
             ) : isDesktop ? (
-              <ol className="space-y-2.5 text-sm text-slate-600 list-decimal list-inside leading-relaxed">
+              <ol className="space-y-2.5 text-sm text-slate-700 list-decimal list-inside leading-relaxed">
                 <li>
                   Buka halaman ini menggunakan browser{' '}
                   <strong className="text-[#0B1D39]">Chrome</strong> atau{' '}
@@ -126,11 +159,11 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                 </li>
                 <li>
                   Pilih <strong className="text-[#0B1D39]">Instal MejaNota</strong> agar terbuka sebagai
-                  aplikasi desktop (termasuk untuk mencoba Mode Demo sementara).
+                  aplikasi desktop (khusus Owner Akun Bisnis).
                 </li>
               </ol>
             ) : (
-              <ol className="space-y-2.5 text-sm text-slate-600 list-decimal list-inside leading-relaxed">
+              <ol className="space-y-2.5 text-sm text-slate-700 list-decimal list-inside leading-relaxed">
                 <li>
                   Buka tautan ini di browser <strong className="text-[#0B1D39]">Chrome</strong> HP atau
                   Tablet Androidmu.
@@ -181,7 +214,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                 Login Owner Akun Bisnis
               </h2>
               <p className="text-xs text-slate-500 truncate">
-                Khusus pemilik toko Paket Tahunan (Akun Bisnis)
+                Akses browser web &amp; desktop khusus Akun Bisnis aktif
               </p>
             </div>
           </div>
@@ -216,10 +249,10 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
               <span>{isSigningIn ? 'Memeriksa akun...' : 'Masuk dengan Google (Owner)'}</span>
             </button>
 
-            <p className="text-[11px] text-slate-500 text-center leading-relaxed">
-              {isDesktop
-                ? 'Akun Trial dan Akun Reguler hanya tersedia melalui aplikasi PWA di HP atau Tablet. Untuk mencoba Mode Demo sementara di komputer, pasang PWA Desktop terlebih dahulu.'
-                : 'Bukan Akun Bisnis? Kembali ke halaman sebelumnya dan pasang MejaNota di HP atau Tablet sebagai aplikasi PWA untuk memakai Trial 14 hari atau Akun Reguler.'}
+            <p className="text-[11px] text-slate-600 text-center leading-relaxed">
+              Menggunakan <strong className="text-[#0B1D39]">Akun Gratis</strong> atau{' '}
+              <strong className="text-[#0B1D39]">Akun Reguler</strong>? Pasang aplikasi MejaNota di{' '}
+              <strong className="text-[#0B1D39]">HP atau Tablet</strong> untuk langsung mulai bertransaksi secara offline maupun cloud.
             </p>
           </div>
         </div>
@@ -228,6 +261,29 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
   }
 
   if (detailPaket) {
+    const isGratis = detailPaket === 'gratis';
+    const isDasar = detailPaket === 'dasar';
+    const title = isGratis
+      ? PAKET_GRATIS.labelAkun
+      : isDasar
+        ? PAKET_DASAR.labelAkun
+        : PAKET_TAHUNAN.labelAkun;
+    const subtitle = isGratis
+      ? `${PAKET_GRATIS.nama} · Offline 1 HP/Tablet`
+      : isDasar
+        ? `${PAKET_DASAR.nama} · Cloud + 1 Staff`
+        : `${PAKET_TAHUNAN.nama} · Web/Desktop + Cloud + 9 Staff`;
+    const fiturList = isGratis
+      ? PAKET_GRATIS.fitur
+      : isDasar
+        ? PAKET_DASAR.fitur
+        : PAKET_TAHUNAN.fitur;
+    const catatan = isGratis
+      ? PAKET_GRATIS.ringkasanMasaAktif
+      : isDasar
+        ? PAKET_DASAR.catatanDetail
+        : PAKET_TAHUNAN.catatanDetail;
+
     return (
       <div className="min-h-[100dvh] bg-[#FAFAF7] text-[#0B1D39] px-4 py-5 pb-20">
         <div className="w-full max-w-lg mx-auto space-y-4">
@@ -242,34 +298,36 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
             </button>
             <div className="min-w-0">
               <h2 className="text-lg font-extrabold tracking-tight text-[#0B1D39] truncate">
-                {detailPaket === 'dasar' ? PAKET_DASAR.labelAkun : PAKET_TAHUNAN.labelAkun}
+                {title}
               </h2>
-              <p className="text-xs font-medium text-slate-500 truncate">
-                {detailPaket === 'dasar'
-                  ? `${PAKET_DASAR.nama} · ${PAKET_DASAR.skemaBayar}`
-                  : `${PAKET_TAHUNAN.nama} · Web + Cloud`}
-              </p>
+              <p className="text-xs font-medium text-slate-500 truncate">{subtitle}</p>
             </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-[0_1px_3px_rgba(23,43,77,0.04)] text-left">
             <div className="space-y-1">
-              {detailPaket === 'dasar' ? (
-                <>
-                  <div className="flex items-baseline gap-2.5 tabular-nums">
-                    <span className="text-2xl font-extrabold text-[#1652E5]">
-                      {PAKET_DASAR.hargaPromo}
-                    </span>
-                    <span className="text-sm text-slate-400 line-through">
-                      {PAKET_DASAR.hargaNormal}
-                    </span>
-                  </div>
-                  <p className="text-xs font-semibold text-[#1652E5]">{PAKET_DASAR.labelPromo}</p>
-                </>
+              {isGratis ? (
+                <div className="flex items-baseline gap-2 tabular-nums">
+                  <span className="text-2xl font-extrabold text-[#0B1D39]">Rp0</span>
+                  <span className="text-sm font-medium text-slate-600">selamanya*</span>
+                </div>
+              ) : isDasar ? (
+                <div className="flex items-baseline gap-2 tabular-nums flex-wrap">
+                  <span className="text-2xl font-extrabold text-[#1652E5]">
+                    {PAKET_DASAR.hargaPromo}
+                  </span>
+                  <span className="text-sm font-medium text-slate-600">
+                    / tahun ({PAKET_DASAR.setaraBulanan})
+                  </span>
+                </div>
               ) : (
-                <div className="flex items-baseline gap-1.5 tabular-nums">
-                  <span className="text-2xl font-extrabold text-[#1652E5]">Rp349.000</span>
-                  <span className="text-sm font-medium text-slate-600">per tahun</span>
+                <div className="flex items-baseline gap-2 tabular-nums flex-wrap">
+                  <span className="text-2xl font-extrabold text-[#1652E5]">
+                    {PAKET_TAHUNAN.harga}
+                  </span>
+                  <span className="text-sm font-medium text-slate-600">
+                    ({PAKET_TAHUNAN.setaraBulanan})
+                  </span>
                 </div>
               )}
             </div>
@@ -277,256 +335,92 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
             <div className="space-y-2">
               <p className="text-xs font-bold text-[#0B1D39]">Fitur yang kamu dapat</p>
               <ul className="space-y-2 text-[13px] text-slate-700 leading-snug">
-                {(detailPaket === 'dasar' ? PAKET_DASAR.fitur : PAKET_TAHUNAN.fitur).map(
-                  (fitur) => (
-                    <li key={fitur} className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>{fitur}</span>
-                    </li>
-                  ),
-                )}
+                {fiturList.map((fitur) => (
+                  <li key={fitur} className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{fitur}</span>
+                  </li>
+                ))}
               </ul>
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200/80 rounded-xl p-3">
-              {detailPaket === 'dasar' ? PAKET_DASAR.catatanDetail : PAKET_TAHUNAN.catatanDetail}
+              {catatan}
             </p>
 
-            <a
-              href={buildWhatsAppOrderUrl(detailPaket, 'MejaNota', null)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full min-h-[46px] px-4 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
-            >
-              <span>
-                {detailPaket === 'dasar' ? PAKET_DASAR.teksTombol : PAKET_TAHUNAN.teksTombol}
-              </span>
-              <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
-            </a>
+            {isGratis ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailPaket(null);
+                  handleInstallClick();
+                }}
+                className="w-full min-h-[46px] px-4 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Pasang Aplikasi Gratis</span>
+              </button>
+            ) : (
+              <a
+                href={buildWhatsAppOrderUrl(isDasar ? 'dasar' : 'tahunan', 'MejaNota', null)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[46px] px-4 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>{isDasar ? PAKET_DASAR.teksTombol : PAKET_TAHUNAN.teksTombol}</span>
+                <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </a>
+            )}
           </div>
         </div>
       </div>
     );
   }
 
-
   return (
-    <div className="min-h-[100dvh] bg-[#FAFAF7] text-[#0B1D39] selection:bg-[#1652E5] selection:text-white">
-      {/* ==================== DESKTOP (>= 1024px) — Foto penuh 1 layar ==================== */}
-      <div className="hidden min-[1024px]:flex relative min-h-[100dvh] w-full overflow-x-hidden flex-col">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-br from-[#FAFAF7] via-[#EEF4FC] to-[#DBEAFE]"
-        />
-        <img
-          src={HERO_PHOTO_SRC}
-          alt="Kasir warung modern mencetak struk rapi dengan MejaNota"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-[72%_center] pointer-events-none select-none"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[linear-gradient(90deg,rgba(250,250,247,0.98)_0%,rgba(250,250,247,0.95)_37%,rgba(250,250,247,0.74)_52%,rgba(250,250,247,0.14)_70%,rgba(250,250,247,0.02)_100%)]"
-        />
-
-        <main className="relative z-10 flex-1 w-full max-w-[1440px] mx-auto px-10 xl:px-14 py-8 xl:py-10 flex flex-col justify-between gap-6">
-          <div className="max-w-[610px] space-y-4 my-auto">
-            {accessNotice && (
-              <div
-                role="alert"
-                className="rounded-xl bg-amber-50/95 border border-amber-300 text-amber-900 px-4 py-3 text-xs font-semibold flex items-start justify-between gap-3"
-              >
-                <span>{accessNotice}</span>
-                {onDismissNotice && (
-                  <button
-                    type="button"
-                    onClick={onDismissNotice}
-                    aria-label="Tutup pemberitahuan"
-                    className="shrink-0 p-0.5 hover:opacity-70 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            )}
-
-            <BrandLogo forceLightSurface className="h-20 xl:h-24 w-auto object-contain object-left" />
-
-            <div className="space-y-2.5 pt-0.5">
-              <p className="inline-flex items-center gap-2 text-xs font-medium text-[#334155]">
-                <MonitorSmartphone className="w-4 h-4 text-[#1652E5] shrink-0" aria-hidden="true" />
-                <span>Aplikasi Kasir PWA untuk UMKM, Freelance, Warung &amp; Minimarket</span>
-              </p>
-
-              <h1 className="text-[clamp(2.4rem,3.6vw,3.5rem)] font-extrabold text-[#0B1D39] tracking-tight leading-[1.08] [text-wrap:balance]">
-                Satu Meja untuk Semua Nota
-              </h1>
-
-              <p className="text-[15px] text-[#334155] leading-relaxed max-w-[54ch]">
-                Aplikasi kasir PWA yang cepat, teliti, dan praktis. Catat penjualan, kelola produk, dan cetak struk rapi dari HP &amp; tablet (Akun Reguler/Trial), atau kelola penuh lewat komputer &amp; browser web dengan Akun Bisnis. Pasang PWA Desktop untuk mencoba Mode Demo sementara.
-              </p>
-            </div>
-
-            <div
-              role="note"
-              className="rounded-xl bg-[#EEF4FC]/95 border border-[#1652E5]/20 px-4 py-3 shadow-[0_4px_14px_rgba(22,82,229,0.06)]"
-            >
-              <p className="text-[13px] font-bold text-[#1042BF] leading-snug">
-                Pakai gratis dulu, bayar nanti saat usaha berkembang.
-              </p>
-              <p className="text-xs text-[#243B5A] leading-relaxed mt-0.5">
-                Pasang aplikasi di <strong className="font-semibold text-[#0B1D39]">PWA HP &amp; Tablet</strong> untuk memakai{' '}
-                <strong className="font-semibold text-[#0B1D39]">Paket Gratis</strong> (offline, tanpa batas produk &amp; transaksi, watermark MejaNota di struk). Di desktop, coba{' '}
-                <strong className="font-semibold text-[#0B1D39]">Mode Demo</strong> atau masuk dengan <strong className="font-semibold text-[#0B1D39]">Akun Bisnis</strong>.
-              </p>
-            </div>
-
-            <div className="flex flex-nowrap items-stretch gap-3 pt-1">
-              <button
-                type="button"
-                onClick={handleInstallClick}
-                className="min-h-[54px] px-5 py-2.5 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white transition-colors flex items-center gap-3 cursor-pointer shadow-[0_6px_18px_rgba(22,82,229,0.28)] whitespace-nowrap shrink-0"
-              >
-                <Download className="w-5 h-5 shrink-0" aria-hidden="true" />
-                <span className="flex flex-col items-start leading-tight text-left">
-                  <span className="text-sm font-bold">Pasang Aplikasi</span>
-                  <span className="text-[11px] font-medium text-blue-100">
-                    {isDesktop ? '(PWA Desktop)' : '(HP & Tablet / PWA)'}
-                  </span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowOwnerLogin(true)}
-                className="min-h-[54px] px-5 py-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-300/90 text-[#0B1D39] transition-colors flex items-center gap-3 cursor-pointer shadow-sm whitespace-nowrap shrink-0"
-              >
-                <GoogleMark className="w-5 h-5 shrink-0" />
-                <span className="flex flex-col items-start leading-tight text-left">
-                  <span className="text-sm font-bold">Masuk Google</span>
-                  <span className="text-[11px] font-medium text-slate-600">(Khusus Owner Akun Bisnis)</span>
-                </span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3.5 pt-2 items-stretch">
-              <div className="rounded-2xl bg-white/94 backdrop-blur-sm border border-slate-200/90 p-4 flex flex-col justify-between gap-3 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
-                <div className="space-y-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="text-sm font-extrabold text-[#0B1D39]">{PAKET_DASAR.labelAkun}</h2>
-                    <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
-                      {PAKET_DASAR.skemaBayar}
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-2 tabular-nums">
-                    <span className="text-[22px] font-extrabold text-[#1652E5] leading-none">
-                      {PAKET_DASAR.hargaPromo}
-                    </span>
-                    <span className="text-xs text-slate-400 line-through">
-                      {PAKET_DASAR.hargaNormal}
-                    </span>
-                  </div>
-                  <p className="text-[11px] font-medium text-slate-600 leading-snug">
-                    {PAKET_DASAR.ringkasanMasaAktif}
-                  </p>
-                  <ul className="space-y-1.5 text-[11.5px] leading-snug text-slate-700 pt-1">
-                    {PAKET_DASAR.fitur.slice(0, 4).map((fitur) => (
-                      <li key={fitur} className="flex items-start gap-2">
-                        <Check className="w-3.5 h-3.5 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>{fitur}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    type="button"
-                    onClick={() => setDetailPaket('dasar')}
-                    className="inline-flex items-center gap-0.5 pt-0.5 text-[11.5px] font-semibold text-[#1652E5] hover:underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1652E5]"
-                  >
-                    <span>Lihat detail</span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  </button>
-                </div>
-                <a
-                  href={buildWhatsAppOrderUrl('dasar', 'MejaNota', null)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full min-h-[38px] px-3 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-[#0B1D39] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <span>{PAKET_DASAR.teksTombol}</span>
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                </a>
-              </div>
-
-              <div className="rounded-2xl bg-white/95 backdrop-blur-sm border border-[#1652E5]/30 p-4 flex flex-col justify-between gap-3 shadow-[0_8px_24px_rgba(22,82,229,0.09)]">
-                <div className="space-y-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="text-sm font-extrabold text-[#0B1D39]">{PAKET_TAHUNAN.labelAkun}</h2>
-                    <span className="text-[11px] font-bold text-[#1652E5] whitespace-nowrap">
-                      Web + Cloud
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
-                    <span className="text-[22px] font-extrabold text-[#1652E5] leading-none">
-                      Rp349.000
-                    </span>
-                    <span className="text-xs font-medium text-slate-600">/ tahun</span>
-                    <span className="text-[11px] font-semibold text-slate-500">(~Rp29.000/bln)</span>
-                  </div>
-                  <p className="text-[11px] font-medium text-slate-600 leading-snug">
-                    {PAKET_TAHUNAN.ringkasanMasaAktif}
-                  </p>
-                  <ul className="space-y-1.5 text-[11.5px] leading-snug text-slate-700 pt-1">
-                    {PAKET_TAHUNAN.fitur.slice(0, 4).map((fitur) => (
-                      <li key={fitur} className="flex items-start gap-2">
-                        <Check className="w-3.5 h-3.5 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>{fitur}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    type="button"
-                    onClick={() => setDetailPaket('tahunan')}
-                    className="inline-flex items-center gap-0.5 pt-0.5 text-[11.5px] font-semibold text-[#1652E5] hover:underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1652E5]"
-                  >
-                    <span>Lihat detail</span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  </button>
-                </div>
-                <a
-                  href={buildWhatsAppOrderUrl('tahunan', 'MejaNota', null)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full min-h-[38px] px-3 rounded-lg bg-[#1652E5] hover:bg-[#1042BF] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <span>{PAKET_TAHUNAN.teksTombol}</span>
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                </a>
-              </div>
-            </div>
-          </div>
-
-          <footer className="text-xs font-medium text-slate-600">
-            &copy; {new Date().getFullYear()} MejaNota &middot; Esefha Labs
-          </footer>
-        </main>
-      </div>
-
-      {/* ==================== SMARTPHONE & TABLET (< 1024px) ==================== */}
-      <div className="min-[1024px]:hidden min-h-[100dvh] flex flex-col bg-[#FAFAF7]">
-        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 flex items-center justify-between gap-2">
+    <div className="min-h-[100dvh] bg-[#FAFAF7] text-[#0B1D39] selection:bg-[#1652E5] selection:text-white flex flex-col">
+      {/* Header navigasi ringan */}
+      <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/90">
+        <div className="w-full max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
           <BrandLogo forceLightSurface className="h-9 sm:h-10 w-auto object-contain shrink-0" />
+          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
+            <a href="#keunggulan" className="hover:text-[#0B1D39] transition-colors">
+              Keunggulan
+            </a>
+            <a href="#paket" className="hover:text-[#0B1D39] transition-colors">
+              Paket &amp; Harga
+            </a>
+            <a href="#faq" className="hover:text-[#0B1D39] transition-colors">
+              FAQ
+            </a>
+          </nav>
           <button
             type="button"
             onClick={() => setShowOwnerLogin(true)}
-            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-[#0B1D39] text-xs font-bold flex items-center gap-1.5 hover:border-[#1652E5]/60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-white border border-slate-300 text-[#0B1D39] text-xs font-bold flex items-center gap-1.5 hover:border-[#1652E5]/60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <KeyRound className="w-3.5 h-3.5 text-slate-600 shrink-0" aria-hidden="true" />
             <span>Login Owner Bisnis</span>
           </button>
-        </header>
+        </div>
+      </header>
 
-        <main className="flex-1 flex flex-col">
-          <div className="relative w-full aspect-[16/10] sm:aspect-[16/8] overflow-hidden bg-gradient-to-br from-[#EEF4FC] to-[#DBEAFE]">
+      <main className="flex-1">
+        {/* Hero */}
+        <section className="relative overflow-hidden border-b border-slate-200/80">
+          <div className="hidden lg:block absolute inset-0 bg-gradient-to-br from-[#FAFAF7] via-[#EEF4FC] to-[#DBEAFE]" />
+          <img
+            src={HERO_PHOTO_SRC}
+            alt="Kasir warung modern mencetak struk rapi dengan MejaNota"
+            referrerPolicy="no-referrer"
+            className="hidden lg:block absolute inset-0 w-full h-full object-cover object-[76%_center] pointer-events-none select-none"
+          />
+          <div
+            aria-hidden="true"
+            className="hidden lg:block absolute inset-0 bg-[linear-gradient(90deg,rgba(250,250,247,0.98)_0%,rgba(250,250,247,0.95)_40%,rgba(250,250,247,0.72)_58%,rgba(250,250,247,0.12)_78%,rgba(250,250,247,0.02)_100%)]"
+          />
+
+          <div className="lg:hidden relative w-full aspect-[16/9] overflow-hidden bg-gradient-to-br from-[#EEF4FC] to-[#DBEAFE]">
             <img
               src={HERO_PHOTO_SRC}
               alt="Kasir warung modern mencetak struk rapi dengan MejaNota"
@@ -535,98 +429,200 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
             />
           </div>
 
-          <div className="relative z-10 -mt-12 mx-4 rounded-2xl bg-white/68 backdrop-blur-xl backdrop-saturate-150 border border-white/80 ring-1 ring-slate-900/5 p-5 sm:p-6 shadow-[0_18px_40px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.92)] text-[#0B1D39] space-y-3.5">
-            {accessNotice && (
-              <div
-                role="alert"
-                className="rounded-xl bg-amber-50/95 border border-amber-300/80 text-amber-950 px-3 py-2 text-xs font-semibold flex items-start justify-between gap-2"
-              >
-                <span>{accessNotice}</span>
-                {onDismissNotice && (
-                  <button
-                    type="button"
-                    onClick={onDismissNotice}
-                    aria-label="Tutup pemberitahuan"
-                    className="shrink-0 p-0.5 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
+          <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 lg:py-20">
+            <div className="max-w-[580px] space-y-5">
+              {accessNotice && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 text-xs font-semibold flex items-start justify-between gap-3"
+                >
+                  <span>{accessNotice}</span>
+                  {onDismissNotice && (
+                    <button
+                      type="button"
+                      onClick={onDismissNotice}
+                      aria-label="Tutup pemberitahuan"
+                      className="shrink-0 p-0.5 hover:opacity-70 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#1652E5]">
+                Aplikasi Kasir Gratis untuk UMKM, Warung &amp; Toko
+              </p>
+
+              <h1 className="text-[clamp(2rem,4vw,3.4rem)] font-extrabold text-[#0B1D39] tracking-tight leading-[1.08] [text-wrap:balance]">
+                Kasir Gratis, Siap Dipakai Selamanya
+              </h1>
+
+              <p className="text-[15px] sm:text-base text-[#243B5A] leading-relaxed max-w-[54ch]">
+                Catat penjualan, atur stok, dan cetak struk rapi langsung dari HP atau Tablet —{' '}
+                <strong className="font-semibold text-[#0B1D39]">100% gratis &amp; offline tanpa batas produk</strong>. Saat usaha butuh cloud, tambah staff, atau akses komputer, upgrade kapan saja tanpa kehilangan data.
+              </p>
+
+              <div className="flex flex-col sm:flex-row sm:items-stretch gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleInstallClick}
+                  className="min-h-[54px] px-6 py-2.5 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white transition-colors flex items-center justify-center sm:justify-start gap-3 cursor-pointer shadow-[0_8px_20px_rgba(22,82,229,0.28)] whitespace-nowrap"
+                >
+                  <Download className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span className="flex flex-col items-start leading-tight text-left">
+                    <span className="text-sm font-bold">Pasang Gratis Sekarang</span>
+                    <span className="text-[11px] font-medium text-blue-100">
+                      {isDesktop ? 'PWA Desktop (Owner Bisnis)' : 'HP & Tablet · Offline Selamanya*'}
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowOwnerLogin(true)}
+                  className="min-h-[54px] px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#0B1D39] transition-colors flex items-center justify-center sm:justify-start gap-3 cursor-pointer shadow-sm whitespace-nowrap"
+                >
+                  <GoogleMark className="w-5 h-5 shrink-0" />
+                  <span className="flex flex-col items-start leading-tight text-left">
+                    <span className="text-sm font-bold">Masuk Google</span>
+                    <span className="text-[11px] font-medium text-slate-600">
+                      Khusus Owner Akun Bisnis
+                    </span>
+                  </span>
+                </button>
               </div>
-            )}
-
-            <h1 className="text-[26px] sm:text-3xl font-extrabold tracking-tight leading-[1.12] text-[#0B1D39] [text-wrap:balance]">
-              Satu Meja untuk Semua Nota
-            </h1>
-
-            <p className="text-[13.5px] sm:text-sm text-[#243B5A] font-medium leading-relaxed">
-              Aplikasi kasir PWA yang cepat, teliti, dan praktis. Catat penjualan, kelola produk, dan cetak struk rapi dari HP atau tablet, serta akses komputer/web penuh dengan Akun Bisnis.
-            </p>
-
-            <div
-              role="note"
-              className="rounded-xl bg-[#EEF4FC]/95 border border-[#1652E5]/20 px-3.5 py-2.5"
-            >
-              <p className="text-[12.5px] font-bold text-[#1042BF] leading-snug">
-                Gratis dipakai di HP, bayar nanti saat butuh lebih.
-              </p>
-              <p className="text-[11.5px] text-[#243B5A] leading-relaxed mt-0.5">
-                Pasang sekarang untuk aktifkan{' '}
-                <strong className="font-semibold text-[#0B1D39]">Paket Gratis 1 HP</strong> (offline tanpa batas produk, watermark MejaNota di struk) atau{' '}
-                <strong className="font-semibold text-[#0B1D39]">Trial 14 hari</strong> lewat Google.
-              </p>
             </div>
+          </div>
+        </section>
 
-            <button
-              type="button"
-              onClick={handleInstallClick}
-              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-[0_8px_20px_rgba(22,82,229,0.28)] whitespace-nowrap"
-            >
-              <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>
-                {isDesktop
-                  ? 'Pasang Aplikasi (PWA Desktop)'
-                  : 'Pasang Aplikasi (HP & Tablet PWA)'}
-              </span>
-            </button>
+        {/* Keunggulan */}
+        <section
+          id="keunggulan"
+          className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-12 lg:py-16"
+        >
+          <div className="max-w-xl space-y-1.5 mb-8">
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0B1D39]">
+              Ringan dipakai, lengkap untuk operasional harian
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Dirancang khusus untuk pedagang, warung, kafe kecil, dan toko retail di Indonesia.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {HIGHLIGHTS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className="rounded-2xl bg-white border border-slate-200 p-5 space-y-2.5"
+                >
+                  <span className="w-10 h-10 rounded-xl bg-[#EEF4FC] text-[#1652E5] flex items-center justify-center">
+                    <Icon className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                  <h3 className="text-sm font-bold text-[#0B1D39]">{item.title}</h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 3 Paket Transparan */}
+        <section
+          id="paket"
+          className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-14 border-t border-slate-200/80"
+        >
+          <div className="max-w-2xl space-y-1.5 mb-8">
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0B1D39]">
+              Tiga pilihan paket yang transparan
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Mulai gratis tanpa biaya. Upgrade hanya saat butuh sinkronisasi cloud, tambahan staff, atau akses komputer.
+            </p>
           </div>
 
-          <section className="px-4 pt-7 pb-8 space-y-4 max-w-2xl w-full mx-auto">
-            <h2 className="text-lg font-extrabold text-[#0B1D39] tracking-tight">
-              Pilihan Akun Transparan
-            </h2>
-
-            <div className="space-y-3.5">
-              <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-3 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+            {/* Akun Gratis */}
+            <div className="rounded-2xl bg-white border border-slate-200 p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+              <div className="space-y-3">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-base font-extrabold text-[#0B1D39]">{PAKET_DASAR.labelAkun}</h3>
-                  <span className="text-xs font-semibold text-slate-500">{PAKET_DASAR.skemaBayar}</span>
+                  <h3 className="text-base font-extrabold text-[#0B1D39]">
+                    {PAKET_GRATIS.labelAkun}
+                  </h3>
+                  <span className="text-xs font-semibold text-slate-500">Offline 1 HP</span>
                 </div>
                 <div className="flex items-baseline gap-2 tabular-nums">
-                  <span className="text-2xl font-extrabold text-[#0B1D39] leading-none">
-                    {PAKET_DASAR.hargaPromo}
+                  <span className="text-3xl font-extrabold text-[#0B1D39] leading-none">
+                    {PAKET_GRATIS.harga}
                   </span>
-                  <span className="text-sm text-slate-400 line-through">{PAKET_DASAR.hargaNormal}</span>
+                  <span className="text-xs font-semibold text-slate-600">selamanya*</span>
                 </div>
-                <p className="text-xs font-medium text-slate-600">{PAKET_DASAR.ringkasanMasaAktif}</p>
-                <ul className="space-y-2 text-[13px] text-slate-700 leading-snug pt-0.5">
-                  {PAKET_DASAR.fitur.slice(0, 4).map((fitur) => (
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {PAKET_GRATIS.ringkasanMasaAktif}
+                </p>
+                <ul className="space-y-2 text-[13px] text-slate-700 leading-snug pt-1">
+                  {PAKET_GRATIS.fitur.map((fitur) => (
                     <li key={fitur} className="flex items-start gap-2.5">
                       <Check className="w-4 h-4 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
                       <span>{fitur}</span>
                     </li>
                   ))}
                 </ul>
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setDetailPaket('dasar')}
-                    className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#1652E5] hover:underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1652E5]"
-                  >
-                    <span>Lihat detail</span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  </button>
+              </div>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={handleInstallClick}
+                  className="w-full min-h-[44px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Pasang Gratis</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailPaket('gratis')}
+                  className="w-full inline-flex items-center justify-center gap-0.5 text-xs font-semibold text-[#1652E5] hover:underline underline-offset-2 cursor-pointer bg-transparent border-0 p-1"
+                >
+                  <span>Lihat detail</span>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            {/* Akun Reguler */}
+            <div className="rounded-2xl bg-white border border-slate-300 p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-[0_4px_16px_rgba(15,23,42,0.05)]">
+              <div className="space-y-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-base font-extrabold text-[#0B1D39]">
+                    {PAKET_DASAR.labelAkun}
+                  </h3>
+                  <span className="text-xs font-semibold text-slate-500">Cloud + 1 Staff</span>
                 </div>
+                <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
+                  <span className="text-3xl font-extrabold text-[#1652E5] leading-none">
+                    {PAKET_DASAR.hargaPromo}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-600">
+                    / tahun ({PAKET_DASAR.setaraBulanan})
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {PAKET_DASAR.ringkasanMasaAktif}
+                </p>
+                <ul className="space-y-2 text-[13px] text-slate-700 leading-snug pt-1">
+                  {PAKET_DASAR.fitur.slice(0, 6).map((fitur) => (
+                    <li key={fitur} className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{fitur}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-[11px] text-slate-500 leading-relaxed border-t border-slate-200 pt-2.5">
+                  {PAKET_DASAR.catatanExpired}
+                </p>
+              </div>
+              <div className="space-y-2">
                 <a
                   href={buildWhatsAppOrderUrl('dasar', 'MejaNota', null)}
                   target="_blank"
@@ -636,39 +632,50 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                   <span>{PAKET_DASAR.teksTombol}</span>
                   <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
+                <button
+                  type="button"
+                  onClick={() => setDetailPaket('dasar')}
+                  className="w-full inline-flex items-center justify-center gap-0.5 text-xs font-semibold text-[#1652E5] hover:underline underline-offset-2 cursor-pointer bg-transparent border-0 p-1"
+                >
+                  <span>Lihat detail</span>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
               </div>
+            </div>
 
-              <div className="rounded-2xl bg-white border border-[#1652E5]/35 p-5 space-y-3 shadow-[0_4px_16px_rgba(22,82,229,0.08)]">
+            {/* Akun Bisnis */}
+            <div className="rounded-2xl bg-white border border-[#1652E5]/45 p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-[0_8px_24px_rgba(22,82,229,0.10)]">
+              <div className="space-y-3">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-base font-extrabold text-[#0B1D39]">{PAKET_TAHUNAN.labelAkun}</h3>
-                  <span className="text-xs font-bold text-[#1652E5]">Web + Cloud</span>
+                  <h3 className="text-base font-extrabold text-[#0B1D39]">
+                    {PAKET_TAHUNAN.labelAkun}
+                  </h3>
+                  <span className="text-xs font-bold text-[#1652E5]">Web + Cloud + 9 Staff</span>
                 </div>
                 <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
-                  <span className="text-2xl font-extrabold text-[#0B1D39] leading-none">
+                  <span className="text-3xl font-extrabold text-[#1652E5] leading-none">
                     Rp349.000
                   </span>
-                  <span className="text-sm font-medium text-slate-600">per tahun</span>
-                  <span className="text-xs font-semibold text-slate-500">(~Rp29.000/bln)</span>
+                  <span className="text-xs font-semibold text-slate-600">
+                    / tahun ({PAKET_TAHUNAN.setaraBulanan})
+                  </span>
                 </div>
-                <p className="text-xs font-medium text-slate-600">{PAKET_TAHUNAN.ringkasanMasaAktif}</p>
-                <ul className="space-y-2 text-[13px] text-slate-700 leading-snug pt-0.5">
-                  {PAKET_TAHUNAN.fitur.slice(0, 4).map((fitur) => (
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {PAKET_TAHUNAN.ringkasanMasaAktif}
+                </p>
+                <ul className="space-y-2 text-[13px] text-slate-700 leading-snug pt-1">
+                  {PAKET_TAHUNAN.fitur.slice(0, 6).map((fitur) => (
                     <li key={fitur} className="flex items-start gap-2.5">
                       <Check className="w-4 h-4 text-[#1652E5] shrink-0 mt-0.5" aria-hidden="true" />
                       <span>{fitur}</span>
                     </li>
                   ))}
                 </ul>
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setDetailPaket('tahunan')}
-                    className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#1652E5] hover:underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1652E5]"
-                  >
-                    <span>Lihat detail</span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  </button>
-                </div>
+                <p className="text-[11px] text-slate-500 leading-relaxed border-t border-slate-200 pt-2.5">
+                  {PAKET_TAHUNAN.catatanExpired}
+                </p>
+              </div>
+              <div className="space-y-2">
                 <a
                   href={buildWhatsAppOrderUrl('tahunan', 'MejaNota', null)}
                   target="_blank"
@@ -678,17 +685,62 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                   <span>{PAKET_TAHUNAN.teksTombol}</span>
                   <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
+                <button
+                  type="button"
+                  onClick={() => setDetailPaket('tahunan')}
+                  className="w-full inline-flex items-center justify-center gap-0.5 text-xs font-semibold text-[#1652E5] hover:underline underline-offset-2 cursor-pointer bg-transparent border-0 p-1"
+                >
+                  <span>Lihat detail</span>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
               </div>
             </div>
-          </section>
-        </main>
+          </div>
 
-        <footer className="py-5 border-t border-slate-200 bg-white text-center text-xs text-slate-500">
-          &copy; {new Date().getFullYear()} MejaNota &middot; Esefha Labs
-        </footer>
-      </div>
+          <p className="mt-5 text-xs text-slate-500 leading-relaxed">
+            *Akun Gratis berlaku selamanya selama aplikasi MejaNota tersedia.
+          </p>
+        </section>
 
-      {/* ==================== MODALS ==================== */}
+        {/* FAQ */}
+        <section
+          id="faq"
+          className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-12 lg:py-16 border-t border-slate-200/80"
+        >
+          <div className="space-y-1.5 mb-6">
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0B1D39]">
+              Pertanyaan yang sering ditanyakan
+            </h2>
+            <p className="text-sm text-slate-600">
+              Semua yang perlu kamu tahu tentang Akun Gratis, sinkronisasi cloud, dan keamanan data.
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-200 overflow-hidden">
+            {LANDING_FAQ.map((item) => (
+              <details key={item.q} className="group">
+                <summary className="list-none px-5 py-4 flex items-center justify-between gap-4 cursor-pointer select-none text-sm font-bold text-[#0B1D39] hover:bg-slate-50 transition-colors">
+                  <span>{item.q}</span>
+                  <ChevronDown
+                    className="w-4 h-4 text-slate-500 shrink-0 transition-transform duration-150 group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="px-5 pb-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  {item.a}
+                </div>
+              </details>
+            ))}
+          </div>
+        </section>
+      </main>
+
+      <footer className="py-6 border-t border-slate-200 bg-white">
+        <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+          <p>&copy; {new Date().getFullYear()} MejaNota &middot; Esefha Labs</p>
+          <p>Aplikasi Kasir Gratis untuk UMKM Indonesia</p>
+        </div>
+      </footer>
     </div>
   );
 };

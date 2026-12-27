@@ -7,7 +7,6 @@ import {
   Lock,
   LogIn,
   LogOut,
-  PlayCircle,
   ShieldCheck,
   Store,
   UserCheck,
@@ -59,7 +58,7 @@ interface PwaLoginPageProps {
   onOwnerSignOut?: () => void;
   onContinueAsOwner: () => void;
   onStaffAuthenticated: (session: ActiveCashierSession) => void;
-  onEnterDemoMode: () => void;
+  onEnterDemoMode?: () => void;
   onEnterFreeMode?: () => void;
   isFreeModeActive?: boolean;
 }
@@ -84,9 +83,6 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   onOwnerSignOut,
   onContinueAsOwner,
   onStaffAuthenticated,
-  onEnterDemoMode,
-  onEnterFreeMode,
-  isFreeModeActive = false,
 }) => {
   const effectiveOwnerUid = ownerUid || branding.ownerUid;
   const activeStaff = useMemo(
@@ -95,6 +91,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   );
   const isBusinessOrDev =
     branding.accountTier === 'bisnis' ||
+    branding.accountTier === 'reguler' ||
     branding.accountTier === 'developer' ||
     activeStaff.length > 0;
 
@@ -220,7 +217,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
 
     if (!isSignedInOwner || !effectiveOwnerUid) {
       setStaffError(
-        'Perangkat ini belum terhubung ke akun Owner Akun Bisnis. Minta Owner masuk sekali terlebih dahulu.',
+        'Perangkat ini belum terhubung ke akun Owner Reguler atau Bisnis. Minta Owner masuk sekali terlebih dahulu.',
       );
       return;
     }
@@ -430,9 +427,13 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       const isDesktop = isDesktopPlatform();
       return (
         <div className="space-y-3">
-          {isDesktop && (
+          {isDesktop ? (
             <p className="text-[11px] text-muted leading-relaxed">
-              Masuk dengan Google di PWA Desktop khusus untuk <strong className="text-ink">Owner Akun Bisnis</strong>. Akun Trial dan Akun Reguler hanya tersedia melalui HP atau Tablet.
+              Akses browser web &amp; PWA Desktop khusus untuk <strong className="text-ink">Owner Akun Bisnis</strong>. Akun Gratis dan Akun Reguler dapat diakses melalui aplikasi PWA di HP atau Tablet.
+            </p>
+          ) : (
+            <p className="text-[11px] text-muted leading-relaxed">
+              Masuk dengan Google untuk langsung memakai <strong className="text-ink">Akun Gratis selamanya</strong> (offline 1 HP), tanpa kartu kredit.
             </p>
           )}
           <LegalConsentCheckbox
@@ -459,7 +460,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                 ? 'Menghubungkan...'
                 : isDesktop
                   ? 'Masuk dengan Google (Owner Bisnis)'
-                  : 'Masuk dengan Google'}
+                  : 'Masuk dengan Google (Akun Gratis)'}
             </span>
           </button>
         </div>
@@ -860,7 +861,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       );
     }
 
-    // Fallback untuk akun Trial / Reguler tunggal tanpa PIN
+    // Fallback untuk Akun Gratis tanpa PIN
     return (
       <div className="space-y-3">
         <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-3 text-left space-y-0.5">
@@ -984,7 +985,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                         ? 'Akun Bisnis'
                         : branding.accountTier === 'reguler'
                           ? 'Akun Reguler'
-                          : 'Masuk untuk mulai bertransaksi'}
+                          : 'Aplikasi Kasir Gratis'}
                 </p>
                 <p
                   className={`hidden min-[1024px]:block text-xs leading-relaxed pt-2 ${
@@ -1050,62 +1051,16 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
             {!isLockedToStaffView && activeTab === 'owner' ? (
               <div className="space-y-4">
                 {renderOwnerProtectedContent(false)}
-
-                {/* Pilihan tanpa akun Google: Paket Gratis khusus HP/Tablet PWA, Desktop hanya Mode Demo */}
-                {!isSignedInOwner && (
-                  <div className="pt-3 border-t border-line space-y-2.5">
-                    {!isDesktopPlatform() && onEnterFreeMode ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={onEnterFreeMode}
-                          className="w-full min-h-[46px] rounded-xl bg-accent-soft border border-accent/40 text-accent-soft-fg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
-                        >
-                          <Store className="w-4 h-4 shrink-0" aria-hidden="true" />
-                          <span>
-                            {isFreeModeActive
-                              ? 'Lanjutkan Paket Gratis (1 HP)'
-                              : 'Mulai Paket Gratis (Offline 1 HP)'}
-                          </span>
-                        </button>
-                        <p className="text-[11px] text-muted text-center leading-relaxed">
-                          Khusus PWA HP &amp; Tablet. Data tersimpan lokal di perangkat ini tanpa batas produk &amp; transaksi, dengan watermark &ldquo;Dicetak dengan MejaNota&rdquo; di struk.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={onEnterDemoMode}
-                          className="w-full py-1.5 text-xs font-semibold text-muted hover:text-ink transition-colors cursor-pointer bg-transparent border-0"
-                        >
-                          Coba Mode Demo sementara (tidak disimpan)
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={onEnterDemoMode}
-                          className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-xs sm:text-sm font-bold flex items-center justify-center gap-2 hover:border-ink/40 transition-colors cursor-pointer"
-                        >
-                          <PlayCircle className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
-                          <span>Coba Mode Demo</span>
-                        </button>
-                        <p className="text-[11px] text-muted text-center leading-relaxed">
-                          Paket Gratis hanya tersedia di aplikasi PWA HP &amp; Tablet. Data demo hanya tersimpan sementara di memori untuk dicoba.
-                        </p>
-                      </>
-                    )}
-                  </div>
-                )}
               </div>
             ) : (
               <form onSubmit={(e) => void handleStaffSubmit(e)} className="space-y-3.5">
                 {!isSignedInOwner ? (
                   <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-3 text-xs text-muted leading-relaxed">
-                    Login staff khusus untuk toko dengan <strong className="text-ink">Akun Bisnis</strong>. Hubungkan perangkat ini ke akun Google Owner sekali agar staff bisa login memakai username dan PIN.
+                    Login staff tersedia untuk <strong className="text-ink">Akun Reguler (1 staff)</strong> dan <strong className="text-ink">Akun Bisnis (hingga 9 staff)</strong>. Hubungkan perangkat ini ke akun Google Owner sekali agar staff bisa masuk memakai username dan PIN.
                   </div>
                 ) : activeStaff.length === 0 ? (
                   <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-3 text-xs text-muted leading-relaxed">
-                    Belum ada akun staff aktif. Masuk sebagai Owner lalu tambahkan akun staff (maks. 9) di menu Monitoring / Pengaturan.
+                    Belum ada akun staff aktif. Masuk sebagai Owner lalu tambahkan akun staff di menu Kelola Staff / Pengaturan.
                   </div>
                 ) : (
                   <>

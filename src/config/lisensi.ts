@@ -1,5 +1,6 @@
 export const TANGGAL_PROMO = '31 Desember 2027';
 export const NOMOR_WHATSAPP = '+6285814959394';
+export const MAX_REGULAR_STAFF = 1;
 export const MAX_BUSINESS_STAFF = 9;
 /**
  * Ubah ke true setelah MAYAR_API_KEY, MAYAR_WEBHOOK_TOKEN, dan
@@ -7,16 +8,30 @@ export const MAX_BUSINESS_STAFF = 9;
  */
 export const MAYAR_CHECKOUT_ENABLED = false;
 
-export type AccountTier = 'trial' | 'reguler' | 'bisnis';
+export type AccountTier = 'gratis' | 'reguler' | 'bisnis';
+
+export interface PaketGratisConfig {
+  nama: string;
+  labelAkun: string;
+  label: string;
+  skemaBayar: string;
+  harga: string;
+  ringkasanMasaAktif: string;
+  fitur: readonly string[];
+  catatanDetail: string;
+}
 
 export interface PaketDasarConfig {
   nama: string;
   labelAkun: string;
+  label: string;
   skemaBayar: string;
   hargaNormal: string;
   hargaPromo: string;
+  setaraBulanan: string;
   labelPromo: string;
   ringkasanMasaAktif: string;
+  catatanExpired: string;
   fitur: readonly string[];
   catatanDetail: string;
   teksTombol: string;
@@ -27,90 +42,129 @@ export interface PaketTahunanConfig {
   nama: string;
   labelAkun: string;
   harga: string;
+  setaraBulanan: string;
   label: string;
   ringkasanMasaAktif: string;
+  catatanExpired: string;
   fitur: readonly string[];
   catatanDetail: string;
   teksTombol: string;
   teksSudahAktif: string;
 }
 
-export interface PaketGratisConfig {
-  nama: string;
-  labelAkun: string;
-  harga: string;
-  ringkasanMasaAktif: string;
-  fitur: readonly string[];
-}
-
 export const PAKET_GRATIS: PaketGratisConfig = {
   nama: 'Paket Gratis',
-  labelAkun: 'Gratis (1 HP)',
+  labelAkun: 'Akun Gratis',
+  label: 'Offline 1 HP',
+  skemaBayar: 'Gratis selamanya*',
   harga: 'Rp0',
-  ringkasanMasaAktif: 'Hanya di PWA HP & Tablet · Offline lokal tanpa login',
+  ringkasanMasaAktif: 'Aktif selamanya selama aplikasi tersedia · 100% offline di HP & Tablet',
   fitur: [
-    'Khusus aplikasi PWA HP & Tablet (tidak bisa di browser web / desktop)',
-    'Kasir offline, produk, jasa, stok, dan laporan tanpa batas',
-    'Data tersimpan lokal di 1 perangkat HP (tanpa cloud)',
+    'Kasir offline cepat di aplikasi PWA (khusus HP & Tablet)',
+    'Produk, jasa, stok, transaksi, dan laporan tanpa batas',
+    'Cetak struk thermal 58/80 mm & bagikan nota via WhatsApp',
+    'Backup & pulihkan manual lokal di perangkat',
+    'Tanpa biaya bulanan/tahunan (selama aplikasi tersedia)',
     'Struk menampilkan watermark "Dicetak dengan MejaNota"',
   ],
+  catatanDetail:
+    'Akun Gratis benar-benar Rp0 tanpa biaya bulanan maupun tahunan, aktif selama aplikasi PWA MejaNota tersedia. Seluruh data tersimpan lokal (offline) di 1 perangkat HP/Tablet tanpa sinkronisasi cloud, tanpa akun staff, dan tidak dapat diakses lewat browser web/desktop.',
 };
 
 export const PAKET_DASAR: PaketDasarConfig = {
-  nama: 'Paket Dasar',
+  nama: 'Paket Reguler',
   labelAkun: 'Akun Reguler',
-  skemaBayar: 'Sekali bayar',
-  hargaNormal: 'Rp199.000',
+  label: 'Cloud + 1 Staff',
+  skemaBayar: 'Per tahun (~Rp8.300/bln)',
+  hargaNormal: 'Rp199.000/thn',
   hargaPromo: 'Rp99.500',
-  labelPromo: `Harga perkenalan sampai ${TANGGAL_PROMO}`,
-  ringkasanMasaAktif: 'Tanpa biaya bulanan, berlaku selama aplikasi tersedia',
+  setaraBulanan: '~Rp8.300/bln',
+  labelPromo: `Per tahun · harga perkenalan sampai ${TANGGAL_PROMO}`,
+  ringkasanMasaAktif:
+    'Aktif 12 bulan. Jika habis, otomatis kembali ke Akun Gratis — database cloud & akun staff tidak hilang, hanya tidak bisa diakses sementara.',
+  catatanExpired:
+    'Jika masa aktif habis, otomatis kembali ke Akun Gratis — database cloud & akun staff tidak hilang, hanya tidak bisa diakses sementara.',
   fitur: [
-    'Semua fitur Paket Gratis (khusus PWA HP & Tablet)',
-    'Hapus watermark struk & tampilkan identitas toko penuh',
-    'Ubah nama dan logo toko sendiri (termasuk di Login Page)',
+    'Semua fitur Akun Gratis (khusus PWA HP & Tablet, tanpa desktop)',
+    'Sinkronisasi cloud otomatis untuk cadangan & akses ulang data',
+    'Tambahan hingga 1 akun staff kasir dengan username & PIN',
+    'Hapus watermark struk & tampilkan logo toko sendiri (termasuk Login Page)',
     'Backup dan pulihkan manual terkunci ke akun',
-    'Berlaku untuk 1 perangkat HP/Tablet (data lokal, tanpa cloud)',
-    'Tanpa biaya langganan, berlaku selama aplikasi tersedia',
-    'Update dan perbaikan error selama 12 bulan',
   ],
   catatanDetail:
-    'Sekali bayar tanpa biaya bulanan atau tahunan. Lisensi berlaku untuk 1 entitas usaha di 1 perangkat mobile/tablet (HP Android, iPhone, atau Tablet; tidak termasuk komputer/browser web) dengan data tersimpan lokal di perangkat tersebut tanpa sinkronisasi cloud, selama aplikasi PWA MejaNota tersedia dan dapat dioperasikan, termasuk pembaruan serta perbaikan error selama 12 bulan sejak pembelian.',
+    'Masa aktif 12 bulan untuk 1 entitas usaha di aplikasi PWA HP & Tablet (tidak dapat diakses lewat browser web maupun desktop/komputer). Mencakup sinkronisasi cloud otomatis, hingga 1 akun staff kasir dengan PIN, hapus watermark struk, serta custom nama dan logo toko. Jika masa berlaku habis, akun otomatis kembali ke Akun Gratis (tetap bisa kasir offline); database di cloud dan akun staff tidak hilang, hanya tidak bisa diakses hingga diperpanjang.',
   teksTombol: 'Pesan Akun Reguler',
   teksSudahAktif: 'Akun Reguler aktif',
 };
 
 export const PAKET_TAHUNAN: PaketTahunanConfig = {
-  nama: 'Paket Tahunan',
+  nama: 'Paket Bisnis',
   labelAkun: 'Akun Bisnis',
   harga: 'Rp349.000 per tahun',
-  label: 'Tersedia',
+  setaraBulanan: '~Rp29.000/bln',
+  label: 'Terlengkap',
   ringkasanMasaAktif:
-    'Fitur Bisnis aktif 12 bulan. Jika tidak diperpanjang, akun otomatis tetap aktif sebagai Akun Reguler selama aplikasi tersedia.',
+    'Aktif 12 bulan. Jika habis, otomatis kembali ke Akun Gratis — database cloud & akun staff tidak hilang, hanya tidak bisa diakses sementara.',
+  catatanExpired:
+    'Jika masa aktif habis, otomatis kembali ke Akun Gratis — database cloud & akun staff tidak hilang, hanya tidak bisa diakses sementara.',
   fitur: [
     'Semua fitur Akun Reguler (tanpa watermark struk)',
-    'Akses penuh lewat Browser Web & PWA Desktop (Windows, macOS, Linux, HP, Tablet) khusus Owner',
+    'Akses penuh Browser Web & PWA Desktop (Windows, macOS, Linux, HP, Tablet)',
     'Sinkronisasi cloud otomatis antar perangkat',
-    'Hingga 9 akun staff dengan login username dan PIN',
+    'Hingga 9 akun staff kasir dengan username dan PIN',
     'Dashboard monitoring penjualan dan pembatalan staff',
     'Custom header full branding dan background logo Login Page',
   ],
   catatanDetail:
-    'Fitur Bisnis aktif 12 bulan untuk 1 entitas usaha (setara sekitar Rp29.000/bulan). Mencakup akses Browser Web dan PWA Desktop maupun mobile/tablet khusus Owner, sinkronisasi cloud otomatis antar perangkat, hingga 9 akun staff dengan PIN, monitoring penjualan dan pembatalan, serta custom header banner dan background logo Login Page. Jika tidak diperpanjang setelah 12 bulan, akun tidak hangus dan otomatis tetap aktif sebagai Akun Reguler selama aplikasi tersedia.',
+    'Masa aktif 12 bulan untuk 1 entitas usaha (setara sekitar Rp29.000/bulan). Mencakup akses penuh Browser Web dan PWA Desktop maupun mobile/tablet khusus Owner, sinkronisasi cloud otomatis antar perangkat, hingga 9 akun staff dengan PIN, dashboard monitoring penjualan dan pembatalan, serta custom header banner dan background logo Login Page. Jika masa berlaku habis, akun otomatis kembali ke Akun Gratis (tetap bisa kasir offline di HP/Tablet); database di cloud dan akun staff tidak hilang, hanya tidak bisa diakses hingga diperpanjang.',
   teksTombol: 'Pesan Akun Bisnis',
   teksSudahAktif: 'Akun Bisnis aktif',
 };
 
 export const TIER_LABELS: Record<AccountTier, string> = {
-  trial: 'Trial',
+  gratis: 'Akun Gratis',
   reguler: 'Akun Reguler',
   bisnis: 'Akun Bisnis',
 };
 
 export const DEVELOPER_LABEL = 'Developer';
 
+export const LANDING_FAQ = [
+  {
+    q: 'Apakah MejaNota benar-benar gratis selamanya?',
+    a: 'Ya. Akun Gratis Rp0 tanpa batas produk maupun transaksi dan aktif selama aplikasi PWA MejaNota tersedia. Anda cukup memasang aplikasi di HP atau Tablet dan masuk dengan akun Google.',
+  },
+  {
+    q: 'Apakah MejaNota bisa dipakai tanpa internet (offline)?',
+    a: 'Bisa. Akun Gratis bekerja 100% offline dengan penyimpanan lokal di HP/Tablet Anda. Jika membutuhkan sinkronisasi cloud otomatis dan cadangan online, Anda dapat upgrade ke Akun Reguler atau Akun Bisnis.',
+  },
+  {
+    q: 'Apa yang terjadi jika masa aktif Akun Reguler atau Akun Bisnis habis?',
+    a: 'Akun Anda otomatis kembali ke Akun Gratis sehingga toko tetap bisa bertransaksi offline di HP/Tablet. Database di cloud dan akun staff Anda TIDAK hilang, hanya tidak bisa diakses atau disinkronkan sementara sampai paket diperpanjang.',
+  },
+  {
+    q: 'Apakah data cloud dan akun staff saya aman saat tidak diperpanjang?',
+    a: 'Aman dan tetap tersimpan. Begitu Anda memperpanjang Akun Reguler atau Akun Bisnis, seluruh data cloud dan akun staff langsung aktif dan dapat diakses kembali.',
+  },
+  {
+    q: 'Apa perbedaan Akun Gratis, Akun Reguler, dan Akun Bisnis?',
+    a: 'Akun Gratis (Rp0): 1 HP/Tablet offline tanpa staff, dengan watermark MejaNota di struk. Akun Reguler (Rp99.500/tahun): HP/Tablet + cloud + maks. 1 akun staff + tanpa watermark. Akun Bisnis (Rp349.000/tahun): akses penuh Browser Web & Desktop + cloud + maks. 9 akun staff + monitoring + branding penuh.',
+  },
+  {
+    q: 'Bisakah Akun Gratis atau Akun Reguler dibuka di komputer/laptop?',
+    a: 'Tidak. Akun Gratis dan Akun Reguler dirancang khusus untuk aplikasi PWA di HP & Tablet. Akses komputer/laptop (Browser Web & PWA Desktop) tersedia khusus untuk Akun Bisnis.',
+  },
+] as const;
+
 export function getKodeAkun(uid: string | null | undefined): string {
   if (!uid) return '-';
   return uid.slice(-6).toUpperCase();
+}
+
+export function normalizeAccountTier(raw: unknown): AccountTier {
+  if (raw === 'bisnis') return 'bisnis';
+  if (raw === 'reguler') return 'reguler';
+  return 'gratis';
 }
 
 export function buildWhatsAppOrderUrl(
@@ -124,8 +178,8 @@ export function buildWhatsAppOrderUrl(
 
   const pesan =
     paket === 'dasar'
-      ? `Halo, saya ingin memesan MejaNota Akun Reguler (Paket Dasar). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`
-      : `Halo, saya ingin memesan MejaNota Akun Bisnis (Paket Tahunan). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`;
+      ? `Halo, saya ingin memesan / memperpanjang MejaNota Akun Reguler (Rp99.500/tahun). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`
+      : `Halo, saya ingin memesan / memperpanjang MejaNota Akun Bisnis (Rp349.000/tahun). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`;
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(pesan)}`;
 }

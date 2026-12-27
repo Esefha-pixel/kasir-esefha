@@ -312,7 +312,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
               <p className="text-sm font-bold text-ink">Mode Perangkat Kasir</p>
             </div>
             <p className="text-xs text-muted leading-relaxed">
-              Sembunyikan tab Owner, email Google, dan tombol mode demo di layar login. Staff langsung masuk ke form kasir, sementara akses Owner dibuka lewat tombol gembok + PIN.
+              Sembunyikan tab Owner dan email Google di layar login. Staff langsung masuk ke form kasir, sementara akses Owner dibuka lewat tombol gembok + PIN.
             </p>
             <p className="text-[11px] font-semibold text-accent">
               Khusus perangkat ini — mengaktifkan mode ini di tablet/PC toko tidak mengunci HP pribadi Owner.

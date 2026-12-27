@@ -47,18 +47,36 @@ service cloud.firestore {
         && data.business_expires_at > request.time;
     }
 
+    function isRegularActiveData(data) {
+      return ('account_tier' in data)
+        && data.account_tier == 'reguler'
+        && ('regular_expires_at' in data)
+        && data.regular_expires_at is timestamp
+        && data.regular_expires_at > request.time;
+    }
+
     function isBusinessActive(userId) {
       let userDoc = get(/databases/$(database)/documents/users/$(userId));
       return isBusinessActiveData(userDoc.data);
+    }
+
+    function isRegularActive(userId) {
+      let userDoc = get(/databases/$(database)/documents/users/$(userId));
+      return isRegularActiveData(userDoc.data);
     }
 
     function hasFullAccess(userId) {
       return (isOwner(userId) && isAdmin()) || isBusinessActive(userId);
     }
 
+    function hasCloudAccess(userId) {
+      return (isOwner(userId) && isAdmin()) || isBusinessActive(userId) || isRegularActive(userId);
+    }
+
     function isRegularOnly(userId) {
       let data = get(/databases/$(database)/documents/users/$(userId)).data;
       return !isBusinessActiveData(data)
+        && !isRegularActiveData(data)
         && (
           (('account_tier' in data) && data.account_tier == 'reguler')
           || (('is_lifetime_licensed' in data) && data.is_lifetime_licensed == true)
@@ -82,7 +100,7 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && data.displayName is string && data.displayName.size() <= 120
         && data.is_lifetime_licensed == false
-        && (!('account_tier' in data) || data.account_tier == 'trial')
+        && (!('account_tier' in data) || data.account_tier in ['gratis', 'trial'])
         && (!('staff_count' in data) || (data.staff_count is int && data.staff_count == 0))
         && data.trial_started_at == request.time
         && data.createdAt == request.time
@@ -92,7 +110,7 @@ service cloud.firestore {
     function isValidUserUpdateByAdmin(data) {
       return data.keys().hasOnly([
           'uid', 'email', 'displayName', 'trial_started_at',
-          'is_lifetime_licensed', 'account_tier', 'business_expires_at',
+          'is_lifetime_licensed', 'account_tier', 'regular_expires_at', 'business_expires_at',
           'plan_code', 'paid_at', 'last_order_id', 'license_source',
           'activation_note', 'staff_count', 'createdAt', 'updatedAt'
         ])
@@ -383,8 +401,11 @@ service cloud.firestore {
               && incoming().displayName is string && incoming().displayName.size() <= 120)
             ||
             (incoming().diff(existing()).affectedKeys().hasOnly(['staff_count', 'updatedAt'])
-              && incoming().staff_count is int && incoming().staff_count >= 0 && incoming().staff_count <= 9
-              && hasFullAccess(userId))
+              && incoming().staff_count is int && incoming().staff_count >= 0
+              && (
+                (incoming().staff_count <= 9 && hasFullAccess(userId))
+                || (incoming().staff_count <= 1 && isRegularActive(userId))
+              ))
           ))
         ||
         (isAdmin()
@@ -402,13 +423,14 @@ service cloud.firestore {
       allow delete: if false;
 
       match /store/{docId} {
-        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && docId == 'profile';
+        allow get: if isValidId(userId) && docId == 'profile'
+          && ((isOwner(userId) && userExists(userId) && hasCloudAccess(userId)) || isAdmin());
         allow create: if isOwner(userId) && isValidId(userId) && docId == 'profile'
           && isValidStoreProfile(incoming(), userId)
           && incoming().createdAt is timestamp
           && incoming().updatedAt is timestamp
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && docId == 'profile'
           && isValidStoreProfile(incoming(), userId)
           && (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId)
@@ -420,12 +442,14 @@ service cloud.firestore {
             'createdAt', 'updatedAt'
           ])
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow delete: if false;
       }
 
       match /owner_security/{docId} {
-        allow get: if isOwner(userId) && isValidId(userId) && docId == 'config';
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'config'
+          && userExists(userId)
+          && hasCloudAccess(userId);
         allow list: if false;
         allow create: if isValidId(userId) && docId == 'config'
           && isValidOwnerSecurity(incoming(), userId)
@@ -436,7 +460,7 @@ service cloud.firestore {
             (isOwner(userId)
               && incoming().ownerId == request.auth.uid
               && (!('allowPinSetup' in incoming()) || incoming().allowPinSetup == false)
-              && hasFullAccess(userId))
+              && hasCloudAccess(userId))
             ||
             (isAdmin() && isOwnerSecurityResetPayload(incoming()))
           );
@@ -455,7 +479,7 @@ service cloud.firestore {
             (isOwner(userId)
               && incoming().ownerId == request.auth.uid
               && (!('allowPinSetup' in incoming()) || incoming().allowPinSetup == false)
-              && hasFullAccess(userId))
+              && hasCloudAccess(userId))
             ||
             (isAdmin() && isOwnerSecurityResetPayload(incoming()))
           );
@@ -504,14 +528,16 @@ service cloud.firestore {
       }
 
       match /staff/{staffId} {
-        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(staffId);
-        allow list: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+        allow get: if isValidId(userId) && isValidId(staffId)
+          && ((isOwner(userId) && userExists(userId) && hasCloudAccess(userId)) || isAdmin());
+        allow list: if isValidId(userId)
+          && ((isOwner(userId) && userExists(userId) && hasCloudAccess(userId)) || isAdmin());
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(staffId)
           && isValidStaffMember(incoming(), userId, staffId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(staffId)
           && isValidStaffMember(incoming(), userId, staffId)
           && incoming().id == existing().id
@@ -524,21 +550,23 @@ service cloud.firestore {
             'clientUpdatedAt', 'updatedAt'
           ])
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(staffId)
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
       }
 
       match /products/{productId} {
-        allow get: if isOwner(userId) && isValidId(userId) && isValidId(productId);
-        allow list: if isOwner(userId) && isValidId(userId);
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(productId)
+          && userExists(userId) && hasCloudAccess(userId);
+        allow list: if isOwner(userId) && isValidId(userId)
+          && userExists(userId) && hasCloudAccess(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && isValidProduct(incoming(), userId, productId)
           && incoming().createdAt is timestamp
           && incoming().updatedAt is timestamp
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && isValidProduct(incoming(), userId, productId)
           && incoming().id == existing().id
@@ -560,15 +588,17 @@ service cloud.firestore {
             ])
           )
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
       }
 
       match /transactions/{transactionId} {
-        allow get: if isOwner(userId) && isValidId(userId) && isValidId(transactionId);
-        allow list: if isOwner(userId) && isValidId(userId);
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
+          && userExists(userId) && hasCloudAccess(userId);
+        allow list: if isOwner(userId) && isValidId(userId)
+          && userExists(userId) && hasCloudAccess(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
           && isValidTransaction(incoming(), userId, transactionId)
           && incoming().createdAt is timestamp
@@ -578,7 +608,7 @@ service cloud.firestore {
             (incoming().status == 'dibatalkan' && incoming().cancelReason is string)
           )
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
           && isValidTransaction(incoming(), userId, transactionId)
           && existing().status == 'selesai'
@@ -594,19 +624,21 @@ service cloud.firestore {
             'status', 'canceledAt', 'cancelReason', 'stockRestored', 'updatedAt'
           ])
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow delete: if false;
       }
 
       match /suppliers/{supplierId} {
-        allow get: if isOwner(userId) && isValidId(userId) && isValidId(supplierId);
-        allow list: if isOwner(userId) && isValidId(userId);
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
+          && userExists(userId) && hasCloudAccess(userId);
+        allow list: if isOwner(userId) && isValidId(userId)
+          && userExists(userId) && hasCloudAccess(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
           && isValidSupplier(incoming(), userId, supplierId)
           && incoming().createdAt is timestamp
           && incoming().updatedAt is timestamp
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
           && isValidSupplier(incoming(), userId, supplierId)
           && incoming().id == existing().id
@@ -618,24 +650,26 @@ service cloud.firestore {
             'nama', 'whatsapp', 'alamat', 'catatan', 'clientUpdatedAt', 'updatedAt'
           ])
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
       }
 
       match /stock_movements/{movementId} {
-        allow get: if isOwner(userId) && isValidId(userId) && isValidId(movementId);
-        allow list: if isOwner(userId) && isValidId(userId);
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(movementId)
+          && userExists(userId) && hasCloudAccess(userId);
+        allow list: if isOwner(userId) && isValidId(userId)
+          && userExists(userId) && hasCloudAccess(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(movementId)
           && isValidStockMovement(incoming(), userId, movementId)
           && incoming().createdAt is timestamp
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(movementId)
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
       }
     }
 

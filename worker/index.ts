@@ -38,8 +38,8 @@ const PRICING: Record<PlanCode, PlanSpec> = {
   regular: {
     amount: 99500,
     tier: 'reguler',
-    durationDays: null,
-    label: 'MejaNota Akun Reguler',
+    durationDays: 365,
+    label: 'MejaNota Akun Reguler (1 Tahun)',
   },
   business: {
     amount: 349000,
@@ -593,11 +593,12 @@ export default {
 
         const nowMs = Date.now();
         const paidAtIso = new Date(nowMs).toISOString();
-        const existingExpiryIso = readFsTimestamp(userDoc, 'business_expires_at');
-        const nextExpiryField =
-          spec.durationDays === null
-            ? {nullValue: null}
-            : {timestampValue: computeNextBusinessExpiryIso(existingExpiryIso, nowMs)};
+        const isRegularPlan = plan === 'regular';
+        const existingExpiryIso = readFsTimestamp(
+          userDoc,
+          isRegularPlan ? 'regular_expires_at' : 'business_expires_at',
+        );
+        const nextExpiryIso = computeNextBusinessExpiryIso(existingExpiryIso, nowMs);
 
         // Commit atomik: kunci idempotensi (exists: false), tandai order lunas, update entitlement
         const commitRes = await fsCommitWrites(
@@ -637,8 +638,13 @@ export default {
                 name: buildFirestoreDocPath(projectId, databaseId, `users/${uid}`),
                 fields: {
                   account_tier: {stringValue: spec.tier},
-                  is_lifetime_licensed: {booleanValue: true},
-                  business_expires_at: nextExpiryField,
+                  is_lifetime_licensed: {booleanValue: false},
+                  regular_expires_at: isRegularPlan
+                    ? {timestampValue: nextExpiryIso}
+                    : {nullValue: null},
+                  business_expires_at: isRegularPlan
+                    ? {nullValue: null}
+                    : {timestampValue: nextExpiryIso},
                   plan_code: {stringValue: plan},
                   paid_at: {timestampValue: paidAtIso},
                   last_order_id: {stringValue: orderId},
@@ -650,6 +656,7 @@ export default {
                 fieldPaths: [
                   'account_tier',
                   'is_lifetime_licensed',
+                  'regular_expires_at',
                   'business_expires_at',
                   'plan_code',
                   'paid_at',
@@ -714,8 +721,9 @@ export default {
           {
             order,
             entitlement: {
-              account_tier: readFsString(userDoc, 'account_tier') ?? 'trial',
+              account_tier: readFsString(userDoc, 'account_tier') ?? 'gratis',
               is_lifetime_licensed: readFsBoolean(userDoc, 'is_lifetime_licensed'),
+              regular_expires_at: readFsTimestamp(userDoc, 'regular_expires_at'),
               business_expires_at: readFsTimestamp(userDoc, 'business_expires_at'),
               plan_code: readFsString(userDoc, 'plan_code'),
               paid_at: readFsTimestamp(userDoc, 'paid_at'),
@@ -754,8 +762,10 @@ export default {
         if (
           !targetUid ||
           (body.action !== 'set_regular' &&
+            body.action !== 'activate_regular' &&
             body.action !== 'activate_business' &&
-            body.action !== 'revoke_trial')
+            body.action !== 'revoke_trial' &&
+            body.action !== 'revoke_free')
         ) {
           return jsonResponse({error: 'Parameter admin tidak valid.'}, 400, cors);
         }
@@ -772,27 +782,31 @@ export default {
 
         const nowMs = Date.now();
         const nowIso = new Date(nowMs).toISOString();
-        let nextTier = 'trial';
-        let nextLicensed = false;
-        let nextExpiryIso: string | null = null;
+        let nextTier = 'gratis';
+        const nextLicensed = false;
+        let nextRegularExpiryIso: string | null = null;
+        let nextBusinessExpiryIso: string | null = null;
         let nextPlanCode: string | null = null;
 
-        if (body.action === 'set_regular') {
+        if (body.action === 'set_regular' || body.action === 'activate_regular') {
           nextTier = 'reguler';
-          nextLicensed = true;
-          nextExpiryIso = null;
           nextPlanCode = 'regular';
+          const prevExpiryIso =
+            readFsString(targetDoc, 'account_tier') === 'reguler'
+              ? readFsTimestamp(targetDoc, 'regular_expires_at')
+              : null;
+          nextRegularExpiryIso = computeNextBusinessExpiryIso(prevExpiryIso, nowMs);
         } else if (body.action === 'activate_business') {
           nextTier = 'bisnis';
-          nextLicensed = true;
           nextPlanCode = 'business';
           const prevExpiryIso =
             readFsString(targetDoc, 'account_tier') === 'bisnis'
               ? readFsTimestamp(targetDoc, 'business_expires_at')
               : null;
-          nextExpiryIso = computeNextBusinessExpiryIso(prevExpiryIso, nowMs);
+          nextBusinessExpiryIso = computeNextBusinessExpiryIso(prevExpiryIso, nowMs);
         }
 
+        const isRevoke = body.action === 'revoke_trial' || body.action === 'revoke_free';
         const commitRes = await fsCommitWrites(
           projectId,
           databaseId,
@@ -804,11 +818,14 @@ export default {
                 fields: {
                   account_tier: {stringValue: nextTier},
                   is_lifetime_licensed: {booleanValue: nextLicensed},
-                  business_expires_at: nextExpiryIso
-                    ? {timestampValue: nextExpiryIso}
+                  regular_expires_at: nextRegularExpiryIso
+                    ? {timestampValue: nextRegularExpiryIso}
+                    : {nullValue: null},
+                  business_expires_at: nextBusinessExpiryIso
+                    ? {timestampValue: nextBusinessExpiryIso}
                     : {nullValue: null},
                   plan_code: nextPlanCode ? {stringValue: nextPlanCode} : {nullValue: null},
-                  license_source: {stringValue: body.action === 'revoke_trial' ? 'revoked' : 'admin'},
+                  license_source: {stringValue: isRevoke ? 'revoked' : 'admin'},
                   updatedAt: {timestampValue: nowIso},
                 },
               },
@@ -816,6 +833,7 @@ export default {
                 fieldPaths: [
                   'account_tier',
                   'is_lifetime_licensed',
+                  'regular_expires_at',
                   'business_expires_at',
                   'plan_code',
                   'license_source',
@@ -841,7 +859,8 @@ export default {
             ok: true,
             account_tier: nextTier,
             is_lifetime_licensed: nextLicensed,
-            business_expires_at: nextExpiryIso,
+            regular_expires_at: nextRegularExpiryIso,
+            business_expires_at: nextBusinessExpiryIso,
           },
           200,
           cors,

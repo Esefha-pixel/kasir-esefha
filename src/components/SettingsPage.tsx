@@ -1243,7 +1243,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <div className="font-kasir animate-module-transition">
         <ReceiptSettingsPage
           settings={settings}
-          isDemoMode={isDemoStorageMode()}
+          isDemoMode={false}
           onBack={() => setShowReceiptSettingsPage(false)}
         />
       </div>
@@ -1278,17 +1278,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const isBusinessActive = currentTrialStatus.isBusinessActive;
   const hasFullAccess = isBusinessActive || isDeveloper;
   const isRegularActive = currentTrialStatus.isRegularActive && !hasFullAccess;
+  const hasCloudAccess = hasFullAccess || isRegularActive;
   const canCustomLogo = isRegularActive || hasFullAccess;
   const canCustomBusinessBranding = hasFullAccess;
   const isStaffSession = activeCashier?.role === 'staff';
   const canUseBisnisOpex =
     Boolean(firebaseUser) && currentTrialStatus.accountTier === 'bisnis' && !isStaffSession;
   const currentOpexTotal = totalOpexBulanan(opexValues);
-  const isBusinessExpired =
-    !isDeveloper &&
-    currentTrialStatus.accountTier === 'bisnis' &&
-    !isBusinessActive &&
-    !currentTrialStatus.isRegularActive;
+  const isBusinessExpired = !isDeveloper && currentTrialStatus.expiredFromTier === 'bisnis';
+  const isRegularExpired = !isDeveloper && currentTrialStatus.expiredFromTier === 'reguler';
 
   const activeSectionTitleMap: Record<NonNullable<typeof activeSection>, string> = {
     profil: 'Profil Usaha',
@@ -1311,7 +1309,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const activeLayoutModeLabel =
     layoutMode === 'desktop' ? 'Desktop' : layoutMode === 'seluler' ? 'Seluler' : 'Otomatis';
   const activeLayoutLabel = settings.cashierLayout === 'kotak' ? 'Kotak' : 'Daftar';
-  const isFreeLocal = !firebaseUser && isFreeLocalMode();
   const shortLicenseBadge = isDeveloper
     ? 'Developer'
     : isBusinessActive
@@ -1320,13 +1317,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         ? 'Akun Reguler'
         : isBusinessExpired
           ? 'Bisnis Habis'
-          : currentTrialStatus.isExpired
-            ? 'Trial Habis'
-            : firebaseUser
-              ? `Trial ${Math.max(0, currentTrialDays)} hr`
-              : isFreeLocal
-                ? 'Gratis'
-                : 'Demo';
+          : isRegularExpired
+            ? 'Reguler Habis'
+            : 'Akun Gratis';
 
 
 
@@ -1528,7 +1521,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
 
-          {(!isStaffSession || (isAdminUser && onOpenAdmin) || onSwitchCashier || (isStaffSession && hasFullAccess && onDeltaSyncNow)) && (
+          {(!isStaffSession || (isAdminUser && onOpenAdmin) || onSwitchCashier || (isStaffSession && hasCloudAccess && onDeltaSyncNow)) && (
             <div className="space-y-1.5">
               <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
                 Akun &amp; Tim
@@ -1538,7 +1531,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   {!isStaffSession &&
                     renderMenuRow({
                       key: 'lisensi',
-                      label: 'Lisensi',
+                      label: 'Paket & Lisensi',
                       value: shortLicenseBadge,
                       iconName: 'lisensi',
                       onClick: () => setShowLicensePage(true),
@@ -1551,6 +1544,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       label: 'Monitoring & Staff',
                       iconName: 'monitoring',
                       onClick: () => onOpenMonitoring('monitoring'),
+                    })}
+                  {isRegularActive &&
+                    !isStaffSession &&
+                    onOpenMonitoring &&
+                    renderMenuRow({
+                      key: 'staff_reguler',
+                      label: 'Kelola Staff Kasir',
+                      value: 'Maks. 1 staff',
+                      iconName: 'monitoring',
+                      onClick: () => onOpenMonitoring('staff'),
                     })}
                   {!isStaffSession &&
                     renderMenuRow({
@@ -1578,7 +1581,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     })}
                 </div>
               )}
-              {isStaffSession && hasFullAccess && onDeltaSyncNow && (
+              {isStaffSession && hasCloudAccess && onDeltaSyncNow && (
                 <div className="bg-surface border border-line rounded-2xl p-3.5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-ink">Terakhir diperbarui</p>
@@ -1714,11 +1717,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-2">
           <h2 className="text-base font-bold tracking-tight text-ink">Profil Usaha</h2>
           <p className="mt-1 text-xs sm:text-sm text-muted leading-relaxed">
-            {hasFullAccess
+            {hasCloudAccess
               ? 'Data usaha disimpan di perangkat ini dan disinkronkan otomatis ke cloud.'
-              : !firebaseUser
-                ? 'Mode Demo: data hanya tersimpan sementara di memori selama sesi aktif (hilang saat refresh), tidak disimpan di perangkat maupun cloud.'
-                : 'Data usaha disimpan lokal di perangkat ini. Buat cadangan JSON berkala agar aman.'}
+              : 'Data usaha disimpan lokal di perangkat ini (Akun Gratis offline). Buat cadangan JSON berkala agar aman.'}
           </p>
         </div>
 
@@ -2670,7 +2671,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <div className="space-y-3">
                 {isDesktopPlatform() && (
                   <p className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 text-xs text-muted leading-relaxed">
-                    Login Google di komputer/laptop khusus untuk <strong className="text-ink">Owner Akun Bisnis</strong>. Akun Trial dan Akun Reguler hanya tersedia lewat aplikasi PWA di HP atau Tablet.
+                    Login Google di komputer/laptop khusus untuk <strong className="text-ink">Owner Akun Bisnis</strong>. Akun Gratis dan Akun Reguler tersedia lewat aplikasi PWA di HP atau Tablet.
                   </p>
                 )}
                 <LegalConsentCheckbox
@@ -2710,6 +2711,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   const tierActiveBusiness = trialStatus.isBusinessActive;
                   const tierFullAccess = tierActiveBusiness || tierDeveloper;
                   const tierActiveRegular = trialStatus.isRegularActive && !tierFullAccess;
+                  const tierCloudAccess = tierFullAccess || tierActiveRegular;
+                  const tierExpiredFrom = !tierDeveloper ? trialStatus.expiredFromTier : null;
                   return (
                     <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 space-y-1">
                       <p className="text-sm font-bold text-ink truncate">
@@ -2719,9 +2722,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         <p className="text-xs text-muted truncate">{firebaseUser.email}</p>
                       )}
                       <div className="pt-1 space-y-0.5 text-xs">
-                        {!tierFullAccess ? (
+                        {!tierCloudAccess ? (
                           <p className="text-muted">
-                            Data tersimpan lokal di perangkat. Sinkronisasi cloud aktif di Akun Bisnis.
+                            {tierExpiredFrom
+                              ? `Masa aktif Akun ${tierExpiredFrom === 'bisnis' ? 'Bisnis' : 'Reguler'} berakhir. Kini kamu memakai Akun Gratis (offline). Data cloud & staff tidak hilang, hanya tidak dapat diakses sementara hingga diperpanjang.`
+                              : 'Data tersimpan lokal di perangkat (Akun Gratis offline). Sinkronisasi cloud aktif di Akun Reguler & Akun Bisnis.'}
                           </p>
                         ) : (
                           <p className="font-kasir-num text-muted">
@@ -2735,7 +2740,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           className={`font-medium ${
                             !isOnline
                               ? 'text-danger-fg'
-                              : tierFullAccess && hasPendingCloud
+                              : tierCloudAccess && hasPendingCloud
                                 ? 'text-warn-fg'
                                 : 'text-ok-fg'
                           }`}
@@ -2743,24 +2748,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           Status koneksi:{' '}
                           {!isOnline
                             ? 'Offline'
-                            : tierFullAccess && hasPendingCloud
+                            : tierCloudAccess && hasPendingCloud
                               ? 'Menunggu sinkronisasi'
                               : 'Terhubung'}
                         </p>
                       </div>
                       <div className="pt-2 mt-1 border-t border-line flex items-center justify-between text-xs">
-                        <span className="text-muted font-medium">Status Lisensi</span>
+                        <span className="text-muted font-medium">Status Paket</span>
                         <span
                           className={`font-bold ${
                             tierDeveloper
                               ? 'text-accent'
                               : tierActiveBusiness || tierActiveRegular
                                 ? 'text-ok-fg'
-                                : trialStatus.isWriteLocked
-                                  ? 'text-danger-fg'
-                                  : trialDays >= 0 && trialDays <= 3
-                                    ? 'text-warn-fg'
-                                    : 'text-ok-fg'
+                                : tierExpiredFrom
+                                  ? 'text-warn-fg'
+                                  : 'text-ink'
                           }`}
                         >
                           {tierDeveloper
@@ -2768,16 +2771,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             : tierActiveBusiness
                               ? `Akun Bisnis aktif (sisa ${Math.max(0, trialDays)} hari)`
                               : tierActiveRegular
-                                ? 'Akun Reguler aktif'
-                                : trialStatus.isClockTampered
-                                  ? 'Terkunci (Jam Mundur)'
-                                  : trialStatus.isOfflineExpired
-                                    ? 'Terkunci (>14 Hari Offline)'
-                                    : trialStatus.isExpired
-                                      ? trialStatus.accountTier === 'bisnis'
-                                        ? 'Akun Bisnis berakhir'
-                                        : 'Trial berakhir'
-                                      : `Trial, sisa ${Math.max(0, trialDays)} hari`}
+                                ? `Akun Reguler aktif (sisa ${Math.max(0, trialDays)} hari)`
+                                : tierExpiredFrom === 'bisnis'
+                                  ? 'Bisnis habis · Akun Gratis'
+                                  : tierExpiredFrom === 'reguler'
+                                    ? 'Reguler habis · Akun Gratis'
+                                    : 'Akun Gratis (Offline)'}
                         </span>
                       </div>
                       {!isStaffSession && Boolean(firebaseUser?.emailVerified) && isAdminUser && (
@@ -2797,7 +2796,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   );
                 })()}
 
-                {!isStaffSession && hasFullAccess && txReviewAlerts.length > 0 && (
+                {!isStaffSession && hasCloudAccess && txReviewAlerts.length > 0 && (
                   <div
                     role="alert"
                     className="rounded-xl bg-warn-bg border border-warn-line p-3.5 space-y-2.5"
@@ -2838,7 +2837,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 )}
 
-                {!isStaffSession && hasFullAccess && syncIssueAlerts.length > 0 && (
+                {!isStaffSession && hasCloudAccess && syncIssueAlerts.length > 0 && (
                   <div
                     role="alert"
                     className="rounded-xl bg-warn-bg border border-warn-line p-3.5 space-y-2.5"
@@ -2978,7 +2977,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {hasFullAccess && (
+                  {hasCloudAccess && (
                     <button
                       type="button"
                       onClick={onSyncCloudNow}
@@ -2997,7 +2996,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     type="button"
                     onClick={onGoogleSignOut}
                     disabled={isSyncingCloud}
-                    className={`${hasFullAccess ? '' : 'sm:col-span-2'} min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
+                    className={`${hasCloudAccess ? '' : 'sm:col-span-2'} min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
                   >
                     <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Keluar Akun</span>

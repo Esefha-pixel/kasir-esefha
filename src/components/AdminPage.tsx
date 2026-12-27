@@ -38,6 +38,8 @@ import {
   DEVELOPER_LABEL,
   getKodeAkun,
   MAX_BUSINESS_STAFF,
+  MAX_REGULAR_STAFF,
+  normalizeAccountTier,
   TIER_LABELS,
 } from '../config/lisensi';
 import {formatDateTimeId} from '../utils/format';
@@ -57,6 +59,7 @@ export interface AdminUserData {
   trialEndsAtMs: number;
   isLifetimeLicensed: boolean;
   accountTier: AccountTier;
+  regularExpiresAtMs: number | null;
   businessExpiresAtMs: number | null;
   activationNote: string;
   staffCount: number;
@@ -87,22 +90,37 @@ function readTimestampMs(val: unknown): number | null {
 
 type AdminFilterKey =
   | 'semua'
-  | 'trial_aktif'
-  | 'trial_habis'
-  | 'reguler'
+  | 'gratis'
+  | 'reguler_aktif'
+  | 'reguler_expired'
   | 'bisnis_aktif'
   | 'bisnis_expired';
 
 const FILTER_OPTIONS: Array<{key: AdminFilterKey; label: string}> = [
   {key: 'semua', label: 'Semua'},
-  {key: 'trial_aktif', label: 'Trial Aktif'},
-  {key: 'trial_habis', label: 'Trial Habis'},
-  {key: 'reguler', label: 'Akun Reguler'},
+  {key: 'gratis', label: 'Akun Gratis'},
+  {key: 'reguler_aktif', label: 'Akun Reguler'},
+  {key: 'reguler_expired', label: 'Reguler Expired'},
   {key: 'bisnis_aktif', label: 'Akun Bisnis'},
   {key: 'bisnis_expired', label: 'Bisnis Expired'},
 ];
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+function isRegularAccountActive(u: AdminUserData, now: number): boolean {
+  return (
+    u.accountTier === 'reguler' &&
+    u.regularExpiresAtMs !== null &&
+    u.regularExpiresAtMs > now
+  );
+}
+
+function isRegularAccountExpired(u: AdminUserData, now: number): boolean {
+  return (
+    u.accountTier === 'reguler' &&
+    (u.regularExpiresAtMs === null || u.regularExpiresAtMs <= now)
+  );
+}
 
 function isBusinessAccountActive(u: AdminUserData, now: number): boolean {
   return (
@@ -215,17 +233,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
               : createdMs;
         const trialEndsMs = trialStartedMs + 14 * 24 * 60 * 60 * 1000;
         const isLifetimeLicensed = Boolean(d.is_lifetime_licensed);
+        const regularExpiresAtMs = d.regular_expires_at?.toMillis
+          ? d.regular_expires_at.toMillis()
+          : d.regular_expires_at?.seconds
+            ? d.regular_expires_at.seconds * 1000
+            : null;
         const businessExpiresAtMs = d.business_expires_at?.toMillis
           ? d.business_expires_at.toMillis()
           : d.business_expires_at?.seconds
             ? d.business_expires_at.seconds * 1000
             : null;
-        const accountTier: AccountTier =
-          d.account_tier === 'bisnis'
-            ? 'bisnis'
-            : d.account_tier === 'reguler' || isLifetimeLicensed
-              ? 'reguler'
-              : 'trial';
+        const accountTier: AccountTier = normalizeAccountTier(d.account_tier);
 
         return {
           uid: docSnap.id,
@@ -239,6 +257,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           trialEndsAtMs: trialEndsMs,
           isLifetimeLicensed,
           accountTier,
+          regularExpiresAtMs,
           businessExpiresAtMs,
           activationNote: typeof d.activation_note === 'string' ? d.activation_note : '',
           staffCount:
@@ -264,19 +283,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     }
   }, [isAuthorizedAdmin, loadAllUsers]);
 
-  const handleSetRegular = async (target: AdminUserData) => {
+  const handleActivateOrExtendRegular = async (target: AdminUserData) => {
     if (updatingUid) return;
     setUpdatingUid(target.uid);
     setStatusNotice(null);
     try {
-      await updateEntitlementAsAdmin(target.uid, 'set_regular');
+      const res = await updateEntitlementAsAdmin(target.uid, 'activate_regular');
+      const nextExpiryMs = res.regular_expires_at ? Date.parse(res.regular_expires_at) : null;
       setUsers((prev) =>
         prev.map((u) =>
           u.uid === target.uid
             ? {
                 ...u,
                 accountTier: 'reguler',
-                isLifetimeLicensed: true,
+                isLifetimeLicensed: false,
+                regularExpiresAtMs:
+                  nextExpiryMs && Number.isFinite(nextExpiryMs) ? nextExpiryMs : null,
                 businessExpiresAtMs: null,
               }
             : u,
@@ -284,11 +306,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       );
       setStatusNotice({
         type: 'ok',
-        text: `${target.email} diatur ke Akun Reguler aktif.`,
+        text: nextExpiryMs
+          ? `Akun Reguler aktif untuk ${target.email} sampai ${formatDateTimeId(nextExpiryMs)}.`
+          : `Akun Reguler aktif untuk ${target.email}.`,
       });
     } catch (err) {
       const msg = getUserFriendlyErrorMessage(err);
-      setStatusNotice({type: 'error', text: msg || 'Gagal mengubah status ke Akun Reguler.'});
+      setStatusNotice({
+        type: 'error',
+        text: msg || 'Gagal mengaktifkan atau memperpanjang Akun Reguler.',
+      });
     } finally {
       setUpdatingUid(null);
     }
@@ -307,7 +334,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
             ? {
                 ...u,
                 accountTier: 'bisnis',
-                isLifetimeLicensed: true,
+                isLifetimeLicensed: false,
+                regularExpiresAtMs: null,
                 businessExpiresAtMs:
                   nextExpiryMs && Number.isFinite(nextExpiryMs) ? nextExpiryMs : null,
               }
@@ -331,19 +359,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     }
   };
 
-  const handleRevokeToTrial = async (target: AdminUserData) => {
+  const handleRevokeToFree = async (target: AdminUserData) => {
     if (updatingUid) return;
     setUpdatingUid(target.uid);
     setStatusNotice(null);
     try {
-      await updateEntitlementAsAdmin(target.uid, 'revoke_trial');
+      await updateEntitlementAsAdmin(target.uid, 'revoke_free');
       setUsers((prev) =>
         prev.map((u) =>
           u.uid === target.uid
             ? {
                 ...u,
-                accountTier: 'trial',
+                accountTier: 'gratis',
                 isLifetimeLicensed: false,
+                regularExpiresAtMs: null,
                 businessExpiresAtMs: null,
               }
             : u,
@@ -351,11 +380,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       );
       setStatusNotice({
         type: 'ok',
-        text: `Lisensi dicabut. ${target.email} dikembalikan ke status Trial.`,
+        text: `${target.email} dikembalikan ke Akun Gratis. Data cloud & staff tetap tersimpan (tidak dapat diakses sementara).`,
       });
     } catch (err) {
       const msg = getUserFriendlyErrorMessage(err);
-      setStatusNotice({type: 'error', text: msg || 'Gagal mencabut lisensi.'});
+      setStatusNotice({type: 'error', text: msg || 'Gagal mengembalikan akun ke Gratis.'});
     } finally {
       setUpdatingUid(null);
     }
@@ -480,11 +509,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
 
   const stats = useMemo(() => {
     const now = Date.now();
-    let trialAktif = 0;
-    let trialHabis = 0;
-    let reguler = 0;
+    let gratis = 0;
+    let regulerAktif = 0;
+    let regulerExpired = 0;
     let bisnisAktif = 0;
-    let bisnisExpiringSoon = 0;
+    let expiringSoon = 0;
 
     for (const u of users) {
       if (currentUser && u.uid === currentUser.uid && isAuthorizedAdmin) {
@@ -494,15 +523,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
         if (isBusinessAccountActive(u, now)) {
           bisnisAktif += 1;
           if (u.businessExpiresAtMs !== null && u.businessExpiresAtMs - now <= SEVEN_DAYS_MS) {
-            bisnisExpiringSoon += 1;
+            expiringSoon += 1;
           }
         }
-      } else if (u.accountTier === 'reguler' || u.isLifetimeLicensed) {
-        reguler += 1;
-      } else if (u.trialEndsAtMs > now) {
-        trialAktif += 1;
+      } else if (u.accountTier === 'reguler') {
+        if (isRegularAccountActive(u, now)) {
+          regulerAktif += 1;
+          if (u.regularExpiresAtMs !== null && u.regularExpiresAtMs - now <= SEVEN_DAYS_MS) {
+            expiringSoon += 1;
+          }
+        } else {
+          regulerExpired += 1;
+        }
       } else {
-        trialHabis += 1;
+        gratis += 1;
       }
     }
 
@@ -513,11 +547,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
 
     return {
       total: totalCustomers,
-      trialAktif,
-      trialHabis,
-      reguler,
+      gratis,
+      regulerAktif,
+      regulerExpired,
       bisnisAktif,
-      bisnisExpiringSoon,
+      expiringSoon,
     };
   }, [users, currentUser, isAuthorizedAdmin]);
 
@@ -530,18 +564,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       if (activeFilter !== 'semua' && isDevRow) {
         return false;
       }
-      if (activeFilter === 'trial_aktif') {
-        if (u.accountTier !== 'trial' || u.isLifetimeLicensed || u.trialEndsAtMs <= now) {
-          return false;
-        }
-      } else if (activeFilter === 'trial_habis') {
-        if (u.accountTier !== 'trial' || u.isLifetimeLicensed || u.trialEndsAtMs > now) {
-          return false;
-        }
-      } else if (activeFilter === 'reguler') {
-        if (u.accountTier !== 'reguler' && !(u.accountTier === 'trial' && u.isLifetimeLicensed)) {
-          return false;
-        }
+      if (activeFilter === 'gratis') {
+        if (u.accountTier !== 'gratis') return false;
+      } else if (activeFilter === 'reguler_aktif') {
+        if (!isRegularAccountActive(u, now)) return false;
+      } else if (activeFilter === 'reguler_expired') {
+        if (!isRegularAccountExpired(u, now)) return false;
       } else if (activeFilter === 'bisnis_aktif') {
         if (!isBusinessAccountActive(u, now)) return false;
       } else if (activeFilter === 'bisnis_expired') {
@@ -570,40 +598,46 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       'Status',
       'Staff Terdaftar',
       'Tanggal Daftar',
-      'Batas Trial / Bisnis',
+      'Masa Aktif Reguler / Bisnis',
       'Catatan',
     ];
     const rows = filteredUsers.map((u) => {
       const isDevRow = Boolean(currentUser && u.uid === currentUser.uid && isAuthorizedAdmin);
       const bisnisActive = !isDevRow && isBusinessAccountActive(u, now);
       const bisnisExpired = !isDevRow && isBusinessAccountExpired(u, now);
+      const regActive = !isDevRow && isRegularAccountActive(u, now);
+      const regExpired = !isDevRow && isRegularAccountExpired(u, now);
       const status = isDevRow
         ? 'Akses Penuh'
         : u.accountTier === 'bisnis'
           ? bisnisActive
             ? 'Aktif'
-            : 'Expired'
-          : u.accountTier === 'reguler' || u.isLifetimeLicensed
-            ? 'Aktif'
-            : u.trialEndsAtMs > now
-              ? 'Trial Aktif'
-              : 'Trial Habis';
+            : 'Expired (kembali Gratis)'
+          : u.accountTier === 'reguler'
+            ? regActive
+              ? 'Aktif'
+              : 'Expired (kembali Gratis)'
+            : 'Gratis';
       const limitDate = isDevRow
         ? 'Tanpa Batas'
         : u.accountTier === 'bisnis' && u.businessExpiresAtMs
           ? formatDateTimeId(u.businessExpiresAtMs)
-          : u.accountTier === 'reguler' || u.isLifetimeLicensed
-            ? 'Selamanya'
-            : formatDateTimeId(u.trialEndsAtMs);
+          : u.accountTier === 'reguler' && u.regularExpiresAtMs
+            ? formatDateTimeId(u.regularExpiresAtMs)
+            : 'Selamanya';
       return [
         getKodeAkun(u.uid),
         u.displayName,
         u.email,
         isDevRow ? DEVELOPER_LABEL : TIER_LABELS[u.accountTier],
         status,
-        isDevRow || u.accountTier === 'bisnis' ? `${u.staffCount}/${MAX_BUSINESS_STAFF}` : '-',
+        isDevRow || u.accountTier === 'bisnis'
+          ? `${u.staffCount}/${MAX_BUSINESS_STAFF}`
+          : u.accountTier === 'reguler'
+            ? `${u.staffCount}/${MAX_REGULAR_STAFF}`
+            : '-',
         formatDateTimeId(u.createdAtMs),
-        bisnisExpired ? `Expired (${limitDate})` : limitDate,
+        bisnisExpired || regExpired ? `Expired (${limitDate})` : limitDate,
         u.activationNote,
       ]
         .map(csvEscape)
@@ -614,7 +648,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pelanggan-kasir-esefha-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `pelanggan-mejanota-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -711,16 +745,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           <p className="mt-1 text-xl font-bold text-ink font-kasir-num">{stats.total}</p>
         </div>
         <div className="rounded-2xl bg-surface border border-line p-3.5">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Trial Aktif</p>
-          <p className="mt-1 text-xl font-bold text-ink font-kasir-num">{stats.trialAktif}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Akun Gratis</p>
+          <p className="mt-1 text-xl font-bold text-ink font-kasir-num">{stats.gratis}</p>
         </div>
         <div className="rounded-2xl bg-surface border border-line p-3.5">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Trial Habis</p>
-          <p className="mt-1 text-xl font-bold text-danger-fg font-kasir-num">{stats.trialHabis}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Reguler Aktif</p>
+          <p className="mt-1 text-xl font-bold text-ok-fg font-kasir-num">{stats.regulerAktif}</p>
         </div>
         <div className="rounded-2xl bg-surface border border-line p-3.5">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Akun Reguler</p>
-          <p className="mt-1 text-xl font-bold text-ok-fg font-kasir-num">{stats.reguler}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Reguler Expired</p>
+          <p className="mt-1 text-xl font-bold text-danger-fg font-kasir-num">{stats.regulerExpired}</p>
         </div>
         <div className="rounded-2xl bg-surface border border-line p-3.5">
           <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Bisnis Aktif</p>
@@ -730,10 +764,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Jatuh Tempo H-7</p>
           <p
             className={`mt-1 text-xl font-bold font-kasir-num ${
-              stats.bisnisExpiringSoon > 0 ? 'text-warn-fg' : 'text-ink'
+              stats.expiringSoon > 0 ? 'text-warn-fg' : 'text-ink'
             }`}
           >
-            {stats.bisnisExpiringSoon}
+            {stats.expiringSoon}
           </p>
         </div>
       </div>
@@ -816,16 +850,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
             const isBusiness = !isDevSelf && userItem.accountTier === 'bisnis';
             const isBusinessActive = !isDevSelf && isBusinessAccountActive(userItem, now);
             const isBusinessExpired = !isDevSelf && isBusinessAccountExpired(userItem, now);
-            const isRegular =
-              !isDevSelf &&
-              (userItem.accountTier === 'reguler' ||
-                (!isBusiness && userItem.isLifetimeLicensed));
-            const isTrialActive =
-              !isDevSelf && !isBusiness && !isRegular && userItem.trialEndsAtMs > now;
+            const isRegular = !isDevSelf && userItem.accountTier === 'reguler';
+            const isRegularActive = !isDevSelf && isRegularAccountActive(userItem, now);
+            const isRegularExpired = !isDevSelf && isRegularAccountExpired(userItem, now);
             const daysLeft = isBusinessActive && userItem.businessExpiresAtMs
               ? Math.ceil((userItem.businessExpiresAtMs - now) / (1000 * 60 * 60 * 24))
-              : isTrialActive
-                ? Math.ceil((userItem.trialEndsAtMs - now) / (1000 * 60 * 60 * 24))
+              : isRegularActive && userItem.regularExpiresAtMs
+                ? Math.ceil((userItem.regularExpiresAtMs - now) / (1000 * 60 * 60 * 24))
                 : 0;
 
             const isBusy = updatingUid === userItem.uid;
@@ -852,21 +883,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                       </span>
                     ) : isBusinessExpired ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-danger-fg">
-                        <span>Akun Bisnis Expired</span>
+                        <span>Bisnis Expired · Gratis</span>
                       </span>
-                    ) : isRegular ? (
+                    ) : isRegularActive ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-ok-fg">
                         <CheckCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Akun Reguler</span>
+                        <span>Akun Reguler ({daysLeft} hari)</span>
                       </span>
-                    ) : isTrialActive ? (
+                    ) : isRegularExpired ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-warn-fg">
-                        <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Trial ({daysLeft} hari)</span>
+                        <span>Reguler Expired · Gratis</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-danger-fg">
-                        <span>Trial Habis</span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-muted">
+                        <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Akun Gratis</span>
                       </span>
                     )}
                   </div>
@@ -889,14 +920,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                         </strong>
                       </span>
                     )}
-                    {!isDevSelf && !isBusiness && !isRegular && (
-                      <span>Batas Trial: {formatDateTimeId(userItem.trialEndsAtMs)}</span>
+                    {isRegular && userItem.regularExpiresAtMs && (
+                      <span>
+                        Aktif s.d.:{' '}
+                        <strong className="text-ink">
+                          {formatDateTimeId(userItem.regularExpiresAtMs)}
+                        </strong>
+                      </span>
                     )}
-                    {(isDevSelf || isBusiness) && (
+                    {(isDevSelf || isBusiness || isRegular) && (
                       <span className="inline-flex items-center gap-1 text-ink font-semibold">
                         <Users className="w-3 h-3 text-accent" aria-hidden="true" />
                         <span>
-                          Staff {userItem.staffCount}/{MAX_BUSINESS_STAFF}
+                          Staff {userItem.staffCount}/
+                          {isDevSelf || isBusiness ? MAX_BUSINESS_STAFF : MAX_REGULAR_STAFF}
                         </span>
                       </span>
                     )}
@@ -923,19 +960,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                     <span>Catatan</span>
                   </button>
 
-                  {!isDevSelf && (isRegular || isBusinessExpired) && (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void handleOpenDeviceModal(userItem)}
-                      className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-accent hover:text-accent cursor-pointer disabled:opacity-50"
-                    >
-                      <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Perangkat</span>
-                    </button>
-                  )}
-
-                  {!isDevSelf && isBusiness && (
+                  {!isDevSelf && (isBusiness || isRegular) && (
                     <button
                       type="button"
                       disabled={isBusy}
@@ -950,15 +975,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                     </button>
                   )}
 
-                  {!isDevSelf && !isRegular && (
+                  {!isDevSelf && (
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleSetRegular(userItem)}
+                      onClick={() => void handleActivateOrExtendRegular(userItem)}
                       className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-ok-bg text-ok-fg border border-ok-line text-xs font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
                     >
                       <CheckCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Set Reguler</span>
+                      <span>{isRegularActive ? '+12 Bln Reguler' : 'Aktifkan Reguler'}</span>
                     </button>
                   )}
 
@@ -978,11 +1003,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleRevokeToTrial(userItem)}
+                      onClick={() => void handleRevokeToFree(userItem)}
                       className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line text-xs font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
                     >
                       <UserX className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Cabut</span>
+                      <span>Kembalikan ke Gratis</span>
                     </button>
                   )}
                 </div>

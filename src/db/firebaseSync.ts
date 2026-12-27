@@ -30,7 +30,12 @@ import {
   OperationType,
   type CloudFriendlyError,
 } from '../firebase';
-import {type AccountTier, MAX_BUSINESS_STAFF} from '../config/lisensi';
+import {
+  type AccountTier,
+  MAX_BUSINESS_STAFF,
+  MAX_REGULAR_STAFF,
+  normalizeAccountTier,
+} from '../config/lisensi';
 import {THEMES, type ThemeId} from '../themes';
 import {
   loadCachedStaffList,
@@ -1560,11 +1565,16 @@ function parseCloudStoreSettings(
 
 export interface TrialStatusInfo {
   accountTier: AccountTier;
+  regularExpiresAt: number | null;
   businessExpiresAt: number | null;
   isBusinessActive: boolean;
   isRegularActive: boolean;
+  isFreeActive: boolean;
   isDeveloper: boolean;
+  hasCloudAccess: boolean;
   hasFullAccess: boolean;
+  maxStaffCount: number;
+  expiredFromTier: 'reguler' | 'bisnis' | null;
   isExpired: boolean;
   trialStartedAt: number | null;
   trialEndsAt: number | null;
@@ -1578,6 +1588,7 @@ export interface TrialStatusInfo {
 const TRIAL_STARTED_AT_KEY = 'kasir_esefha_trial_started_at_v2';
 const LIFETIME_KEY = 'kasir_esefha_is_lifetime_v2';
 const ACCOUNT_TIER_KEY = 'kasir_esefha_account_tier_v1';
+const REGULAR_EXPIRES_KEY = 'kasir_esefha_regular_expires_at_v1';
 const BUSINESS_EXPIRES_KEY = 'kasir_esefha_business_expires_at_v1';
 const LAST_APP_OPENED_KEY = 'kasir_esefha_last_app_opened_at_v1';
 const LAST_ONLINE_CHECK_KEY = 'kasir_esefha_last_online_check_at_v1';
@@ -1637,6 +1648,7 @@ export function clearCloudLocalState(): void {
     window.localStorage.removeItem(TRIAL_STARTED_AT_KEY);
     window.localStorage.removeItem(LIFETIME_KEY);
     window.localStorage.removeItem(ACCOUNT_TIER_KEY);
+    window.localStorage.removeItem(REGULAR_EXPIRES_KEY);
     window.localStorage.removeItem(BUSINESS_EXPIRES_KEY);
     window.localStorage.removeItem(IS_DEVELOPER_KEY);
     window.localStorage.removeItem(TIER_OWNER_UID_KEY);
@@ -1673,8 +1685,9 @@ export function markOnlineVerified(): void {
 export function cacheTrialStatusLocally(
   trialStartedAtMs: number,
   isLifetime: boolean,
-  accountTier: AccountTier = isLifetime ? 'reguler' : 'trial',
+  accountTier: AccountTier = 'gratis',
   businessExpiresAtMs: number | null = null,
+  regularExpiresAtMs: number | null = null,
 ): void {
   if (typeof window === 'undefined') return;
   try {
@@ -1685,6 +1698,11 @@ export function cacheTrialStatusLocally(
     window.localStorage.setItem(TRIAL_STARTED_AT_KEY, String(trialStartedAtMs));
     window.localStorage.setItem(LIFETIME_KEY, isLifetime ? '1' : '0');
     window.localStorage.setItem(ACCOUNT_TIER_KEY, accountTier);
+    if (regularExpiresAtMs && Number.isFinite(regularExpiresAtMs)) {
+      window.localStorage.setItem(REGULAR_EXPIRES_KEY, String(regularExpiresAtMs));
+    } else {
+      window.localStorage.removeItem(REGULAR_EXPIRES_KEY);
+    }
     if (businessExpiresAtMs && Number.isFinite(businessExpiresAtMs)) {
       window.localStorage.setItem(BUSINESS_EXPIRES_KEY, String(businessExpiresAtMs));
     } else {
@@ -1698,12 +1716,17 @@ export function cacheTrialStatusLocally(
 
 export function getTrialStatus(): TrialStatusInfo {
   const empty: TrialStatusInfo = {
-    accountTier: 'trial',
+    accountTier: 'gratis',
+    regularExpiresAt: null,
     businessExpiresAt: null,
     isBusinessActive: false,
     isRegularActive: false,
+    isFreeActive: true,
     isDeveloper: false,
+    hasCloudAccess: false,
     hasFullAccess: false,
+    maxStaffCount: 0,
+    expiredFromTier: null,
     isExpired: false,
     trialStartedAt: null,
     trialEndsAt: null,
@@ -1751,62 +1774,42 @@ export function getTrialStatus(): TrialStatusInfo {
     return empty;
   }
 
-  const lastOnline = readStorageTimestamp(LAST_ONLINE_CHECK_KEY);
-  let isOfflineExpired = false;
-  if (lastOnline !== null) {
-    const elapsed = now - lastOnline;
-    if (elapsed > FOURTEEN_DAYS_MS) {
-      isOfflineExpired = true;
-    }
-  }
-
   const cachedOwnerUid = readCachedTierOwnerUid();
   const isMismatchedOwner =
     Boolean(user?.uid) && Boolean(cachedOwnerUid) && cachedOwnerUid !== user?.uid;
 
   if (isMismatchedOwner) {
-    // Bersihkan cache tier milik akun Google lain agar tidak terbawa saat ganti akun
     clearCloudLocalState();
   }
 
   const trialStartedAt = isMismatchedOwner ? null : readStorageTimestamp(TRIAL_STARTED_AT_KEY);
-  let isLifetimeFlag = false;
   let rawTier: string | null = null;
   if (!isMismatchedOwner) {
     try {
-      isLifetimeFlag = window.localStorage.getItem(LIFETIME_KEY) === '1';
       rawTier = window.localStorage.getItem(ACCOUNT_TIER_KEY);
     } catch {
-      isLifetimeFlag = false;
       rawTier = null;
     }
   }
 
+  const regularExpiresAt = isMismatchedOwner ? null : readStorageTimestamp(REGULAR_EXPIRES_KEY);
   const businessExpiresAt = isMismatchedOwner ? null : readStorageTimestamp(BUSINESS_EXPIRES_KEY);
-  const accountTier: AccountTier =
-    rawTier === 'bisnis'
-      ? 'bisnis'
-      : rawTier === 'reguler' || isLifetimeFlag
-        ? 'reguler'
-        : 'trial';
+  const accountTier: AccountTier = normalizeAccountTier(rawTier);
 
   const isDeveloper = !isMismatchedOwner && isDeveloperCached();
-  const isBusinessActive =
-    accountTier === 'bisnis' && businessExpiresAt !== null && businessExpiresAt > now;
-  const isBusinessExpired =
-    accountTier === 'bisnis' && businessExpiresAt !== null && businessExpiresAt <= now;
-  const isRegularActive = accountTier === 'reguler' || isLifetimeFlag || isBusinessExpired;
-  const hasFullAccess = isBusinessActive || isDeveloper;
-  const isLifetimeLicensed = isRegularActive || isBusinessActive;
-
   if (isDeveloper) {
     return {
       accountTier,
+      regularExpiresAt: null,
       businessExpiresAt: null,
       isBusinessActive: false,
       isRegularActive: false,
+      isFreeActive: false,
       isDeveloper: true,
+      hasCloudAccess: true,
       hasFullAccess: true,
+      maxStaffCount: MAX_BUSINESS_STAFF,
+      expiredFromTier: null,
       isExpired: false,
       trialStartedAt,
       trialEndsAt: null,
@@ -1818,37 +1821,54 @@ export function getTrialStatus(): TrialStatusInfo {
     };
   }
 
-  const trialEndsAt = trialStartedAt ? trialStartedAt + FOURTEEN_DAYS_MS : null;
-  const isExpired =
-    !isRegularActive && trialEndsAt !== null ? now > trialEndsAt : false;
+  const isBusinessActive =
+    accountTier === 'bisnis' && businessExpiresAt !== null && businessExpiresAt > now;
+  const isRegularActive =
+    accountTier === 'reguler' && regularExpiresAt !== null && regularExpiresAt > now;
+  const expiredFromTier: 'reguler' | 'bisnis' | null =
+    accountTier === 'bisnis' && !isBusinessActive
+      ? 'bisnis'
+      : accountTier === 'reguler' && !isRegularActive
+        ? 'reguler'
+        : null;
+
+  const hasCloudAccess = isBusinessActive || isRegularActive;
+  const hasFullAccess = isBusinessActive;
+  const isFreeActive = !hasCloudAccess;
+  const maxStaffCount = isBusinessActive
+    ? MAX_BUSINESS_STAFF
+    : isRegularActive
+      ? MAX_REGULAR_STAFF
+      : 0;
 
   let lockReason: string | null = null;
   if (isClockTampered) {
     lockReason =
-      'Jam perangkat terdeteksi mundur. Perbaiki jam perangkatmu dan hubungkan internet untuk verifikasi.';
-  } else if (isOfflineExpired && !isRegularActive) {
-    lockReason =
-      'Perangkat offline lebih dari 14 hari. Hubungkan internet untuk memverifikasi status akunmu.';
-  } else if (isExpired) {
-    lockReason = 'Masa trial berakhir. Buka halaman Lisensi untuk mengaktifkan Akun Reguler atau Akun Bisnis.';
+      'Jam perangkat terdeteksi mundur. Perbaiki jam perangkatmu untuk menjaga akurasi waktu transaksi.';
   }
 
-  const isWriteLocked = isClockTampered || (isOfflineExpired && !isRegularActive) || isExpired;
-
+  // Akun Gratis berlaku selamanya secara offline tanpa kunci trial.
+  // Jika Akun Reguler atau Bisnis habis, akun otomatis turun ke Akun Gratis
+  // (data cloud & staff tetap tersimpan, hanya tidak dapat diakses sampai diperpanjang).
   return {
     accountTier,
+    regularExpiresAt,
     businessExpiresAt,
     isBusinessActive,
     isRegularActive,
+    isFreeActive,
     isDeveloper: false,
+    hasCloudAccess,
     hasFullAccess,
-    isExpired,
+    maxStaffCount,
+    expiredFromTier,
+    isExpired: false,
     trialStartedAt,
-    trialEndsAt,
-    isLifetimeLicensed,
+    trialEndsAt: null,
+    isLifetimeLicensed: false,
     isClockTampered,
-    isOfflineExpired: isOfflineExpired && !isRegularActive,
-    isWriteLocked,
+    isOfflineExpired: false,
+    isWriteLocked: isClockTampered,
     lockReason,
   };
 }
@@ -1859,15 +1879,14 @@ export function getTrialDaysRemaining(): number {
   if (status.isBusinessActive && status.businessExpiresAt) {
     return Math.max(0, Math.ceil((status.businessExpiresAt - Date.now()) / (1000 * 60 * 60 * 24)));
   }
-  if (status.isRegularActive) return -1;
-  if (!status.trialEndsAt) return 14;
-  const diffMs = status.trialEndsAt - Date.now();
-  if (diffMs <= 0) return 0;
-  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  if (status.isRegularActive && status.regularExpiresAt) {
+    return Math.max(0, Math.ceil((status.regularExpiresAt - Date.now()) / (1000 * 60 * 60 * 24)));
+  }
+  return -1;
 }
 
 export async function ensureUserRootDocument(user: User): Promise<TrialStatusInfo> {
-  const prevHadFullAccess = getTrialStatus().hasFullAccess;
+  const prevHadCloudAccess = getTrialStatus().hasCloudAccess;
   const userPath = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
   let snap;
@@ -1892,12 +1911,12 @@ export async function ensureUserRootDocument(user: User): Promise<TrialStatusInf
         displayName,
         trial_started_at: serverTimestamp(),
         is_lifetime_licensed: false,
-        account_tier: 'trial',
+        account_tier: 'gratis',
         staff_count: 0,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      cacheTrialStatusLocally(Date.now(), false, 'trial', null);
+      cacheTrialStatusLocally(Date.now(), false, 'gratis', null, null);
       markOnlineVerified();
     } catch (error) {
       if (isPermissionError(error)) {
@@ -1912,20 +1931,19 @@ export async function ensureUserRootDocument(user: User): Promise<TrialStatusInf
       : existing.trial_started_at?.seconds
         ? existing.trial_started_at.seconds * 1000
         : (existing.createdAt?.toMillis ? existing.createdAt.toMillis() : Date.now());
-    const isLifetimeLicensed = Boolean(existing.is_lifetime_licensed);
+    const regularExpiresMs = existing.regular_expires_at?.toMillis
+      ? existing.regular_expires_at.toMillis()
+      : existing.regular_expires_at?.seconds
+        ? existing.regular_expires_at.seconds * 1000
+        : null;
     const businessExpiresMs = existing.business_expires_at?.toMillis
       ? existing.business_expires_at.toMillis()
       : existing.business_expires_at?.seconds
         ? existing.business_expires_at.seconds * 1000
         : null;
-    const accountTier: AccountTier =
-      existing.account_tier === 'bisnis'
-        ? 'bisnis'
-        : existing.account_tier === 'reguler' || isLifetimeLicensed
-          ? 'reguler'
-          : 'trial';
+    const accountTier: AccountTier = normalizeAccountTier(existing.account_tier);
 
-    cacheTrialStatusLocally(trialStartedMs, isLifetimeLicensed, accountTier, businessExpiresMs);
+    cacheTrialStatusLocally(trialStartedMs, false, accountTier, businessExpiresMs, regularExpiresMs);
     markOnlineVerified();
 
     if (existing.displayName !== displayName) {
@@ -1952,7 +1970,7 @@ export async function ensureUserRootDocument(user: User): Promise<TrialStatusInf
   }
 
   const nextStatus = getTrialStatus();
-  if (!prevHadFullAccess && nextStatus.hasFullAccess) {
+  if (!prevHadCloudAccess && nextStatus.hasCloudAccess) {
     requeueAllSyncIssueAlerts(user.uid, {onlyAutoRetryable: true});
   }
   return nextStatus;
@@ -2964,8 +2982,8 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
       return result;
     }
 
-    // Sinkronisasi data cloud hanya untuk Akun Bisnis aktif dan Developer
-    if (!status.hasFullAccess) {
+    // Sinkronisasi data cloud aktif untuk Akun Reguler aktif, Akun Bisnis aktif, dan Developer
+    if (!status.hasCloudAccess) {
       return result;
     }
     const uid = user.uid;
@@ -3430,7 +3448,7 @@ export async function syncDeltaWithCloud(
   }
 
   const statusCheck = getTrialStatus();
-  if (!statusCheck.hasFullAccess) {
+  if (!statusCheck.hasCloudAccess) {
     return {
       syncedAt: Date.now(),
       downloadedProducts: 0,
@@ -3812,7 +3830,7 @@ export async function loadOlderTransactionsFromCloud(): Promise<number> {
     throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
   }
   const status = getTrialStatus();
-  if (!status.hasFullAccess) return 0;
+  if (!status.hasCloudAccess) return 0;
 
   const uid = user.uid;
   const cutoff90Ms = Date.now() - FULL_SYNC_TX_LOOKBACK_MS;
@@ -3858,7 +3876,7 @@ export async function syncAllWithCloud(options?: {
     }
 
     const status = await ensureUserRootDocument(user);
-    if (!status.hasFullAccess) {
+    if (!status.hasCloudAccess) {
       const localOnly = await exportAllDataSnapshot();
       return {
         syncedAt: Date.now(),
@@ -4448,16 +4466,16 @@ export async function processLocalChangeForCloud(event: LocalChangeEvent): Promi
   const uid = getAuthenticatedUid();
   if (!uid) return false;
 
-  // Data cloud aktif untuk Akun Bisnis dan Developer
+  // Data cloud aktif untuk Akun Reguler aktif, Akun Bisnis aktif, dan Developer
   let status = getTrialStatus();
-  if (!status.hasFullAccess && typeof navigator !== 'undefined' && navigator.onLine && auth.currentUser) {
+  if (!status.hasCloudAccess && typeof navigator !== 'undefined' && navigator.onLine && auth.currentUser) {
     try {
       status = await ensureUserRootDocument(auth.currentUser);
     } catch {
       status = getTrialStatus();
     }
   }
-  if (!status.hasFullAccess) {
+  if (!status.hasCloudAccess) {
     return false;
   }
 
@@ -4519,14 +4537,14 @@ export async function pushStoreSettingsToCloudNow(): Promise<{
   }
 
   let status = getTrialStatus();
-  if (!status.hasFullAccess && typeof navigator !== 'undefined' && navigator.onLine) {
+  if (!status.hasCloudAccess && typeof navigator !== 'undefined' && navigator.onLine) {
     try {
       status = await ensureUserRootDocument(user);
     } catch {
       status = getTrialStatus();
     }
   }
-  if (!status.hasFullAccess) {
+  if (!status.hasCloudAccess) {
     return {synced: false, pending: false};
   }
 
@@ -4645,7 +4663,9 @@ export async function listCloudStaff(ownerUid: string): Promise<StaffMemberRecor
 }
 
 async function syncStaffCountToUserDoc(ownerUid: string, nextCount: number): Promise<void> {
-  const clamped = Math.max(0, Math.min(MAX_BUSINESS_STAFF, Math.trunc(nextCount)));
+  const status = getTrialStatus();
+  const maxAllowed = status.maxStaffCount > 0 ? status.maxStaffCount : MAX_BUSINESS_STAFF;
+  const clamped = Math.max(0, Math.min(maxAllowed, Math.trunc(nextCount)));
   try {
     await updateDoc(doc(db, 'users', ownerUid), {
       staff_count: clamped,
@@ -4664,7 +4684,7 @@ export async function upsertCloudStaff(
 ): Promise<void> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified || user.uid !== ownerUid) {
-    throw new Error('Silakan masuk sebagai Owner Akun Bisnis terlebih dahulu.');
+    throw new Error('Silakan masuk sebagai Owner Akun Reguler atau Bisnis terlebih dahulu.');
   }
   const safeId = sanitizeSafeId(staff.id);
   const path = `users/${ownerUid}/staff/${safeId}`;
@@ -4788,7 +4808,7 @@ export async function syncOwnerSecurityWithCloud(
     return {synced: false, downloadedPin: false, downloadedRecovery: false, uploaded: false};
   }
   const status = getTrialStatus();
-  if (!status.hasFullAccess) {
+  if (!status.hasCloudAccess) {
     return {synced: false, downloadedPin: false, downloadedRecovery: false, uploaded: false};
   }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -5051,8 +5071,8 @@ export async function checkRegularDeviceBinding(
   ownerUid: string,
 ): Promise<RegularDeviceCheckResult> {
   const status = getTrialStatus();
-  // Akun Bisnis aktif dan Admin/Developer tidak dibatasi jumlah perangkat.
-  if (status.hasFullAccess || status.isDeveloper) {
+  // Akun Reguler (cloud + 1 staff), Akun Bisnis aktif, dan Admin/Developer tidak dibatasi penguncian perangkat lama.
+  if (status.hasCloudAccess || status.isDeveloper) {
     return {status: 'unlimited'};
   }
   if (!status.isRegularActive) {
