@@ -687,9 +687,6 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                     </li>
                   ))}
                 </ul>
-                <p className="text-[11px] text-slate-500 leading-relaxed border-t border-slate-200 pt-2.5">
-                  {PAKET_DASAR.catatanExpired}
-                </p>
               </div>
               <div className="space-y-2">
                 <a
@@ -740,9 +737,6 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                     </li>
                   ))}
                 </ul>
-                <p className="text-[11px] text-slate-500 leading-relaxed border-t border-slate-200 pt-2.5">
-                  {PAKET_TAHUNAN.catatanExpired}
-                </p>
               </div>
               <div className="space-y-2">
                 <a
