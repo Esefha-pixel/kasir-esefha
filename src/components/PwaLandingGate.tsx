@@ -1,15 +1,18 @@
-import React, {useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
+import QRCode from 'qrcode';
 import {
   ArrowLeft,
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
   ExternalLink,
   KeyRound,
   LogIn,
   MonitorSmartphone,
   Printer,
+  QrCode,
   ShieldCheck,
   WifiOff,
   X,
@@ -89,11 +92,67 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
   const {isInstallable, isIOS, install} = usePWAInstall();
   const isDesktop = isDesktopPlatform();
   const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [showOwnerLogin, setShowOwnerLogin] = useState(Boolean(accessNotice));
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
   const [detailPaket, setDetailPaket] = useState<'gratis' | 'dasar' | 'tahunan' | null>(null);
 
+  const shareUrl = useMemo(() => {
+    if (typeof window === 'undefined') return 'https://mejanota.web.id';
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return window.location.origin;
+    return 'https://mejanota.web.id';
+  }, []);
+
+  useEffect(() => {
+    if (!showQrModal) return;
+    let active = true;
+    QRCode.toDataURL(shareUrl, {
+      width: 240,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#0B1D39',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [shareUrl, showQrModal]);
+
+  const handleCopyShareUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedUrl(true);
+      window.setTimeout(() => setCopiedUrl(false), 2200);
+    } catch {
+      setCopiedUrl(false);
+    }
+  };
+
+  const handleDesktopInstallDirect = () => {
+    setShowQrModal(false);
+    if (isInstallable) {
+      void install();
+    } else {
+      setShowInstallGuide(true);
+    }
+  };
+
   const handleInstallClick = () => {
+    if (isDesktop) {
+      setShowQrModal(true);
+      return;
+    }
     if (isInstallable && !isIOS) {
       void install();
     } else {
@@ -469,11 +528,17 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                   onClick={handleInstallClick}
                   className="min-h-[54px] px-6 py-2.5 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white transition-colors flex items-center justify-center sm:justify-start gap-3 cursor-pointer shadow-[0_8px_20px_rgba(22,82,229,0.28)] whitespace-nowrap"
                 >
-                  <Download className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  {isDesktop ? (
+                    <QrCode className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Download className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  )}
                   <span className="flex flex-col items-start leading-tight text-left">
-                    <span className="text-sm font-bold">Pasang Gratis Sekarang</span>
+                    <span className="text-sm font-bold">
+                      {isDesktop ? 'Pasang di HP (Scan QR)' : 'Pasang Gratis Sekarang'}
+                    </span>
                     <span className="text-[11px] font-medium text-blue-100">
-                      {isDesktop ? 'HP, Tablet & Desktop' : 'HP & Tablet · Offline Selamanya*'}
+                      {isDesktop ? 'Offline selamanya di HP & Tablet' : 'HP & Tablet · Offline Selamanya*'}
                     </span>
                   </span>
                 </button>
@@ -576,8 +641,12 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                   onClick={handleInstallClick}
                   className="w-full min-h-[44px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Pasang Gratis</span>
+                  {isDesktop ? (
+                    <QrCode className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{isDesktop ? 'Pasang di HP (Scan QR)' : 'Pasang Gratis'}</span>
                 </button>
                 <button
                   type="button"
@@ -741,6 +810,85 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
           <p>Aplikasi Kasir Gratis untuk UMKM Indonesia</p>
         </div>
       </footer>
+
+      {showQrModal && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0B1D39]/50 backdrop-blur-xs p-4 flex items-center justify-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="landing-qr-title"
+          onClick={() => setShowQrModal(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-6 space-y-4 shadow-xl text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 text-left">
+              <div>
+                <h2 id="landing-qr-title" className="text-lg font-extrabold text-[#0B1D39]">
+                  Pasang MejaNota di HP
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                  Scan QR dengan kamera HP atau Tablet untuk membuka dan memasang aplikasi kasir gratis.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQrModal(false)}
+                aria-label="Tutup"
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#0B1D39] cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mx-auto w-[212px] h-[212px] rounded-xl bg-white border border-slate-200 p-3 flex items-center justify-center">
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt={`Kode QR untuk membuka ${shareUrl}`}
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <p className="text-xs text-slate-500">Menyiapkan QR...</p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <p className="font-mono text-xs text-slate-600 truncate">{shareUrl}</p>
+              <button
+                type="button"
+                onClick={() => void handleCopyShareUrl()}
+                className="w-full min-h-[44px] rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                {copiedUrl ? (
+                  <>
+                    <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Tautan Disalin</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Salin Tautan Aplikasi</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="pt-2 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={handleDesktopInstallDirect}
+                className="text-xs font-semibold text-slate-600 hover:text-[#1652E5] hover:underline underline-offset-2 cursor-pointer bg-transparent border-0"
+              >
+                {isInstallable
+                  ? 'Instal aplikasi di komputer ini (khusus Akun Bisnis)'
+                  : 'Cara instal di komputer ini (khusus Akun Bisnis)'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
