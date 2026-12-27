@@ -367,6 +367,20 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
               </p>
             </div>
 
+            <div
+              role="note"
+              className="rounded-xl bg-[#EEF4FC]/95 border border-[#1652E5]/20 px-4 py-3 shadow-[0_4px_14px_rgba(22,82,229,0.06)]"
+            >
+              <p className="text-[13px] font-bold text-[#1042BF] leading-snug">
+                Coba gratis dulu, bayar nanti jika cocok.
+              </p>
+              <p className="text-xs text-[#243B5A] leading-relaxed mt-0.5">
+                Pasang sekarang untuk langsung mencoba{' '}
+                <strong className="font-semibold text-[#0B1D39]">Mode Demo</strong> (maks. 10 produk &amp; 10 transaksi) atau aktifkan{' '}
+                <strong className="font-semibold text-[#0B1D39]">Trial gratis 14 hari</strong> dengan akun Google.
+              </p>
+            </div>
+
             <div className="flex flex-nowrap items-stretch gap-3 pt-1">
               <button
                 type="button"
@@ -547,6 +561,20 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
             <p className="text-[13.5px] sm:text-sm text-[#243B5A] font-medium leading-relaxed">
               Aplikasi kasir PWA yang cepat, teliti, dan praktis. Catat penjualan, kelola produk, dan cetak struk rapi dari HP atau tablet, serta akses komputer/web penuh dengan Akun Bisnis.
             </p>
+
+            <div
+              role="note"
+              className="rounded-xl bg-[#EEF4FC]/95 border border-[#1652E5]/20 px-3.5 py-2.5"
+            >
+              <p className="text-[12.5px] font-bold text-[#1042BF] leading-snug">
+                Coba gratis dulu, bayar nanti jika cocok.
+              </p>
+              <p className="text-[11.5px] text-[#243B5A] leading-relaxed mt-0.5">
+                Pasang sekarang untuk mencoba{' '}
+                <strong className="font-semibold text-[#0B1D39]">Mode Demo</strong> (maks. 10 produk &amp; 10 transaksi) atau{' '}
+                <strong className="font-semibold text-[#0B1D39]">Trial gratis 14 hari</strong> dengan akun Google.
+              </p>
+            </div>
 
             <button
               type="button"
