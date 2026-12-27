@@ -41,6 +41,8 @@ import {
   appendProductsSnapshot,
   exportAllDataSnapshot,
   getDataCounts,
+  isDemoStorageMode,
+  isFreeLocalMode,
   resetStoreData,
   restoreAllDataSnapshot,
   type CashierLayout,
@@ -1241,7 +1243,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <div className="font-kasir animate-module-transition">
         <ReceiptSettingsPage
           settings={settings}
-          isDemoMode={!firebaseUser}
+          isDemoMode={isDemoStorageMode()}
           onBack={() => setShowReceiptSettingsPage(false)}
         />
       </div>
@@ -1309,6 +1311,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const activeLayoutModeLabel =
     layoutMode === 'desktop' ? 'Desktop' : layoutMode === 'seluler' ? 'Seluler' : 'Otomatis';
   const activeLayoutLabel = settings.cashierLayout === 'kotak' ? 'Kotak' : 'Daftar';
+  const isFreeLocal = !firebaseUser && isFreeLocalMode();
   const shortLicenseBadge = isDeveloper
     ? 'Developer'
     : isBusinessActive
@@ -1321,7 +1324,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             ? 'Trial Habis'
             : firebaseUser
               ? `Trial ${Math.max(0, currentTrialDays)} hr`
-              : 'Demo';
+              : isFreeLocal
+                ? 'Gratis'
+                : 'Demo';
 
 
 

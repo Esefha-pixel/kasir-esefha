@@ -60,6 +60,8 @@ interface PwaLoginPageProps {
   onContinueAsOwner: () => void;
   onStaffAuthenticated: (session: ActiveCashierSession) => void;
   onEnterDemoMode: () => void;
+  onEnterFreeMode?: () => void;
+  isFreeModeActive?: boolean;
 }
 
 type LoginTab = 'owner' | 'staff';
@@ -83,6 +85,8 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   onContinueAsOwner,
   onStaffAuthenticated,
   onEnterDemoMode,
+  onEnterFreeMode,
+  isFreeModeActive = false,
 }) => {
   const effectiveOwnerUid = ownerUid || branding.ownerUid;
   const activeStaff = useMemo(
@@ -1047,20 +1051,49 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
               <div className="space-y-4">
                 {renderOwnerProtectedContent(false)}
 
-                {/* Sembunyikan Mode Demo saat perangkat sudah terhubung ke akun Owner */}
+                {/* Pilihan tanpa akun Google: Paket Gratis khusus HP/Tablet PWA, Desktop hanya Mode Demo */}
                 {!isSignedInOwner && (
-                  <div className="pt-3 border-t border-line space-y-2">
-                    <button
-                      type="button"
-                      onClick={onEnterDemoMode}
-                      className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-xs sm:text-sm font-bold flex items-center justify-center gap-2 hover:border-ink/40 transition-colors cursor-pointer"
-                    >
-                      <PlayCircle className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
-                      <span>Coba Mode Demo</span>
-                    </button>
-                    <p className="text-[11px] text-muted text-center leading-relaxed">
-                      Data demo hanya tersimpan sementara di memori untuk dicoba (tidak tersimpan di perangkat maupun cloud, dan hilang saat halaman dimuat ulang).
-                    </p>
+                  <div className="pt-3 border-t border-line space-y-2.5">
+                    {!isDesktopPlatform() && onEnterFreeMode ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={onEnterFreeMode}
+                          className="w-full min-h-[46px] rounded-xl bg-accent-soft border border-accent/40 text-accent-soft-fg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
+                        >
+                          <Store className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>
+                            {isFreeModeActive
+                              ? 'Lanjutkan Paket Gratis (1 HP)'
+                              : 'Mulai Paket Gratis (Offline 1 HP)'}
+                          </span>
+                        </button>
+                        <p className="text-[11px] text-muted text-center leading-relaxed">
+                          Khusus PWA HP &amp; Tablet. Data tersimpan lokal di perangkat ini tanpa batas produk &amp; transaksi, dengan watermark &ldquo;Dicetak dengan MejaNota&rdquo; di struk.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={onEnterDemoMode}
+                          className="w-full py-1.5 text-xs font-semibold text-muted hover:text-ink transition-colors cursor-pointer bg-transparent border-0"
+                        >
+                          Coba Mode Demo sementara (tidak disimpan)
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={onEnterDemoMode}
+                          className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-xs sm:text-sm font-bold flex items-center justify-center gap-2 hover:border-ink/40 transition-colors cursor-pointer"
+                        >
+                          <PlayCircle className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+                          <span>Coba Mode Demo</span>
+                        </button>
+                        <p className="text-[11px] text-muted text-center leading-relaxed">
+                          Paket Gratis hanya tersedia di aplikasi PWA HP &amp; Tablet. Data demo hanya tersimpan sementara di memori untuk dicoba.
+                        </p>
+                      </>
+                    )}
                   </div>
                 )}
               </div>

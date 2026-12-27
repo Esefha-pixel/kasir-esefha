@@ -1,6 +1,8 @@
 import type {ThemeId} from '../themes';
 import {auth} from '../firebase';
 
+export const FREE_LOCAL_UID = 'free_local';
+
 export const DEMO_LIMITS = {
   MAX_PRODUCTS: 10,
   MAX_TRANSACTIONS: 10,
@@ -23,12 +25,25 @@ export function isUserLoggedIn(): boolean {
   }
 }
 
+export function isFreeLocalMode(): boolean {
+  if (auth.currentUser) return false;
+  if (typeof window === 'undefined') return false;
+  try {
+    const hasLoggedIn = window.localStorage.getItem('kasir_esefha_has_logged_in') === '1';
+    if (hasLoggedIn) return false;
+    return window.localStorage.getItem('kasir_esefha_active_uid') === FREE_LOCAL_UID;
+  } catch {
+    return false;
+  }
+}
+
 export function isDemoStorageMode(): boolean {
   if (auth.currentUser) return false;
   if (typeof window === 'undefined') return true;
   try {
-    const hasLoggedIn = window.localStorage.getItem('kasir_esefha_has_logged_in') === '1';
     const activeUid = window.localStorage.getItem('kasir_esefha_active_uid');
+    const hasLoggedIn = window.localStorage.getItem('kasir_esefha_has_logged_in') === '1';
+    if (!hasLoggedIn && activeUid === FREE_LOCAL_UID) return false;
     if (!hasLoggedIn) return true;
     return !activeUid || activeUid === 'demo';
   } catch {

@@ -3,6 +3,8 @@ import React, {useMemo, useState} from 'react';
 import type {StoreSettings, TransactionRecord} from '../db/indexedDb';
 import {
   DEFAULT_RECEIPT_SETTINGS,
+  FREE_WATERMARK_TEXT,
+  isReceiptWatermarkLocked,
   loadReceiptSettings,
   MAX_RECEIPT_FOOTER_LENGTH,
   resetReceiptSettingsToDefault,
@@ -25,13 +27,21 @@ interface ToggleRowProps {
   label: string;
   description?: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (next: boolean) => void;
 }
 
-const ToggleRow: React.FC<ToggleRowProps> = ({id, label, description, checked, onChange}) => {
+const ToggleRow: React.FC<ToggleRowProps> = ({
+  id,
+  label,
+  description,
+  checked,
+  disabled = false,
+  onChange,
+}) => {
   return (
-    <div className="flex items-center justify-between gap-3 py-2.5">
-      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
+    <div className={`flex items-center justify-between gap-3 py-2.5 ${disabled ? 'opacity-80' : ''}`}>
+      <label htmlFor={id} className={`min-w-0 flex-1 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
         <span className="block text-sm font-semibold text-ink">{label}</span>
         {description && <span className="block text-xs text-muted mt-0.5">{description}</span>}
       </label>
@@ -40,8 +50,13 @@ const ToggleRow: React.FC<ToggleRowProps> = ({id, label, description, checked, o
         type="button"
         role="switch"
         aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled) onChange(!checked);
+        }}
+        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+          disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+        } ${
           checked ? 'bg-accent border-accent' : 'bg-surface-subtle border-line'
         }`}
       >
@@ -61,6 +76,7 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
   isDemoMode = false,
   onBack,
 }) => {
+  const watermarkLocked = isReceiptWatermarkLocked();
   const [receiptSettings, setReceiptSettings] = useState<ReceiptSettings>(() =>
     isDemoMode ? {...DEFAULT_RECEIPT_SETTINGS} : loadReceiptSettings(),
   );
@@ -353,8 +369,18 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
               <div className="border-t border-line pt-2">
                 <ToggleRow
                   id="receipt-show-brand"
-                  label='Tampilkan "by Esefha Labs" di kaki struk'
-                  checked={receiptSettings.showBrandFooter}
+                  label={
+                    watermarkLocked
+                      ? `Watermark "${FREE_WATERMARK_TEXT}"`
+                      : 'Tampilkan "by Esefha Labs" di kaki struk'
+                  }
+                  description={
+                    watermarkLocked
+                      ? 'Wajib tampil pada Paket Gratis. Aktifkan Akun Reguler untuk menghapus watermark struk.'
+                      : undefined
+                  }
+                  checked={watermarkLocked ? true : receiptSettings.showBrandFooter}
+                  disabled={watermarkLocked}
                   onChange={(val) => updateSettings({showBrandFooter: val})}
                 />
               </div>

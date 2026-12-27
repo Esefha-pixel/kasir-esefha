@@ -93,8 +93,10 @@ import {
   DEMO_LIMITS,
   deleteLegacyDemoIndexedDb,
   exportAllDataSnapshot,
+  FREE_LOCAL_UID,
   getDataCounts,
   getDemoMigrationSummary,
+  isFreeLocalMode,
   loadStoreSettings,
   mergeDemoDataIntoCurrentDatabase,
   registerLocalChangeListener,
@@ -235,9 +237,13 @@ function isEditableFocusTarget(el: Element | null): boolean {
   return false;
 }
 
+function isActiveFreeLocalSession(): boolean {
+  return detectStandaloneMode() && !isDesktopPlatform() && isFreeLocalMode();
+}
+
 function loadSessionEntered(): boolean {
   if (typeof window === 'undefined') return false;
-  if (!hasPreviousGoogleLogin()) {
+  if (!hasPreviousGoogleLogin() && !isActiveFreeLocalSession()) {
     try {
       window.localStorage.removeItem(SESSION_ENTERED_KEY);
     } catch {
@@ -707,10 +713,11 @@ export default function App() {
   const reloadLocalDataForActiveUid = useCallback(async (expectedUid: string | null) => {
     try {
       const isSignedAccount = Boolean(expectedUid && expectedUid !== 'demo');
+      const isGoogleAccount = isSignedAccount && expectedUid !== FREE_LOCAL_UID;
       const [loaded, counts, reminder] = await Promise.all([
         loadStoreSettings(),
         getDataCounts(),
-        isSignedAccount
+        isGoogleAccount
           ? evaluateBackupReminder()
           : Promise.resolve({shouldRemind: false, daysSinceBackup: 0, hasNeverBackedUp: true}),
       ]);
@@ -741,7 +748,7 @@ export default function App() {
   useEffect(() => {
     let active = true;
     const hasLoggedAccount = hasPreviousGoogleLogin();
-    if (hasLoggedAccount) {
+    if (hasLoggedAccount || isActiveFreeLocalSession()) {
       void requestPersistentStorage();
     } else {
       deleteLegacyDemoIndexedDb();
@@ -749,16 +756,18 @@ export default function App() {
 
     (async () => {
       try {
+        const hasFreeLocalSession = isActiveFreeLocalSession();
         const storedUid =
-          hasLoggedAccount && typeof window !== 'undefined'
+          (hasLoggedAccount || hasFreeLocalSession) && typeof window !== 'undefined'
             ? window.localStorage.getItem('kasir_esefha_active_uid')
             : null;
         const resolvedUid = storedUid && storedUid !== 'demo' ? storedUid : 'demo';
         const isSignedAccount = resolvedUid !== 'demo';
+        const isGoogleAccount = hasLoggedAccount && resolvedUid !== 'demo' && resolvedUid !== FREE_LOCAL_UID;
         const [loaded, counts, reminder] = await Promise.all([
           loadStoreSettings(),
           getDataCounts(),
-          isSignedAccount
+          isGoogleAccount
             ? evaluateBackupReminder()
             : Promise.resolve({shouldRemind: false, daysSinceBackup: 0, hasNeverBackedUp: true}),
         ]);
@@ -1345,7 +1354,7 @@ export default function App() {
             ? window.localStorage.getItem('kasir_esefha_active_uid')
             : null;
 
-        if (storedUid && storedUid !== 'demo' && storedUid !== user.uid) {
+        if (storedUid && storedUid !== 'demo' && storedUid !== FREE_LOCAL_UID && storedUid !== user.uid) {
           isSwitchingAccountRef.current = true;
           try {
             // Setiap UID punya IndexedDB & outbox terpisah; cukup bersihkan cache sesi aktif lalu muat akun tujuan.
@@ -1355,7 +1364,7 @@ export default function App() {
             isSwitchingAccountRef.current = false;
           }
           await finalizeOwnerSession(user, false, !detectStandaloneMode());
-        } else if (!storedUid || storedUid === 'demo') {
+        } else if (!storedUid || storedUid === 'demo' || storedUid === FREE_LOCAL_UID) {
           try {
             const demoSummary = await getDemoMigrationSummary();
             if (
@@ -1435,6 +1444,11 @@ export default function App() {
             window.localStorage.removeItem('kasir_esefha_active_uid');
           }
           clearCloudLocalState();
+          setIsAdminUser(false);
+          setTrialStatus(getTrialStatus());
+          setStaffList([]);
+        } else if (isActiveFreeLocalSession()) {
+          // Pertahankan sesi Paket Gratis offline lokal khusus PWA HP & Tablet
           setIsAdminUser(false);
           setTrialStatus(getTrialStatus());
           setStaffList([]);
@@ -2066,6 +2080,18 @@ export default function App() {
   };
 
   const handleEnterDemoMode = () => {
+    // Jika sebelumnya berada di Paket Gratis, lepaskan pointer active_uid saja
+    // agar database lokal free_local tetap aman dan tidak tersentuh Mode Demo.
+    if (typeof window !== 'undefined') {
+      try {
+        if (window.localStorage.getItem('kasir_esefha_active_uid') === FREE_LOCAL_UID) {
+          window.localStorage.removeItem('kasir_esefha_active_uid');
+        }
+        window.localStorage.removeItem(SESSION_ENTERED_KEY);
+      } catch {
+        // ignore storage errors
+      }
+    }
     deleteLegacyDemoIndexedDb();
     resetDemoMemoryDb();
     resetDemoReceiptSettings();
@@ -2094,6 +2120,36 @@ export default function App() {
     // Mode Demo bersifat sementara di memori saja (tidak disimpan di localStorage)
     setIsSessionEntered(true);
     setActiveTab('beranda');
+  };
+
+  const handleEnterFreeMode = () => {
+    // Paket Gratis strictly hanya boleh diaktifkan di PWA standalone HP & Tablet
+    if (!detectStandaloneMode() || isDesktopPlatform()) {
+      setPwaLoginNotice(
+        'Paket Gratis hanya dapat diakses melalui aplikasi PWA di HP & Tablet.',
+      );
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('kasir_esefha_active_uid', FREE_LOCAL_UID);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    void requestPersistentStorage();
+    const nextCashier: ActiveCashierSession = {
+      role: 'owner',
+      staffId: null,
+      staffName: 'Owner',
+      username: null,
+      ownerUid: null,
+    };
+    setActiveCashier(nextCashier);
+    saveActiveCashierSession(nextCashier);
+    setSessionEnteredPersisted(true);
+    setActiveTab('beranda');
+    void reloadLocalDataForActiveUid(FREE_LOCAL_UID);
   };
 
   const handleSwitchCashier = () => {
@@ -2180,9 +2236,15 @@ export default function App() {
         visibleNavItems.find((item) => item.key === 'kasir') ??
         visibleNavItems[0]);
   const hasRememberedGoogleSession = hasPreviousGoogleLogin();
-  const isDemoMode = !firebaseUser && !hasRememberedGoogleSession;
-  isDemoModeRef.current = isDemoMode;
   const isDesktopEnv = isDesktopPlatform();
+  const isFreeMode =
+    !firebaseUser &&
+    !hasRememberedGoogleSession &&
+    isStandaloneMode &&
+    !isDesktopEnv &&
+    isFreeLocalMode();
+  const isDemoMode = !firebaseUser && !hasRememberedGoogleSession && !isFreeMode;
+  isDemoModeRef.current = isDemoMode;
   const isDesktopView = resolveIsDesktopView(layoutMode);
   const containerWidthClass = isDesktopView
     ? 'max-w-[1280px]'
@@ -2293,6 +2355,8 @@ export default function App() {
           onContinueAsOwner={handleContinueAsOwner}
           onStaffAuthenticated={handleStaffAuthenticated}
           onEnterDemoMode={handleEnterDemoMode}
+          onEnterFreeMode={handleEnterFreeMode}
+          isFreeModeActive={isFreeMode}
         />
         <DeviceBindingModal
           conflict={deviceConflict}
@@ -2458,21 +2522,23 @@ export default function App() {
               >
                 {settings.namaUsaha}
               </h1>
-              {firebaseUser && (
+              {(firebaseUser || isFreeMode) && (
                 <p
                   className={`text-[11px] font-semibold truncate ${
                     hasCustomHeaderBanner ? 'text-white/85' : 'text-muted'
                   }`}
                 >
-                  {isStaffSession
-                    ? `Kasir: ${activeCashier.staffName}`
-                    : trialStatus.isDeveloper || isAdminUser
-                      ? 'Developer · Akses Penuh'
-                      : trialStatus.isBusinessActive
-                        ? 'Owner · Akun Bisnis'
-                        : trialStatus.isRegularActive
-                          ? 'Owner · Akun Reguler'
-                          : 'Owner · Trial'}
+                  {isFreeMode
+                    ? 'Paket Gratis · Offline 1 HP'
+                    : isStaffSession
+                      ? `Kasir: ${activeCashier.staffName}`
+                      : trialStatus.isDeveloper || isAdminUser
+                        ? 'Developer · Akses Penuh'
+                        : trialStatus.isBusinessActive
+                          ? 'Owner · Akun Bisnis'
+                          : trialStatus.isRegularActive
+                            ? 'Owner · Akun Reguler'
+                            : 'Owner · Trial'}
                 </p>
               )}
             </div>
@@ -2643,6 +2709,33 @@ export default function App() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+          </div>
+        )}
+
+        {isFreeMode && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-2xl bg-surface border border-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-accent tracking-wide uppercase text-[11px]">
+                Paket Gratis
+              </span>
+              <span className="text-muted/60" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-ink">
+                Offline di HP ini &bull; Struk dengan watermark &ldquo;Dicetak dengan MejaNota&rdquo;
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenLicensePage}
+              className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
+            >
+              Hapus Watermark &amp; Upgrade
+            </button>
           </div>
         )}
 

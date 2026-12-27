@@ -1,4 +1,4 @@
-import {isDemoStorageMode} from '../db/indexedDb';
+import {isDemoStorageMode, isFreeLocalMode} from '../db/indexedDb';
 
 export type ReceiptLogoSize = 'kecil' | 'sedang';
 export type ReceiptPaperWidth = '58mm' | '80mm';
@@ -6,6 +6,11 @@ export type ReceiptFontSize = 'normal' | 'besar';
 
 export const MAX_RECEIPT_FOOTER_LENGTH = 120;
 export const RECEIPT_CASHIER_LABEL = 'Petugas Kasir';
+export const FREE_WATERMARK_TEXT = 'Dicetak dengan MejaNota';
+
+export function isReceiptWatermarkLocked(): boolean {
+  return isFreeLocalMode();
+}
 
 export interface ReceiptSettings {
   showLogo: boolean;
@@ -102,8 +107,11 @@ export function normalizeReceiptSettings(raw: unknown): ReceiptSettings {
 }
 
 export function loadReceiptSettings(): ReceiptSettings {
+  const watermarkLocked = isReceiptWatermarkLocked();
   if (isDemoStorageMode()) {
-    return {...demoMemoryReceiptSettings};
+    return watermarkLocked
+      ? {...demoMemoryReceiptSettings, showBrandFooter: true}
+      : {...demoMemoryReceiptSettings};
   }
   if (typeof window === 'undefined') {
     return {...DEFAULT_RECEIPT_SETTINGS};
@@ -112,14 +120,18 @@ export function loadReceiptSettings(): ReceiptSettings {
     const raw = window.localStorage.getItem(RECEIPT_SETTINGS_STORAGE_KEY);
     if (!raw) return {...DEFAULT_RECEIPT_SETTINGS};
     const parsed: unknown = JSON.parse(raw);
-    return normalizeReceiptSettings(parsed);
+    const normalized = normalizeReceiptSettings(parsed);
+    return watermarkLocked ? {...normalized, showBrandFooter: true} : normalized;
   } catch {
     return {...DEFAULT_RECEIPT_SETTINGS};
   }
 }
 
 export function saveReceiptSettings(next: ReceiptSettings): ReceiptSettings {
-  const normalized = normalizeReceiptSettings(next);
+  const watermarkLocked = isReceiptWatermarkLocked();
+  const normalized = normalizeReceiptSettings(
+    watermarkLocked ? {...next, showBrandFooter: true} : next,
+  );
   if (isDemoStorageMode()) {
     demoMemoryReceiptSettings = normalized;
     return {...normalized};

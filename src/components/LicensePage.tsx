@@ -17,9 +17,11 @@ import {
   getKodeAkun,
   MAYAR_CHECKOUT_ENABLED,
   PAKET_DASAR,
+  PAKET_GRATIS,
   PAKET_TAHUNAN,
 } from '../config/lisensi';
 import {getTrialDaysRemaining, getTrialStatus} from '../db/firebaseSync';
+import {isFreeLocalMode} from '../db/indexedDb';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
 import {formatDateTimeId} from '../utils/format';
 import {
@@ -71,6 +73,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
   const isRegularActive = !isDeveloper && (trialStatus.isRegularActive || isBusinessExpired);
   const isTrialEnded =
     !isDeveloper && !isBusinessActive && !isRegularActive && trialStatus.isExpired;
+  const isFreeLocal = !isLoggedIn && !isDeveloper && isFreeLocalMode();
   const kodeAkun = getKodeAkun(userUid);
 
   const waUrlDasar = buildWhatsAppOrderUrl('dasar', namaUsaha, userUid);
@@ -196,7 +199,9 @@ export const LicensePage: React.FC<LicensePageProps> = ({
             ? 'Trial berakhir'
             : isLoggedIn
               ? `Trial, sisa ${Math.max(0, trialDays)} hari`
-              : 'Mode Demo (Trial 14 hari dimulai saat masuk Google)';
+              : isFreeLocal
+                ? 'Paket Gratis aktif (Offline 1 HP · PWA)'
+                : 'Mode Demo (Trial 14 hari dimulai saat masuk Google)';
 
   return (
     <div className="space-y-4">
@@ -371,6 +376,17 @@ export const LicensePage: React.FC<LicensePageProps> = ({
         </div>
       )}
 
+      {/* Ringkasan Paket Gratis (Khusus PWA HP & Tablet) */}
+      <section className="rounded-2xl bg-surface border border-line px-4 py-3.5 space-y-1.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="text-sm font-bold text-ink">{PAKET_GRATIS.labelAkun}</h3>
+          <span className="text-xs font-bold text-muted font-kasir-num">{PAKET_GRATIS.harga}</span>
+        </div>
+        <p className="text-xs text-muted leading-relaxed">
+          {PAKET_GRATIS.ringkasanMasaAktif}. Kasir, produk, stok, dan laporan tanpa batas dengan watermark &ldquo;Dicetak dengan MejaNota&rdquo; di struk.
+        </p>
+      </section>
+
       {/* Dua Kartu Paket */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
         {/* Kartu 1: Akun Reguler (Paket Dasar) */}
@@ -483,13 +499,14 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 <span className="text-xs font-semibold text-accent">{PAKET_TAHUNAN.label}</span>
               </div>
 
-              <div className="pt-1 font-kasir-num">
+              <div className="pt-1 flex items-baseline gap-2 flex-wrap font-kasir-num">
                 <span className="text-2xl font-bold text-accent tracking-tight">
                   {PAKET_TAHUNAN.harga}
                 </span>
+                <span className="text-xs font-semibold text-muted">(~Rp29.000/bln)</span>
               </div>
-              <p className="text-xs text-muted">
-                Web browser, sinkronisasi cloud, 9 akun staff, dan monitoring owner.
+              <p className="text-xs text-muted leading-relaxed">
+                {PAKET_TAHUNAN.ringkasanMasaAktif}
               </p>
             </div>
 

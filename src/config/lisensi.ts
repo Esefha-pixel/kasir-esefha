@@ -35,6 +35,27 @@ export interface PaketTahunanConfig {
   teksSudahAktif: string;
 }
 
+export interface PaketGratisConfig {
+  nama: string;
+  labelAkun: string;
+  harga: string;
+  ringkasanMasaAktif: string;
+  fitur: readonly string[];
+}
+
+export const PAKET_GRATIS: PaketGratisConfig = {
+  nama: 'Paket Gratis',
+  labelAkun: 'Gratis (1 HP)',
+  harga: 'Rp0',
+  ringkasanMasaAktif: 'Hanya di PWA HP & Tablet · Offline lokal tanpa login',
+  fitur: [
+    'Khusus aplikasi PWA HP & Tablet (tidak bisa di browser web / desktop)',
+    'Kasir offline, produk, jasa, stok, dan laporan tanpa batas',
+    'Data tersimpan lokal di 1 perangkat HP (tanpa cloud)',
+    'Struk menampilkan watermark "Dicetak dengan MejaNota"',
+  ],
+};
+
 export const PAKET_DASAR: PaketDasarConfig = {
   nama: 'Paket Dasar',
   labelAkun: 'Akun Reguler',
@@ -44,11 +65,10 @@ export const PAKET_DASAR: PaketDasarConfig = {
   labelPromo: `Harga perkenalan sampai ${TANGGAL_PROMO}`,
   ringkasanMasaAktif: 'Tanpa biaya bulanan, berlaku selama aplikasi tersedia',
   fitur: [
-    'Kasir offline di aplikasi PWA (khusus HP & Tablet)',
-    'Produk, jasa, dan transaksi',
-    'Laporan penjualan dan struk',
-    'Backup dan pulihkan manual',
+    'Semua fitur Paket Gratis (khusus PWA HP & Tablet)',
+    'Hapus watermark struk & tampilkan identitas toko penuh',
     'Ubah nama dan logo toko sendiri (termasuk di Login Page)',
+    'Backup dan pulihkan manual terkunci ke akun',
     'Berlaku untuk 1 perangkat HP/Tablet (data lokal, tanpa cloud)',
     'Tanpa biaya langganan, berlaku selama aplikasi tersedia',
     'Update dan perbaikan error selama 12 bulan',
@@ -64,9 +84,10 @@ export const PAKET_TAHUNAN: PaketTahunanConfig = {
   labelAkun: 'Akun Bisnis',
   harga: 'Rp349.000 per tahun',
   label: 'Tersedia',
-  ringkasanMasaAktif: 'Masa aktif 12 bulan, dapat diperpanjang',
+  ringkasanMasaAktif:
+    'Fitur Bisnis aktif 12 bulan. Jika tidak diperpanjang, akun otomatis tetap aktif sebagai Akun Reguler selama aplikasi tersedia.',
   fitur: [
-    'Semua fitur Akun Reguler',
+    'Semua fitur Akun Reguler (tanpa watermark struk)',
     'Akses penuh lewat Browser Web & PWA Desktop (Windows, macOS, Linux, HP, Tablet) khusus Owner',
     'Sinkronisasi cloud otomatis antar perangkat',
     'Hingga 9 akun staff dengan login username dan PIN',
@@ -74,7 +95,7 @@ export const PAKET_TAHUNAN: PaketTahunanConfig = {
     'Custom header full branding dan background logo Login Page',
   ],
   catatanDetail:
-    'Masa aktif 12 bulan untuk 1 entitas usaha. Mencakup akses Browser Web dan PWA Desktop maupun mobile/tablet khusus Owner, sinkronisasi cloud otomatis antar perangkat, hingga 9 akun staff dengan PIN, monitoring penjualan dan pembatalan, serta custom header banner dan background logo Login Page.',
+    'Fitur Bisnis aktif 12 bulan untuk 1 entitas usaha (setara sekitar Rp29.000/bulan). Mencakup akses Browser Web dan PWA Desktop maupun mobile/tablet khusus Owner, sinkronisasi cloud otomatis antar perangkat, hingga 9 akun staff dengan PIN, monitoring penjualan dan pembatalan, serta custom header banner dan background logo Login Page. Jika tidak diperpanjang setelah 12 bulan, akun tidak hangus dan otomatis tetap aktif sebagai Akun Reguler selama aplikasi tersedia.',
   teksTombol: 'Pesan Akun Bisnis',
   teksSudahAktif: 'Akun Bisnis aktif',
 };

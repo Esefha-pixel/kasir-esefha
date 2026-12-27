@@ -372,12 +372,12 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
               className="rounded-xl bg-[#EEF4FC]/95 border border-[#1652E5]/20 px-4 py-3 shadow-[0_4px_14px_rgba(22,82,229,0.06)]"
             >
               <p className="text-[13px] font-bold text-[#1042BF] leading-snug">
-                Coba gratis dulu, bayar nanti jika cocok.
+                Pakai gratis dulu, bayar nanti saat usaha berkembang.
               </p>
               <p className="text-xs text-[#243B5A] leading-relaxed mt-0.5">
-                Pasang sekarang untuk langsung mencoba{' '}
-                <strong className="font-semibold text-[#0B1D39]">Mode Demo</strong> (maks. 10 produk &amp; 10 transaksi) atau aktifkan{' '}
-                <strong className="font-semibold text-[#0B1D39]">Trial gratis 14 hari</strong> dengan akun Google.
+                Pasang aplikasi di <strong className="font-semibold text-[#0B1D39]">PWA HP &amp; Tablet</strong> untuk memakai{' '}
+                <strong className="font-semibold text-[#0B1D39]">Paket Gratis</strong> (offline, tanpa batas produk &amp; transaksi, watermark MejaNota di struk). Di desktop, coba{' '}
+                <strong className="font-semibold text-[#0B1D39]">Mode Demo</strong> atau masuk dengan <strong className="font-semibold text-[#0B1D39]">Akun Bisnis</strong>.
               </p>
             </div>
 
@@ -465,11 +465,12 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                       Web + Cloud
                     </span>
                   </div>
-                  <div className="flex items-baseline gap-1 tabular-nums">
+                  <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
                     <span className="text-[22px] font-extrabold text-[#1652E5] leading-none">
                       Rp349.000
                     </span>
                     <span className="text-xs font-medium text-slate-600">/ tahun</span>
+                    <span className="text-[11px] font-semibold text-slate-500">(~Rp29.000/bln)</span>
                   </div>
                   <p className="text-[11px] font-medium text-slate-600 leading-snug">
                     {PAKET_TAHUNAN.ringkasanMasaAktif}
@@ -567,12 +568,12 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
               className="rounded-xl bg-[#EEF4FC]/95 border border-[#1652E5]/20 px-3.5 py-2.5"
             >
               <p className="text-[12.5px] font-bold text-[#1042BF] leading-snug">
-                Coba gratis dulu, bayar nanti jika cocok.
+                Gratis dipakai di HP, bayar nanti saat butuh lebih.
               </p>
               <p className="text-[11.5px] text-[#243B5A] leading-relaxed mt-0.5">
-                Pasang sekarang untuk mencoba{' '}
-                <strong className="font-semibold text-[#0B1D39]">Mode Demo</strong> (maks. 10 produk &amp; 10 transaksi) atau{' '}
-                <strong className="font-semibold text-[#0B1D39]">Trial gratis 14 hari</strong> dengan akun Google.
+                Pasang sekarang untuk aktifkan{' '}
+                <strong className="font-semibold text-[#0B1D39]">Paket Gratis 1 HP</strong> (offline tanpa batas produk, watermark MejaNota di struk) atau{' '}
+                <strong className="font-semibold text-[#0B1D39]">Trial 14 hari</strong> lewat Google.
               </p>
             </div>
 
@@ -642,11 +643,12 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                   <h3 className="text-base font-extrabold text-[#0B1D39]">{PAKET_TAHUNAN.labelAkun}</h3>
                   <span className="text-xs font-bold text-[#1652E5]">Web + Cloud</span>
                 </div>
-                <div className="flex items-baseline gap-1.5 tabular-nums">
+                <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
                   <span className="text-2xl font-extrabold text-[#0B1D39] leading-none">
                     Rp349.000
                   </span>
                   <span className="text-sm font-medium text-slate-600">per tahun</span>
+                  <span className="text-xs font-semibold text-slate-500">(~Rp29.000/bln)</span>
                 </div>
                 <p className="text-xs font-medium text-slate-600">{PAKET_TAHUNAN.ringkasanMasaAktif}</p>
                 <ul className="space-y-2 text-[13px] text-slate-700 leading-snug pt-0.5">

@@ -57,6 +57,7 @@ import {
 import {
   DEFAULT_STORE_SETTINGS,
   exportAllDataSnapshot,
+  FREE_LOCAL_UID,
   hasCustomStoreProfileData,
   loadStoreSettings,
   mergeCloudSnapshotIntoLocal,
@@ -355,7 +356,7 @@ function getActiveStorageUid(): string | null {
   if (typeof window === 'undefined') return null;
   try {
     const uid = window.localStorage.getItem('kasir_esefha_active_uid');
-    return uid && uid !== 'demo' && uid.trim() ? uid.trim() : null;
+    return uid && uid !== 'demo' && uid !== FREE_LOCAL_UID && uid.trim() ? uid.trim() : null;
   } catch {
     return null;
   }

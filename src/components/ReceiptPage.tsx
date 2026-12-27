@@ -4,6 +4,8 @@ import {createPortal} from 'react-dom';
 import type {PaymentMethod, StoreSettings, TransactionRecord} from '../db/indexedDb';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
 import {
+  FREE_WATERMARK_TEXT,
+  isReceiptWatermarkLocked,
   loadReceiptSettings,
   RECEIPT_CASHIER_LABEL,
   type ReceiptSettings,
@@ -89,13 +91,16 @@ export function buildWhatsAppReceiptText(
   lines.push(`Kembalian: ${formatRupiah(tx.kembalian)}`);
 
   const footerText = receiptSettings.footerNote.trim();
-  if (footerText || receiptSettings.showBrandFooter) {
+  const watermarkLocked = isReceiptWatermarkLocked();
+  const showBrand = watermarkLocked || receiptSettings.showBrandFooter;
+  const brandLabel = watermarkLocked ? FREE_WATERMARK_TEXT : 'by Esefha Labs';
+  if (footerText || showBrand) {
     lines.push('------------------------------');
     if (footerText) {
       lines.push(footerText);
     }
-    if (receiptSettings.showBrandFooter) {
-      lines.push('by Esefha Labs');
+    if (showBrand) {
+      lines.push(brandLabel);
     }
   }
 
@@ -133,7 +138,10 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
     isCanceled;
 
   const footerText = receiptSettings.footerNote.trim();
-  const hasFooter = Boolean(footerText) || receiptSettings.showBrandFooter;
+  const watermarkLocked = isReceiptWatermarkLocked();
+  const showBrand = watermarkLocked || receiptSettings.showBrandFooter;
+  const brandLabel = watermarkLocked ? FREE_WATERMARK_TEXT : 'by Esefha Labs';
+  const hasFooter = Boolean(footerText) || showBrand;
 
   const logoSizeClass = receiptSettings.logoSize === 'kecil' ? 'w-10 h-10' : 'w-14 h-14';
   const bodySizeClass = isLargeFont ? 'text-[13px]' : 'text-[11px]';
@@ -247,8 +255,8 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
           <div className="border-t border-dashed border-slate-300 my-3" />
           <div className={`text-center ${bodySizeClass} text-slate-600 space-y-0.5`}>
             {footerText && <p className="whitespace-pre-line break-words">{footerText}</p>}
-            {receiptSettings.showBrandFooter && (
-              <p className="font-semibold text-slate-800">by Esefha Labs</p>
+            {showBrand && (
+              <p className="font-semibold text-slate-800">{brandLabel}</p>
             )}
           </div>
         </>
@@ -297,7 +305,10 @@ export const ReceiptPage: React.FC<ReceiptPageProps> = ({
     isCanceled;
 
   const printFooterText = receiptSettings.footerNote.trim();
-  const hasPrintFooter = Boolean(printFooterText) || receiptSettings.showBrandFooter;
+  const watermarkLocked = isReceiptWatermarkLocked();
+  const showPrintBrand = watermarkLocked || receiptSettings.showBrandFooter;
+  const printBrandLabel = watermarkLocked ? FREE_WATERMARK_TEXT : 'by Esefha Labs';
+  const hasPrintFooter = Boolean(printFooterText) || showPrintBrand;
 
   const printPortal =
     typeof document !== 'undefined'
@@ -408,7 +419,7 @@ export const ReceiptPage: React.FC<ReceiptPageProps> = ({
                   {printFooterText && (
                     <div className="whitespace-pre-line break-words">{printFooterText}</div>
                   )}
-                  {receiptSettings.showBrandFooter && <div>by Esefha Labs</div>}
+                  {showPrintBrand && <div>{printBrandLabel}</div>}
                 </div>
               </>
             )}
