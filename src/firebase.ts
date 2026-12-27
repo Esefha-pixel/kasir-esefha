@@ -6,7 +6,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import {doc, getDocFromServer, getFirestore} from 'firebase/firestore';
+import {doc, getDocFromServer, getFirestore, initializeFirestore} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
@@ -22,10 +22,23 @@ const resolvedFirebaseConfig = {
 };
 
 const app = initializeApp(resolvedFirebaseConfig);
-export const db =
-  firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
-    ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-    : getFirestore(app);
+const hasCustomDatabaseId =
+  Boolean(firebaseConfig.firestoreDatabaseId) && firebaseConfig.firestoreDatabaseId !== '(default)';
+export const db = (() => {
+  try {
+    return hasCustomDatabaseId
+      ? initializeFirestore(
+          app,
+          {experimentalAutoDetectLongPolling: true},
+          firebaseConfig.firestoreDatabaseId,
+        )
+      : initializeFirestore(app, {experimentalAutoDetectLongPolling: true});
+  } catch {
+    return hasCustomDatabaseId
+      ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+      : getFirestore(app);
+  }
+})();
 export const auth = getAuth(app);
 
 let hasTestedConnection = false;
