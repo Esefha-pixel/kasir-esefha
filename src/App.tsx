@@ -77,6 +77,7 @@ import {
   syncDeltaWithCloud,
   syncOwnerSecurityWithCloud,
   transferRegularDeviceBinding,
+  type RegularDeviceSlot,
   type TrialStatusInfo,
 } from './db/firebaseSync';
 import {
@@ -908,6 +909,40 @@ export default function App() {
           return;
         }
 
+        if (latestStatus.isRegularActive && !isBisnisOrDeveloper) {
+          const deviceCheck = await checkRegularDeviceBinding(user.uid);
+          if (deviceCheck.status === 'blocked_other_device') {
+            setDeviceTransferError(null);
+            setDeviceConflict({
+              ownerUid: user.uid,
+              boundDeviceLabel: deviceCheck.boundDeviceLabel,
+              boundAtMs: deviceCheck.boundAtMs,
+              secondaryDeviceLabel: deviceCheck.secondaryDeviceLabel,
+              secondaryBoundAtMs: deviceCheck.secondaryBoundAtMs,
+              lastTransferAtMs: deviceCheck.lastTransferAtMs,
+              nextTransferAtMs: deviceCheck.nextTransferAtMs,
+              canTransfer: deviceCheck.canTransfer,
+              transferCount: deviceCheck.transferCount,
+            });
+            setSessionEnteredPersisted(false);
+            return;
+          }
+          if (deviceCheck.status === 'offline_unverified') {
+            setPwaLoginNotice(
+              'Hubungkan internet sekali untuk memverifikasi perangkat aktif Akun Reguler ini (maks. 2 perangkat).',
+            );
+            setSessionEnteredPersisted(false);
+            return;
+          }
+          if (deviceCheck.status === 'allowed') {
+            setDeviceConflict(null);
+            setDeviceTransferError(null);
+          }
+        } else {
+          setDeviceConflict(null);
+          setDeviceTransferError(null);
+        }
+
         if (latestStatus.hasCloudAccess) {
           const summary = await syncAllWithCloud();
           hasRunInitialSyncForUidRef.current = user.uid;
@@ -958,43 +993,10 @@ export default function App() {
         } else {
           hasRunInitialSyncForUidRef.current = user.uid;
           setHasPendingCloud(false);
-          if (latestStatus.isRegularActive && !isDesktopPlatform()) {
-            const deviceCheck = await checkRegularDeviceBinding(user.uid);
-            if (deviceCheck.status === 'blocked_other_device') {
-              setDeviceTransferError(null);
-              setDeviceConflict({
-                ownerUid: user.uid,
-                boundDeviceLabel: deviceCheck.boundDeviceLabel,
-                boundAtMs: deviceCheck.boundAtMs,
-                lastTransferAtMs: deviceCheck.lastTransferAtMs,
-                nextTransferAtMs: deviceCheck.nextTransferAtMs,
-                canTransfer: deviceCheck.canTransfer,
-                transferCount: deviceCheck.transferCount,
-              });
-              setSessionEnteredPersisted(false);
-              return;
-            }
-            if (deviceCheck.status === 'offline_unverified') {
-              setPwaLoginNotice(
-                'Hubungkan internet sekali untuk memverifikasi perangkat aktif Akun Reguler ini.',
-              );
-              setSessionEnteredPersisted(false);
-              return;
-            }
-            if (deviceCheck.status === 'allowed') {
-              setDeviceConflict(null);
-              setDeviceTransferError(null);
-            }
-          } else {
-            setDeviceConflict(null);
-            setDeviceTransferError(null);
-          }
           if (showFeedback) {
             setCloudSyncStatus({
               type: 'ok',
-              text: latestStatus.isRegularActive
-                ? 'Status Akun Reguler terverifikasi. Data usaha disimpan lokal di perangkat.'
-                : 'Status akun berhasil diperiksa. Data usaha disimpan lokal di perangkat.',
+              text: 'Status akun berhasil diperiksa. Data usaha disimpan lokal di perangkat.',
             });
           }
         }
@@ -1191,29 +1193,33 @@ export default function App() {
     return {synced: res.synced, error: res.error};
   }, []);
 
-  const handleTransferRegularDevice = useCallback(async () => {
-    const user = auth.currentUser;
-    if (!user || !deviceConflict) return;
-    setIsTransferringDevice(true);
-    setDeviceTransferError(null);
-    try {
-      const res = await transferRegularDeviceBinding(user.uid);
-      if (!res.ok) {
-        setDeviceTransferError(res.error || 'Gagal memindahkan lisensi ke perangkat ini.');
-        return;
-      }
-      setDeviceConflict(null);
+  const handleTransferRegularDevice = useCallback(
+    async (slot: RegularDeviceSlot) => {
+      const user = auth.currentUser;
+      if (!user || !deviceConflict) return;
+      setIsTransferringDevice(true);
       setDeviceTransferError(null);
-      setPwaLoginNotice(null);
-      setSessionEnteredPersisted(true);
-      setCloudSyncStatus({
-        type: 'ok',
-        text: 'Lisensi Akun Reguler berhasil dipindahkan ke perangkat ini.',
-      });
-    } finally {
-      setIsTransferringDevice(false);
-    }
-  }, [deviceConflict, setSessionEnteredPersisted]);
+      try {
+        const res = await transferRegularDeviceBinding(user.uid, slot);
+        if (!res.ok) {
+          setDeviceTransferError(res.error || 'Gagal memindahkan slot perangkat ke sini.');
+          return;
+        }
+        setDeviceConflict(null);
+        setDeviceTransferError(null);
+        setPwaLoginNotice(null);
+        setSessionEnteredPersisted(true);
+        setCloudSyncStatus({
+          type: 'ok',
+          text: `Perangkat berhasil didaftarkan di slot ${slot === 'primary' ? '1' : '2'} Akun Reguler.`,
+        });
+        void runCloudSync(false);
+      } finally {
+        setIsTransferringDevice(false);
+      }
+    },
+    [deviceConflict, runCloudSync, setSessionEnteredPersisted],
+  );
 
   const handleOpenDemoLimit = useCallback((reason: 'transaction' | 'product') => {
     setDemoModal({isOpen: true, reason});
@@ -2399,7 +2405,7 @@ export default function App() {
           conflict={deviceConflict}
           isTransferring={isTransferringDevice}
           errorMessage={deviceTransferError}
-          onTransferToThisDevice={() => void handleTransferRegularDevice()}
+          onTransferToThisDevice={(slot) => void handleTransferRegularDevice(slot)}
           onSignOut={() => void handleGoogleSignOut(true)}
         />
       </div>
@@ -3058,7 +3064,7 @@ export default function App() {
         conflict={deviceConflict}
         isTransferring={isTransferringDevice}
         errorMessage={deviceTransferError}
-        onTransferToThisDevice={() => void handleTransferRegularDevice()}
+        onTransferToThisDevice={(slot) => void handleTransferRegularDevice(slot)}
         onSignOut={() => void handleGoogleSignOut(true)}
       />
 

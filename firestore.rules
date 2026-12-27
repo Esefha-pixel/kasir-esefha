@@ -83,6 +83,10 @@ service cloud.firestore {
         );
     }
 
+    function isRegularBindingAllowed(userId) {
+      return isRegularActive(userId) || isRegularOnly(userId);
+    }
+
     function isValidNewUserDoc(data, userId) {
       return data.keys().hasAll([
           'uid', 'email', 'displayName', 'trial_started_at',
@@ -196,6 +200,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'activeDeviceId', 'activeDeviceLabel',
+          'secondaryDeviceId', 'secondaryDeviceLabel', 'secondaryBoundAt',
           'transferCount', 'boundAt', 'lastTransferAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
@@ -208,6 +213,19 @@ service cloud.firestore {
         && data.activeDeviceLabel is string
         && data.activeDeviceLabel.size() >= 1
         && data.activeDeviceLabel.size() <= 80
+        && (!('secondaryDeviceId' in data) || data.secondaryDeviceId == null || (
+          data.secondaryDeviceId is string
+          && data.secondaryDeviceId.size() >= 16
+          && data.secondaryDeviceId.size() <= 128
+          && data.secondaryDeviceId.matches('^[a-zA-Z0-9_\\-]+$')
+          && data.secondaryDeviceId != data.activeDeviceId
+        ))
+        && (!('secondaryDeviceLabel' in data) || data.secondaryDeviceLabel == null || (
+          data.secondaryDeviceLabel is string
+          && data.secondaryDeviceLabel.size() >= 1
+          && data.secondaryDeviceLabel.size() <= 80
+        ))
+        && (!('secondaryBoundAt' in data) || data.secondaryBoundAt == null || data.secondaryBoundAt is timestamp)
         && data.transferCount is int && data.transferCount >= 0
         && data.boundAt is timestamp
         && (data.lastTransferAt == null || data.lastTransferAt is timestamp)
@@ -491,37 +509,71 @@ service cloud.firestore {
         allow list: if false;
         allow create: if isOwner(userId) && isValidId(userId) && docId == 'reguler'
           && isValidDeviceBinding(incoming(), userId)
+          && incoming().get('secondaryDeviceId', null) == null
           && incoming().transferCount == 0
           && incoming().lastTransferAt == null
           && incoming().boundAt == request.time
           && incoming().updatedAt == request.time
           && userExists(userId)
-          && isRegularOnly(userId);
+          && isRegularBindingAllowed(userId);
         allow update: if isValidId(userId) && docId == 'reguler' && (
           (isOwner(userId)
             && isValidDeviceBinding(incoming(), userId)
             && incoming().ownerId == existing().ownerId
             && incoming().boundAt == existing().boundAt
-            && incoming().activeDeviceId != existing().activeDeviceId
-            && incoming().transferCount == existing().transferCount + 1
-            && incoming().lastTransferAt == request.time
             && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'activeDeviceId', 'activeDeviceLabel', 'transferCount', 'lastTransferAt', 'updatedAt'
-            ])
-            && (
-              existing().lastTransferAt == null
-              || request.time >= existing().lastTransferAt + duration.value(30, 'd')
-            )
             && userExists(userId)
-            && isRegularOnly(userId))
+            && isRegularBindingAllowed(userId)
+            && (
+              (existing().get('secondaryDeviceId', null) == null
+                && ('secondaryDeviceId' in incoming()) && incoming().secondaryDeviceId is string
+                && ('secondaryDeviceLabel' in incoming()) && incoming().secondaryDeviceLabel is string
+                && ('secondaryBoundAt' in incoming()) && incoming().secondaryBoundAt == request.time
+                && incoming().activeDeviceId == existing().activeDeviceId
+                && incoming().transferCount == existing().transferCount
+                && incoming().lastTransferAt == existing().lastTransferAt
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'secondaryDeviceId', 'secondaryDeviceLabel', 'secondaryBoundAt', 'updatedAt'
+                ]))
+              ||
+              (incoming().activeDeviceId != existing().activeDeviceId
+                && incoming().activeDeviceId != existing().get('secondaryDeviceId', null)
+                && incoming().get('secondaryDeviceId', null) == existing().get('secondaryDeviceId', null)
+                && incoming().transferCount == existing().transferCount + 1
+                && incoming().lastTransferAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'activeDeviceId', 'activeDeviceLabel', 'transferCount', 'lastTransferAt', 'updatedAt'
+                ])
+                && (
+                  existing().lastTransferAt == null
+                  || request.time >= existing().lastTransferAt + duration.value(30, 'd')
+                ))
+              ||
+              (existing().get('secondaryDeviceId', null) != null
+                && ('secondaryDeviceId' in incoming()) && incoming().secondaryDeviceId is string
+                && incoming().secondaryDeviceId != existing().secondaryDeviceId
+                && incoming().secondaryDeviceId != existing().activeDeviceId
+                && incoming().activeDeviceId == existing().activeDeviceId
+                && incoming().transferCount == existing().transferCount + 1
+                && incoming().lastTransferAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'secondaryDeviceId', 'secondaryDeviceLabel', 'secondaryBoundAt',
+                  'transferCount', 'lastTransferAt', 'updatedAt'
+                ])
+                && (
+                  existing().lastTransferAt == null
+                  || request.time >= existing().lastTransferAt + duration.value(30, 'd')
+                ))
+            ))
           ||
           (isAdmin()
             && incoming().ownerId == existing().ownerId
             && incoming().boundAt == existing().boundAt
             && incoming().updatedAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'activeDeviceId', 'activeDeviceLabel', 'transferCount', 'lastTransferAt', 'updatedAt'
+              'activeDeviceId', 'activeDeviceLabel',
+              'secondaryDeviceId', 'secondaryDeviceLabel', 'secondaryBoundAt',
+              'transferCount', 'lastTransferAt', 'updatedAt'
             ]))
         );
         allow delete: if isAdmin() && isValidId(userId) && docId == 'reguler';

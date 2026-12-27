@@ -5038,15 +5038,19 @@ export async function resetOwnerSecurityAsAdmin(targetUid: string): Promise<void
 
 export const REGULAR_TRANSFER_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 
+export type RegularDeviceSlot = 'primary' | 'secondary';
+
 export type RegularDeviceCheckResult =
   | {status: 'unlimited'}
   | {status: 'not_applicable'}
-  | {status: 'allowed'}
+  | {status: 'allowed'; slot: RegularDeviceSlot}
   | {status: 'offline_unverified'}
   | {
       status: 'blocked_other_device';
       boundDeviceLabel: string;
       boundAtMs: number | null;
+      secondaryDeviceLabel: string | null;
+      secondaryBoundAtMs: number | null;
       lastTransferAtMs: number | null;
       nextTransferAtMs: number | null;
       canTransfer: boolean;
@@ -5071,10 +5075,11 @@ export async function checkRegularDeviceBinding(
   ownerUid: string,
 ): Promise<RegularDeviceCheckResult> {
   const status = getTrialStatus();
-  // Akun Reguler (cloud + 1 staff), Akun Bisnis aktif, dan Admin/Developer tidak dibatasi penguncian perangkat lama.
-  if (status.hasCloudAccess || status.isDeveloper) {
+  // Akun Bisnis aktif dan Admin/Developer tidak dibatasi jumlah perangkat.
+  if (status.isBusinessActive || status.hasFullAccess || status.isDeveloper) {
     return {status: 'unlimited'};
   }
+  // Akun Gratis (offline lokal) tidak memakai device_binding cloud.
   if (!status.isRegularActive) {
     return {status: 'not_applicable'};
   }
@@ -5086,7 +5091,7 @@ export async function checkRegularDeviceBinding(
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return isRegularBindingCachedOk(ownerUid)
-      ? {status: 'allowed'}
+      ? {status: 'allowed', slot: 'primary'}
       : {status: 'offline_unverified'};
   }
 
@@ -5104,7 +5109,7 @@ export async function checkRegularDeviceBinding(
       handleFirestoreError(error, OperationType.GET, path);
     }
     if (isRegularBindingCachedOk(ownerUid)) {
-      return {status: 'allowed'};
+      return {status: 'allowed', slot: 'primary'};
     }
     return {
       status: 'error',
@@ -5124,7 +5129,7 @@ export async function checkRegularDeviceBinding(
         updatedAt: serverTimestamp(),
       });
       cacheRegularBindingOk(ownerUid);
-      return {status: 'allowed'};
+      return {status: 'allowed', slot: 'primary'};
     } catch (error) {
       if (isPermissionError(error)) {
         handleFirestoreError(error, OperationType.CREATE, path);
@@ -5138,17 +5143,55 @@ export async function checkRegularDeviceBinding(
 
   const data = snap.data() as Record<string, unknown>;
   const boundId = typeof data.activeDeviceId === 'string' ? data.activeDeviceId : '';
+  const secondaryId =
+    typeof data.secondaryDeviceId === 'string' && data.secondaryDeviceId.trim()
+      ? data.secondaryDeviceId.trim()
+      : null;
+
   if (boundId === deviceId) {
     cacheRegularBindingOk(ownerUid);
-    return {status: 'allowed'};
+    return {status: 'allowed', slot: 'primary'};
   }
 
+  if (secondaryId === deviceId) {
+    cacheRegularBindingOk(ownerUid);
+    return {status: 'allowed', slot: 'secondary'};
+  }
+
+  // Slot 2 masih kosong → daftarkan perangkat kedua secara otomatis tanpa cooldown
+  if (!secondaryId) {
+    try {
+      await updateDoc(ref, {
+        secondaryDeviceId: deviceId,
+        secondaryDeviceLabel: deviceLabel,
+        secondaryBoundAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      cacheRegularBindingOk(ownerUid);
+      return {status: 'allowed', slot: 'secondary'};
+    } catch (error) {
+      if (isPermissionError(error)) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+      return {
+        status: 'error',
+        error: error instanceof Error ? error.message : 'Gagal mendaftarkan perangkat kedua.',
+      };
+    }
+  }
+
+  // Kedua slot sudah terisi oleh perangkat lain
   clearRegularBindingCache(ownerUid);
   const boundDeviceLabel =
     typeof data.activeDeviceLabel === 'string' && data.activeDeviceLabel.trim()
       ? data.activeDeviceLabel.trim()
-      : 'Perangkat Lain';
+      : 'Perangkat 1';
+  const secondaryDeviceLabel =
+    typeof data.secondaryDeviceLabel === 'string' && data.secondaryDeviceLabel.trim()
+      ? data.secondaryDeviceLabel.trim()
+      : 'Perangkat 2';
   const boundAtMs = readFirestoreTimestampMs(data.boundAt);
+  const secondaryBoundAtMs = readFirestoreTimestampMs(data.secondaryBoundAt);
   const lastTransferAtMs = readFirestoreTimestampMs(data.lastTransferAt);
   const transferCount =
     typeof data.transferCount === 'number' && Number.isFinite(data.transferCount)
@@ -5162,6 +5205,8 @@ export async function checkRegularDeviceBinding(
     status: 'blocked_other_device',
     boundDeviceLabel,
     boundAtMs,
+    secondaryDeviceLabel,
+    secondaryBoundAtMs,
     lastTransferAtMs,
     nextTransferAtMs,
     canTransfer,
@@ -5171,6 +5216,7 @@ export async function checkRegularDeviceBinding(
 
 export async function transferRegularDeviceBinding(
   ownerUid: string,
+  slot: RegularDeviceSlot = 'primary',
 ): Promise<{ok: boolean; error?: string}> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified || user.uid !== ownerUid) {
@@ -5224,9 +5270,34 @@ export async function transferRegularDeviceBinding(
   }
 
   const data = snap.data() as Record<string, unknown>;
-  if (data.activeDeviceId === deviceId) {
+  const boundId = typeof data.activeDeviceId === 'string' ? data.activeDeviceId : '';
+  const secondaryId =
+    typeof data.secondaryDeviceId === 'string' && data.secondaryDeviceId.trim()
+      ? data.secondaryDeviceId.trim()
+      : null;
+
+  if (boundId === deviceId || secondaryId === deviceId) {
     cacheRegularBindingOk(ownerUid);
     return {ok: true};
+  }
+
+  // Jika Slot 2 masih kosong, langsung isi tanpa memakan kuota pindah
+  if (!secondaryId) {
+    try {
+      await updateDoc(ref, {
+        secondaryDeviceId: deviceId,
+        secondaryDeviceLabel: deviceLabel,
+        secondaryBoundAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      cacheRegularBindingOk(ownerUid);
+      return {ok: true};
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Gagal mendaftarkan perangkat kedua.',
+      };
+    }
   }
 
   const currentCount =
@@ -5235,13 +5306,24 @@ export async function transferRegularDeviceBinding(
       : 0;
 
   try {
-    await updateDoc(ref, {
-      activeDeviceId: deviceId,
-      activeDeviceLabel: deviceLabel,
-      transferCount: currentCount + 1,
-      lastTransferAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    if (slot === 'secondary') {
+      await updateDoc(ref, {
+        secondaryDeviceId: deviceId,
+        secondaryDeviceLabel: deviceLabel,
+        secondaryBoundAt: serverTimestamp(),
+        transferCount: currentCount + 1,
+        lastTransferAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        activeDeviceId: deviceId,
+        activeDeviceLabel: deviceLabel,
+        transferCount: currentCount + 1,
+        lastTransferAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
     cacheRegularBindingOk(ownerUid);
     return {ok: true};
   } catch (error) {
@@ -5249,7 +5331,7 @@ export async function transferRegularDeviceBinding(
       return {
         ok: false,
         error:
-          'Pemindahan perangkat belum dapat dilakukan. Batas pindah Akun Reguler adalah 1 kali setiap 30 hari.',
+          'Pemindahan perangkat belum dapat dilakukan. Batas ganti perangkat Akun Reguler adalah 1 kali setiap 30 hari.',
       };
     }
     return {

@@ -1,6 +1,7 @@
 export const TANGGAL_PROMO = '31 Desember 2027';
 export const NOMOR_WHATSAPP = '+6285814959394';
 export const MAX_REGULAR_STAFF = 1;
+export const MAX_REGULAR_DEVICES = 2;
 export const MAX_BUSINESS_STAFF = 9;
 /**
  * Ubah ke true setelah MAYAR_API_KEY, MAYAR_WEBHOOK_TOKEN, dan
@@ -87,12 +88,12 @@ export const PAKET_DASAR: PaketDasarConfig = {
   fitur: [
     'Semua fitur Akun Gratis (khusus PWA HP & Tablet, tanpa desktop)',
     'Sinkronisasi cloud otomatis untuk cadangan & akses ulang data',
-    'Tambahan hingga 1 akun staff kasir dengan username & PIN',
+    'Maksimal 2 perangkat aktif (1 Owner + 1 Kasir / staff PIN)',
     'Hapus watermark struk & tampilkan logo toko sendiri (termasuk Login Page)',
     'Backup dan pulihkan manual terkunci ke akun',
   ],
   catatanDetail:
-    'Masa aktif 12 bulan untuk 1 entitas usaha di aplikasi PWA HP & Tablet (tidak dapat diakses lewat browser web maupun desktop/komputer). Mencakup sinkronisasi cloud otomatis, hingga 1 akun staff kasir dengan PIN, hapus watermark struk, serta custom nama dan logo toko. Jika masa berlaku habis, akun otomatis kembali ke Akun Gratis (tetap bisa kasir offline); database di cloud dan akun staff tidak hilang, hanya tidak bisa diakses hingga diperpanjang.',
+    'Masa aktif 12 bulan untuk 1 entitas usaha di aplikasi PWA HP & Tablet (maksimal 2 perangkat aktif: 1 Owner + 1 Kasir/staff, tidak dapat diakses lewat browser web maupun desktop/komputer). Ganti perangkat tersedia 1 kali setiap 30 hari. Jika masa berlaku habis, akun otomatis kembali ke Akun Gratis (tetap bisa kasir offline); database di cloud dan akun staff tidak hilang, hanya tidak bisa diakses hingga diperpanjang.',
   teksTombol: 'Pesan Akun Reguler',
   teksSudahAktif: 'Akun Reguler aktif',
 };
@@ -148,7 +149,7 @@ export const LANDING_FAQ = [
   },
   {
     q: 'Apa perbedaan Akun Gratis, Akun Reguler, dan Akun Bisnis?',
-    a: 'Akun Gratis (Rp0): 1 HP/Tablet offline tanpa staff, dengan watermark MejaNota di struk. Akun Reguler (Rp99.500/tahun): HP/Tablet + cloud + maks. 1 akun staff + tanpa watermark. Akun Bisnis (Rp349.000/tahun): akses penuh Browser Web & Desktop + cloud + maks. 9 akun staff + monitoring + branding penuh.',
+    a: 'Akun Gratis (Rp0): 1 HP/Tablet offline tanpa staff, dengan watermark MejaNota di struk. Akun Reguler (Rp99.500/tahun): maks. 2 perangkat HP/Tablet (1 Owner + 1 Kasir) + cloud + tanpa watermark. Akun Bisnis (Rp349.000/tahun): akses penuh Browser Web & Desktop + cloud + maks. 9 akun staff + monitoring + branding penuh.',
   },
   {
     q: 'Bisakah Akun Gratis atau Akun Reguler dibuka di komputer/laptop?',

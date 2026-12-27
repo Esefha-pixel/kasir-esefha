@@ -1,10 +1,13 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {AlertTriangle, ArrowRightLeft, LogOut, Smartphone} from 'lucide-react';
+import type {RegularDeviceSlot} from '../db/firebaseSync';
 
 export interface RegularDeviceConflictInfo {
   ownerUid: string;
   boundDeviceLabel: string;
   boundAtMs: number | null;
+  secondaryDeviceLabel: string | null;
+  secondaryBoundAtMs: number | null;
   lastTransferAtMs: number | null;
   nextTransferAtMs: number | null;
   canTransfer: boolean;
@@ -15,7 +18,7 @@ interface DeviceBindingModalProps {
   conflict: RegularDeviceConflictInfo | null;
   isTransferring: boolean;
   errorMessage: string | null;
-  onTransferToThisDevice: () => void;
+  onTransferToThisDevice: (slot: RegularDeviceSlot) => void;
   onSignOut: () => void;
 }
 
@@ -39,6 +42,8 @@ export const DeviceBindingModal: React.FC<DeviceBindingModalProps> = ({
   onTransferToThisDevice,
   onSignOut,
 }) => {
+  const [selectedSlot, setSelectedSlot] = useState<RegularDeviceSlot>('secondary');
+
   if (!conflict) return null;
 
   const remainingDays =
@@ -62,49 +67,114 @@ export const DeviceBindingModal: React.FC<DeviceBindingModalProps> = ({
           </span>
           <div className="min-w-0">
             <h2 id="device-binding-title" className="text-lg font-bold tracking-tight text-ink leading-snug">
-              Akun Reguler Terdaftar di Perangkat Lain
+              Batas 2 Perangkat Akun Reguler Terpenuhi
             </h2>
             <p className="text-xs text-muted">
-              1 lisensi Akun Reguler berlaku untuk 1 perangkat aktif.
+              Akun Reguler maksimal 2 perangkat aktif (1 Owner + 1 Kasir).
             </p>
           </div>
         </div>
 
         <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
-          <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted">Perangkat aktif saat ini</span>
-              <span className="font-bold text-ink text-right">{conflict.boundDeviceLabel}</span>
-            </div>
-            {conflict.boundAtMs && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">Terdaftar sejak</span>
-                <span className="font-semibold text-ink">{formatDateId(conflict.boundAtMs)}</span>
+          <div className="space-y-2">
+            <p className="text-xs font-bold text-ink">
+              {conflict.canTransfer
+                ? 'Pilih perangkat lama yang ingin diganti:'
+                : 'Perangkat aktif saat ini:'}
+            </p>
+
+            {/* Slot 1 */}
+            <button
+              type="button"
+              disabled={!conflict.canTransfer || isTransferring}
+              onClick={() => setSelectedSlot('primary')}
+              className={`w-full text-left rounded-xl border p-3.5 transition-colors ${
+                conflict.canTransfer && selectedSlot === 'primary'
+                  ? 'border-accent bg-accent-soft/45'
+                  : 'border-line bg-surface-subtle'
+              } ${conflict.canTransfer ? 'cursor-pointer hover:border-accent/60' : 'cursor-default'}`}
+            >
+              <div className="flex items-start justify-between gap-2 text-xs">
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-bold text-ink truncate">
+                    Perangkat 1 · {conflict.boundDeviceLabel}
+                  </p>
+                  {conflict.boundAtMs && (
+                    <p className="text-[11px] text-muted">
+                      Terdaftar {formatDateId(conflict.boundAtMs)}
+                    </p>
+                  )}
+                </div>
+                {conflict.canTransfer && (
+                  <span
+                    className={`w-4 h-4 rounded-full border-2 shrink-0 mt-0.5 ${
+                      selectedSlot === 'primary'
+                        ? 'border-accent bg-accent'
+                        : 'border-line bg-surface'
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
               </div>
-            )}
+            </button>
+
+            {/* Slot 2 */}
+            <button
+              type="button"
+              disabled={!conflict.canTransfer || isTransferring}
+              onClick={() => setSelectedSlot('secondary')}
+              className={`w-full text-left rounded-xl border p-3.5 transition-colors ${
+                conflict.canTransfer && selectedSlot === 'secondary'
+                  ? 'border-accent bg-accent-soft/45'
+                  : 'border-line bg-surface-subtle'
+              } ${conflict.canTransfer ? 'cursor-pointer hover:border-accent/60' : 'cursor-default'}`}
+            >
+              <div className="flex items-start justify-between gap-2 text-xs">
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-bold text-ink truncate">
+                    Perangkat 2 · {conflict.secondaryDeviceLabel || 'Perangkat Kedua'}
+                  </p>
+                  {conflict.secondaryBoundAtMs && (
+                    <p className="text-[11px] text-muted">
+                      Terdaftar {formatDateId(conflict.secondaryBoundAtMs)}
+                    </p>
+                  )}
+                </div>
+                {conflict.canTransfer && (
+                  <span
+                    className={`w-4 h-4 rounded-full border-2 shrink-0 mt-0.5 ${
+                      selectedSlot === 'secondary'
+                        ? 'border-accent bg-accent'
+                        : 'border-line bg-surface'
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+            </button>
+
             {conflict.lastTransferAtMs && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">Pemindahan terakhir</span>
-                <span className="font-semibold text-ink">{formatDateId(conflict.lastTransferAtMs)}</span>
-              </div>
+              <p className="text-[11px] text-muted pt-0.5">
+                Pemindahan terakhir: <strong className="text-ink">{formatDateId(conflict.lastTransferAtMs)}</strong>
+              </p>
             )}
           </div>
 
           {conflict.canTransfer ? (
             <div className="rounded-xl bg-accent-soft/50 border border-accent/25 px-3.5 py-3 text-xs text-ink leading-relaxed space-y-1">
-              <p className="font-bold">Ingin memindahkan lisensi ke perangkat ini?</p>
+              <p className="font-bold">Ganti dengan perangkat ini?</p>
               <p className="text-muted">
-                Perangkat lama akan otomatis dilepas saat kembali online. Pemindahan perangkat dibatasi{' '}
-                <strong className="text-ink">1 kali setiap 30 hari</strong>. Data usaha lokal di perangkat lama tidak ikut pindah.
+                Perangkat yang Anda pilih akan otomatis dilepas saat kembali online. Penggantian perangkat dibatasi{' '}
+                <strong className="text-ink">1 kali setiap 30 hari</strong>.
               </p>
             </div>
           ) : (
             <div className="rounded-xl bg-warn-bg border border-warn-line px-3.5 py-3 text-xs text-warn-fg leading-relaxed flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <p>
-                Batas pindah perangkat (1x per 30 hari) sudah terpakai. Pemindahan berikutnya tersedia mulai{' '}
+                Batas ganti perangkat (1x per 30 hari) sudah terpakai. Penggantian berikutnya tersedia mulai{' '}
                 <strong>{formatDateId(conflict.nextTransferAtMs)}</strong> ({remainingDays} hari lagi).
-                Jika butuh beberapa perangkat sekaligus, pertimbangkan upgrade ke <strong>Akun Bisnis</strong>.
+                Jika butuh lebih dari 2 perangkat sekaligus, upgrade ke <strong>Akun Bisnis</strong>.
               </p>
             </div>
           )}
@@ -129,11 +199,15 @@ export const DeviceBindingModal: React.FC<DeviceBindingModalProps> = ({
               <button
                 type="button"
                 disabled={isTransferring}
-                onClick={onTransferToThisDevice}
+                onClick={() => onTransferToThisDevice(selectedSlot)}
                 className="flex-1 min-h-[46px] rounded-xl bg-accent text-accent-fg text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-accent-hover transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <ArrowRightLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{isTransferring ? 'Memindahkan...' : 'Pindahkan ke Sini'}</span>
+                <span>
+                  {isTransferring
+                    ? 'Memindahkan...'
+                    : `Ganti Perangkat ${selectedSlot === 'primary' ? '1' : '2'}`}
+                </span>
               </button>
             )}
           </div>

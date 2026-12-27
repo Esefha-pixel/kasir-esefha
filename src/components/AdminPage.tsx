@@ -68,8 +68,10 @@ export interface AdminUserData {
 interface AdminDeviceBindingInfo {
   exists: boolean;
   activeDeviceLabel: string;
-  transferCount: number;
   boundAtMs: number | null;
+  secondaryDeviceLabel: string | null;
+  secondaryBoundAtMs: number | null;
+  transferCount: number;
   lastTransferAtMs: number | null;
   nextTransferAtMs: number | null;
   canTransfer: boolean;
@@ -430,8 +432,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
         setDeviceInfo({
           exists: false,
           activeDeviceLabel: '-',
-          transferCount: 0,
           boundAtMs: null,
+          secondaryDeviceLabel: null,
+          secondaryBoundAtMs: null,
+          transferCount: 0,
           lastTransferAtMs: null,
           nextTransferAtMs: null,
           canTransfer: true,
@@ -440,6 +444,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       }
       const d = snap.data() as Record<string, unknown>;
       const boundAtMs = readTimestampMs(d.boundAt);
+      const secondaryBoundAtMs = readTimestampMs(d.secondaryBoundAt);
       const lastTransferAtMs = readTimestampMs(d.lastTransferAt);
       const nextTransferAtMs =
         lastTransferAtMs !== null ? lastTransferAtMs + REGULAR_TRANSFER_COOLDOWN_MS : null;
@@ -449,11 +454,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
           typeof d.activeDeviceLabel === 'string' && d.activeDeviceLabel.trim()
             ? d.activeDeviceLabel.trim()
             : 'Perangkat Tidak Dikenal',
+        boundAtMs,
+        secondaryDeviceLabel:
+          typeof d.secondaryDeviceLabel === 'string' && d.secondaryDeviceLabel.trim()
+            ? d.secondaryDeviceLabel.trim()
+            : null,
+        secondaryBoundAtMs,
         transferCount:
           typeof d.transferCount === 'number' && Number.isFinite(d.transferCount)
             ? Math.max(0, Math.floor(d.transferCount))
             : 0,
-        boundAtMs,
         lastTransferAtMs,
         nextTransferAtMs,
         canTransfer: nextTransferAtMs === null || Date.now() >= nextTransferAtMs,
@@ -960,6 +970,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                     <span>Catatan</span>
                   </button>
 
+                  {!isDevSelf && isRegular && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleOpenDeviceModal(userItem)}
+                      className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-accent/60 hover:text-accent cursor-pointer disabled:opacity-50"
+                    >
+                      <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Perangkat</span>
+                    </button>
+                  )}
+
                   {!isDevSelf && (isBusiness || isRegular) && (
                     <button
                       type="button"
@@ -1091,7 +1113,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
               <div className="space-y-3">
                 <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted">Perangkat terikat</span>
+                    <span className="text-muted">Perangkat 1 (Slot Owner)</span>
                     <span className="font-bold text-ink text-right">
                       {deviceInfo.activeDeviceLabel}
                     </span>
@@ -1102,6 +1124,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                       {deviceInfo.boundAtMs ? formatDateTimeId(deviceInfo.boundAtMs) : '-'}
                     </span>
                   </div>
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-line">
+                    <span className="text-muted">Perangkat 2 (Slot Kasir)</span>
+                    <span className="font-bold text-ink text-right">
+                      {deviceInfo.secondaryDeviceLabel || 'Belum terpakai'}
+                    </span>
+                  </div>
+                  {deviceInfo.secondaryDeviceLabel && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted">Terdaftar sejak</span>
+                      <span className="font-semibold text-ink font-kasir-num">
+                        {deviceInfo.secondaryBoundAtMs
+                          ? formatDateTimeId(deviceInfo.secondaryBoundAtMs)
+                          : '-'}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-muted">Pemindahan terakhir</span>
                     <span className="font-semibold text-ink font-kasir-num">

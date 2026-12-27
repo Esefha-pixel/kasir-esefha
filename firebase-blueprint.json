@@ -707,7 +707,7 @@
     },
     "RegularDeviceBinding": {
       "title": "RegularDeviceBinding",
-      "description": "Single-device binding record for Akun Reguler accounts with a 30-day cooldown between device transfers (Akun Bisnis is unlimited).",
+      "description": "Two-device binding record (1 Owner + 1 Kasir) for Akun Reguler accounts with a 30-day cooldown between slot transfers (Akun Bisnis is unlimited).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -725,6 +725,21 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 80
+        },
+        "secondaryDeviceId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "secondaryDeviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "secondaryBoundAt": {
+          "type": "string",
+          "format": "date-time"
         },
         "transferCount": {
           "type": "number"
