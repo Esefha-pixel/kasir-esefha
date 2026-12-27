@@ -429,7 +429,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
         <div className="space-y-3">
           {isDesktop ? (
             <p className="text-[11px] text-muted leading-relaxed">
-              Akses browser web &amp; PWA Desktop khusus untuk <strong className="text-ink">Owner Akun Bisnis</strong>. Akun Gratis dan Akun Reguler dapat diakses melalui aplikasi PWA di HP atau Tablet.
+              Masuk dengan Google untuk mulai atau melanjutkan. Akses kasir di desktop terbuka penuh untuk <strong className="text-ink">Akun Bisnis</strong>; akun Gratis dan Reguler tetap bisa cek status akun dan upgrade di sini.
             </p>
           ) : (
             <p className="text-[11px] text-muted leading-relaxed">
@@ -456,11 +456,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
           >
             <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>
-              {isSigningIn
-                ? 'Menghubungkan...'
-                : isDesktop
-                  ? 'Masuk dengan Google (Owner Bisnis)'
-                  : 'Masuk dengan Google (Akun Gratis)'}
+              {isSigningIn ? 'Menghubungkan...' : 'Masuk dengan Google'}
             </span>
           </button>
         </div>

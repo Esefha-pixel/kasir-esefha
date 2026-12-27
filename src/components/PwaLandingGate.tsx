@@ -159,7 +159,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                 </li>
                 <li>
                   Pilih <strong className="text-[#0B1D39]">Instal MejaNota</strong> agar terbuka sebagai
-                  aplikasi desktop (khusus Owner Akun Bisnis).
+                  aplikasi desktop (akses kasir komputer untuk Akun Bisnis).
                 </li>
               </ol>
             ) : (
@@ -211,10 +211,10 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
             </span>
             <div className="min-w-0">
               <h2 className="text-lg font-bold tracking-tight text-[#0B1D39] truncate">
-                Login Owner Akun Bisnis
+                Masuk ke MejaNota
               </h2>
               <p className="text-xs text-slate-500 truncate">
-                Akses browser web &amp; desktop khusus Akun Bisnis aktif
+                Gunakan akun Google untuk masuk atau daftar Akun Gratis
               </p>
             </div>
           </div>
@@ -246,13 +246,13 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
               className="w-full min-h-[48px] rounded-xl bg-[#1652E5] text-white text-sm font-bold flex items-center justify-center gap-2 hover:bg-[#1042BF] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{isSigningIn ? 'Memeriksa akun...' : 'Masuk dengan Google (Owner)'}</span>
+              <span>{isSigningIn ? 'Memeriksa akun...' : 'Masuk dengan Google'}</span>
             </button>
 
             <p className="text-[11px] text-slate-600 text-center leading-relaxed">
-              Menggunakan <strong className="text-[#0B1D39]">Akun Gratis</strong> atau{' '}
-              <strong className="text-[#0B1D39]">Akun Reguler</strong>? Pasang aplikasi MejaNota di{' '}
-              <strong className="text-[#0B1D39]">HP atau Tablet</strong> untuk langsung mulai bertransaksi secara offline maupun cloud.
+              Semua akun dapat masuk di sini untuk mengecek status paket dan Kode Akun. Akses kasir di browser web &amp; desktop tersedia untuk{' '}
+              <strong className="text-[#0B1D39]">Akun Bisnis</strong>, sedangkan{' '}
+              <strong className="text-[#0B1D39]">Akun Gratis &amp; Reguler</strong> berjalan penuh di aplikasi PWA HP/Tablet.
             </p>
           </div>
         </div>
@@ -400,7 +400,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
             className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-white border border-slate-300 text-[#0B1D39] text-xs font-bold flex items-center gap-1.5 hover:border-[#1652E5]/60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <KeyRound className="w-3.5 h-3.5 text-slate-600 shrink-0" aria-hidden="true" />
-            <span>Login Owner Bisnis</span>
+            <span>Masuk</span>
           </button>
         </div>
       </header>
@@ -473,7 +473,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                   <span className="flex flex-col items-start leading-tight text-left">
                     <span className="text-sm font-bold">Pasang Gratis Sekarang</span>
                     <span className="text-[11px] font-medium text-blue-100">
-                      {isDesktop ? 'PWA Desktop (Owner Bisnis)' : 'HP & Tablet · Offline Selamanya*'}
+                      {isDesktop ? 'HP, Tablet & Desktop' : 'HP & Tablet · Offline Selamanya*'}
                     </span>
                   </span>
                 </button>
@@ -485,9 +485,9 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                 >
                   <GoogleMark className="w-5 h-5 shrink-0" />
                   <span className="flex flex-col items-start leading-tight text-left">
-                    <span className="text-sm font-bold">Masuk Google</span>
+                    <span className="text-sm font-bold">Masuk dengan Google</span>
                     <span className="text-[11px] font-medium text-slate-600">
-                      Khusus Owner Akun Bisnis
+                      Daftar atau cek status akun
                     </span>
                   </span>
                 </button>

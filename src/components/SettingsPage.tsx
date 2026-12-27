@@ -2671,7 +2671,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <div className="space-y-3">
                 {isDesktopPlatform() && (
                   <p className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 text-xs text-muted leading-relaxed">
-                    Login Google di komputer/laptop khusus untuk <strong className="text-ink">Owner Akun Bisnis</strong>. Akun Gratis dan Akun Reguler tersedia lewat aplikasi PWA di HP atau Tablet.
+                    Semua akun dapat masuk dengan Google. Akses kasir di komputer/laptop terbuka penuh untuk <strong className="text-ink">Akun Bisnis</strong>; akun Gratis dan Reguler dapat melanjutkan transaksi melalui aplikasi PWA di HP atau Tablet.
                   </p>
                 )}
                 <LegalConsentCheckbox
@@ -2694,11 +2694,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 >
                   <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
-                    {isSyncingCloud
-                      ? 'Menghubungkan...'
-                      : isDesktopPlatform()
-                        ? 'Masuk dengan Google (Owner Bisnis)'
-                        : 'Masuk dengan Google'}
+                    {isSyncingCloud ? 'Menghubungkan...' : 'Masuk dengan Google'}
                   </span>
                 </button>
               </div>

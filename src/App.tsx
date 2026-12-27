@@ -24,6 +24,7 @@ import {OnboardingModal} from './components/OnboardingModal';
 import {ProductsPage} from './components/ProductsPage';
 import {PwaLandingGate} from './components/PwaLandingGate';
 import {PwaLoginPage} from './components/PwaLoginPage';
+import {WebAccountPortalPage} from './components/WebAccountPortalPage';
 import {
   DeviceBindingModal,
   type RegularDeviceConflictInfo,
@@ -900,11 +901,10 @@ export default function App() {
           adminAllowed ||
           latestStatus.isBusinessActive;
 
-        if (isDesktopPlatform() && !isBisnisOrDeveloper) {
-          await rejectNonBusinessDesktopSession(
-            user.uid,
-            detectStandaloneMode() ? 'pwa' : 'browser',
-          );
+        if ((!detectStandaloneMode() || isDesktopPlatform()) && !isBisnisOrDeveloper) {
+          setBrowserAccessNotice(null);
+          setPwaLoginNotice(null);
+          setSessionEnteredPersisted(false);
           return;
         }
 
@@ -1242,11 +1242,16 @@ export default function App() {
         adminAllowed ||
         latestStatus.isBusinessActive;
 
-      if (isDesktopPlatform() && !isBisnisOrDeveloper) {
-        await rejectNonBusinessDesktopSession(
-          user.uid,
-          detectStandaloneMode() ? 'pwa' : 'browser',
-        );
+      if ((!detectStandaloneMode() || isDesktopPlatform()) && !isBisnisOrDeveloper) {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem('kasir_esefha_active_uid', user.uid);
+          window.localStorage.setItem('kasir_esefha_has_logged_in', '1');
+        }
+        setFirebaseUser(user);
+        setTrialStatus(latestStatus);
+        setBrowserAccessNotice(null);
+        setPwaLoginNotice(null);
+        setSessionEnteredPersisted(false);
         return;
       }
 
@@ -1275,13 +1280,11 @@ export default function App() {
       setTrialStatus(latestStatus);
 
       if (fromBrowserGate && !detectStandaloneMode()) {
-        if (latestStatus.hasFullAccess || adminAllowed) {
+        if (latestStatus.hasFullAccess || adminAllowed || latestStatus.isBusinessActive) {
           setBrowserAccessNotice(null);
           setSessionEnteredPersisted(true);
         } else {
-          setBrowserAccessNotice(
-            'Akses browser web khusus untuk Owner Akun Bisnis aktif. Akun Gratis dan Akun Reguler dapat digunakan melalui aplikasi PWA di HP atau Tablet.',
-          );
+          setBrowserAccessNotice(null);
           setSessionEnteredPersisted(false);
         }
       } else {
@@ -1426,11 +1429,9 @@ export default function App() {
               cachedTrial.hasFullAccess ||
               adminAllowed ||
               cachedTrial.isBusinessActive;
-            if (isDesktopPlatform() && !isBisnisOrDevCached) {
-              await rejectNonBusinessDesktopSession(
-                user.uid,
-                detectStandaloneMode() ? 'pwa' : 'browser',
-              );
+            if ((!detectStandaloneMode() || isDesktopPlatform()) && !isBisnisOrDevCached) {
+              setTrialStatus(cachedTrial);
+              setSessionEnteredPersisted(false);
               return;
             }
             setTrialStatus(cachedTrial);
@@ -2299,9 +2300,44 @@ export default function App() {
     );
   }
 
-  // Gate 1: Semua browser (Windows, Android, iOS non-standalone) hanya bisa membuka Landing Page
+  // Portal Akun Web: semua akun tetap bisa login di browser / desktop PWA.
+  // Selain Akun Bisnis aktif (atau Admin), tampilkan halaman sambutan & panduan aplikasi HP/Tablet
+  // tanpa memaksa logout dan tanpa menyinkronkan data kasir ke desktop/browser.
+  const isBusinessOrAdminSession =
+    trialStatus.hasFullAccess || isAdminUser || trialStatus.isBusinessActive;
+  const shouldShowWebAccountPortal =
+    Boolean(firebaseUser) &&
+    !isBusinessOrAdminSession &&
+    (!isStandaloneMode || isDesktopPlatform());
+
+  if (shouldShowWebAccountPortal && firebaseUser) {
+    return (
+      <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
+        {needRefresh && (
+          <div className="fixed top-[calc(env(safe-area-inset-top,0px)+16px)] right-4 left-4 sm:left-auto sm:max-w-md z-50">
+            <PwaUpdateBanner
+              hasActiveTransaction={false}
+              isUpdating={isUpdating}
+              onApplyUpdate={() => void applyUpdate(false)}
+              className="shadow-xl"
+            />
+          </div>
+        )}
+        <WebAccountPortalPage
+          userEmail={firebaseUser.email}
+          userUid={firebaseUser.uid}
+          storeName={settings.namaUsaha}
+          trialStatus={trialStatus}
+          isSigningOut={isSyncingCloud}
+          onSignOut={() => void handleGoogleSignOut(true)}
+        />
+      </div>
+    );
+  }
+
+  // Gate 1: Semua browser (Windows, Android, iOS non-standalone) menampilkan Landing Page
   // kecuali akun Google terverifikasi dengan Akun Bisnis aktif (atau Admin).
-  const canUseBrowserWeb = Boolean(firebaseUser) && (trialStatus.hasFullAccess || isAdminUser);
+  const canUseBrowserWeb = Boolean(firebaseUser) && isBusinessOrAdminSession;
   if (!isStandaloneMode && !canUseBrowserWeb) {
     return (
       <div className="font-kasir min-h-dvh flex flex-col bg-canvas text-ink">
