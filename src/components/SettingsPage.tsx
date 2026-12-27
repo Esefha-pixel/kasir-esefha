@@ -109,6 +109,11 @@ import {
   isDesktopPlatform,
   type LayoutModePreference,
 } from '../utils/deviceIdentity';
+import {
+  BUSINESS_TYPE_OPTIONS,
+  type BusinessType,
+  normalizeBusinessType,
+} from '../config/jenisUsaha';
 import {saveReceiptSettings} from '../utils/receiptSettings';
 
 interface SettingsPageProps {
@@ -123,6 +128,7 @@ interface SettingsPageProps {
         | 'headerBannerDataUrl'
         | 'alamat'
         | 'whatsapp'
+        | 'jenisUsaha'
       >
     >,
   ) => Promise<{cloudSynced: boolean; pending: boolean; error?: string} | void>;
@@ -237,6 +243,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   );
   const [alamat, setAlamat] = useState(settings.alamat);
   const [whatsapp, setWhatsapp] = useState(settings.whatsapp);
+  const [jenisUsaha, setJenisUsaha] = useState<BusinessType>(
+    normalizeBusinessType(settings.jenisUsaha),
+  );
   const [fieldErrors, setFieldErrors] = useState<{
     namaUsaha?: string;
     alamat?: string;
@@ -421,6 +430,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setNamaUsaha(settings.namaUsaha);
       setAlamat(settings.alamat);
       setWhatsapp(settings.whatsapp);
+      setJenisUsaha(normalizeBusinessType(settings.jenisUsaha));
       setHasUnsavedProfileText(false);
     }
     setLogoDataUrl(settings.logoDataUrl);
@@ -433,6 +443,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     settings.headerBannerDataUrl,
     settings.alamat,
     settings.whatsapp,
+    settings.jenisUsaha,
   ]);
 
   useEffect(() => {
@@ -614,6 +625,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         namaUsaha: namaUsaha.trim(),
         alamat: alamat.trim(),
         whatsapp: whatsapp.trim(),
+        jenisUsaha,
       });
       isProfileDirtyRef.current = false;
       setHasUnsavedProfileText(false);
@@ -1935,6 +1947,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   {fieldErrors.whatsapp}
                 </p>
               )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="jenis-usaha"
+                className="block text-xs font-bold text-muted px-1"
+              >
+                Jenis Usaha
+              </label>
+              <select
+                id="jenis-usaha"
+                value={jenisUsaha}
+                onChange={(e) => {
+                  isProfileDirtyRef.current = true;
+                  setHasUnsavedProfileText(true);
+                  setJenisUsaha(normalizeBusinessType(e.target.value));
+                  setStatusMessage(null);
+                }}
+                className="w-full min-h-[48px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm font-medium text-ink focus:outline-2 focus:outline-accent transition-colors cursor-pointer"
+              >
+                {BUSINESS_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

@@ -36,6 +36,7 @@ import {
   MAX_REGULAR_STAFF,
   normalizeAccountTier,
 } from '../config/lisensi';
+import {type BusinessType, normalizeBusinessType} from '../config/jenisUsaha';
 import {THEMES, type ThemeId} from '../themes';
 import {
   loadCachedStaffList,
@@ -1195,6 +1196,7 @@ function buildStorePayload(uid: string, settings: StoreSettings) {
     whatsapp: (settings.whatsapp || '').slice(0, 30),
     themeId,
     cashierLayout: (settings.cashierLayout === 'kotak' ? 'kotak' : 'daftar') as 'daftar' | 'kotak',
+    jenisUsaha: normalizeBusinessType(settings.jenisUsaha),
     clientUpdatedAt: Math.max(0, Math.round(settings.updatedAt || 0)),
   };
 }
@@ -1554,6 +1556,7 @@ function parseCloudStoreSettings(
     whatsapp: typeof data.whatsapp === 'string' ? data.whatsapp : '',
     themeId: VALID_THEME_IDS.has(rawTheme) ? rawTheme : DEFAULT_STORE_SETTINGS.themeId,
     cashierLayout: data.cashierLayout === 'kotak' ? 'kotak' : 'daftar',
+    jenisUsaha: normalizeBusinessType(data.jenisUsaha),
     updatedAt:
       typeof data.clientUpdatedAt === 'number' &&
       Number.isFinite(data.clientUpdatedAt) &&
@@ -2032,6 +2035,7 @@ async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Prom
       'whatsapp',
       'themeId',
       'cashierLayout',
+      'jenisUsaha',
       'clientUpdatedAt',
       'createdAt',
       'updatedAt',
@@ -2051,6 +2055,7 @@ async function upsertStoreProfileDoc(uid: string, settings: StoreSettings): Prom
           whatsapp: payload.whatsapp,
           themeId: payload.themeId,
           cashierLayout: payload.cashierLayout,
+          jenisUsaha: payload.jenisUsaha,
           clientUpdatedAt: payload.clientUpdatedAt,
           updatedAt: serverTimestamp(),
         });
@@ -5340,4 +5345,21 @@ export async function transferRegularDeviceBinding(
     };
   }
 }
+
+export async function syncBusinessTypeToUserDoc(jenisUsaha: BusinessType): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return false;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+  const safeType = normalizeBusinessType(jenisUsaha);
+  try {
+    await updateDoc(doc(db, 'users', user.uid), {
+      business_type: safeType,
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 

@@ -1,4 +1,5 @@
 import type {ThemeId} from '../themes';
+import {type BusinessType, normalizeBusinessType} from '../config/jenisUsaha';
 import {auth} from '../firebase';
 
 export const FREE_LOCAL_UID = 'free_local';
@@ -63,6 +64,7 @@ export interface StoreSettings {
   whatsapp: string;
   themeId: ThemeId;
   cashierLayout?: CashierLayout;
+  jenisUsaha?: BusinessType;
   updatedAt: number;
 }
 
@@ -297,6 +299,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   whatsapp: '',
   themeId: 'biru',
   cashierLayout: 'daftar',
+  jenisUsaha: 'umum',
   updatedAt: 0,
 };
 
@@ -473,6 +476,7 @@ function normalizeStoreRecord(record?: Partial<StoreSettings>): StoreSettings {
     whatsapp: typeof record.whatsapp === 'string' ? record.whatsapp : '',
     themeId: record.themeId ?? DEFAULT_STORE_SETTINGS.themeId,
     cashierLayout: record.cashierLayout === 'kotak' ? 'kotak' : 'daftar',
+    jenisUsaha: normalizeBusinessType(record.jenisUsaha),
     updatedAt: typeof record.updatedAt === 'number' ? record.updatedAt : Date.now(),
   };
 }

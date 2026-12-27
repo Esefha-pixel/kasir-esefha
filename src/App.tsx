@@ -74,6 +74,7 @@ import {
   pushStoreSettingsToCloudNow,
   registerSyncIssueListener,
   syncAllWithCloud,
+  syncBusinessTypeToUserDoc,
   syncDeltaWithCloud,
   syncOwnerSecurityWithCloud,
   transferRegularDeviceBinding,
@@ -1778,6 +1779,7 @@ export default function App() {
         | 'headerBannerDataUrl'
         | 'alamat'
         | 'whatsapp'
+        | 'jenisUsaha'
       >
     >,
   ): Promise<{cloudSynced: boolean; pending: boolean; error?: string}> => {
@@ -1789,6 +1791,10 @@ export default function App() {
 
       if (!auth.currentUser || !auth.currentUser.emailVerified) {
         return {cloudSynced: false, pending: false};
+      }
+
+      if (profile.jenisUsaha) {
+        void syncBusinessTypeToUserDoc(profile.jenisUsaha);
       }
 
       const cloudRes = await pushStoreSettingsToCloudNow();
@@ -3039,6 +3045,7 @@ export default function App() {
       {showOnboarding && (
         <OnboardingModal
           settings={settings}
+          isFreeTier={!trialStatus.hasCloudAccess && !isAdminUser}
           onSaveProfile={async (profile) => {
             await handleSaveProfile(profile);
           }}

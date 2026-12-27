@@ -42,6 +42,12 @@ import {
   normalizeAccountTier,
   TIER_LABELS,
 } from '../config/lisensi';
+import {
+  BUSINESS_TYPE_LABELS,
+  BUSINESS_TYPE_OPTIONS,
+  type BusinessType,
+  isValidBusinessType,
+} from '../config/jenisUsaha';
 import {formatDateTimeId} from '../utils/format';
 import {updateEntitlementAsAdmin} from '../utils/paymentApi';
 import {CompactDialog} from './SurfaceLayer';
@@ -63,6 +69,7 @@ export interface AdminUserData {
   businessExpiresAtMs: number | null;
   activationNote: string;
   staffCount: number;
+  businessType: BusinessType | null;
 }
 
 interface AdminDeviceBindingInfo {
@@ -266,6 +273,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
             typeof d.staff_count === 'number' && Number.isFinite(d.staff_count)
               ? Math.max(0, Math.min(MAX_BUSINESS_STAFF, Math.trunc(d.staff_count)))
               : 0,
+          businessType: isValidBusinessType(d.business_type) ? d.business_type : null,
         };
       });
 
@@ -525,9 +533,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
     let bisnisAktif = 0;
     let expiringSoon = 0;
 
+    const businessTypeCounts: Record<BusinessType, number> = {
+      umum: 0,
+      bengkel: 0,
+      apotek: 0,
+      fnb: 0,
+      lainnya: 0,
+    };
+
     for (const u of users) {
       if (currentUser && u.uid === currentUser.uid && isAuthorizedAdmin) {
         continue;
+      }
+      if (u.businessType) {
+        businessTypeCounts[u.businessType] += 1;
       }
       if (u.accountTier === 'bisnis') {
         if (isBusinessAccountActive(u, now)) {
@@ -562,6 +581,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       regulerExpired,
       bisnisAktif,
       expiringSoon,
+      businessTypeCounts,
     };
   }, [users, currentUser, isAuthorizedAdmin]);
 
@@ -605,6 +625,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       'Nama',
       'Email',
       'Paket',
+      'Jenis Usaha',
       'Status',
       'Staff Terdaftar',
       'Tanggal Daftar',
@@ -640,6 +661,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
         u.displayName,
         u.email,
         isDevRow ? DEVELOPER_LABEL : TIER_LABELS[u.accountTier],
+        u.businessType ? BUSINESS_TYPE_LABELS[u.businessType] : '-',
         status,
         isDevRow || u.accountTier === 'bisnis'
           ? `${u.staffCount}/${MAX_BUSINESS_STAFF}`
@@ -782,6 +804,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
         </div>
       </div>
 
+      {/* Ringkasan Jenis Usaha (Riset Sektor) */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted px-1">
+        <span className="font-bold text-ink">Sebaran usaha:</span>
+        {BUSINESS_TYPE_OPTIONS.map((opt, idx) => (
+          <React.Fragment key={opt.id}>
+            {idx > 0 && <span aria-hidden="true">·</span>}
+            <span>
+              {opt.shortLabel}:{' '}
+              <strong className="text-ink font-kasir-num">
+                {stats.businessTypeCounts[opt.id]}
+              </strong>
+            </span>
+          </React.Fragment>
+        ))}
+      </div>
+
       {statusNotice && (
         <div
           role="status"
@@ -916,6 +954,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
                     <span>
                       Kode: <strong className="font-mono text-ink">{getKodeAkun(userItem.uid)}</strong>
                     </span>
+                    {userItem.businessType && (
+                      <span>
+                        Usaha:{' '}
+                        <strong className="text-ink">
+                          {BUSINESS_TYPE_LABELS[userItem.businessType]}
+                        </strong>
+                      </span>
+                    )}
                     <span>Daftar: {formatDateTimeId(userItem.createdAtMs)}</span>
                     {isDevSelf && (
                       <span className="font-semibold text-accent">

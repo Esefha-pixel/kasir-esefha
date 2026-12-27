@@ -94,7 +94,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'email', 'displayName', 'trial_started_at',
-          'is_lifetime_licensed', 'account_tier', 'staff_count', 'createdAt', 'updatedAt'
+          'is_lifetime_licensed', 'account_tier', 'staff_count', 'business_type', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
@@ -106,6 +106,7 @@ service cloud.firestore {
         && data.is_lifetime_licensed == false
         && (!('account_tier' in data) || data.account_tier in ['gratis', 'trial'])
         && (!('staff_count' in data) || (data.staff_count is int && data.staff_count == 0))
+        && (!('business_type' in data) || data.business_type in ['umum', 'bengkel', 'apotek', 'fnb', 'lainnya'])
         && data.trial_started_at == request.time
         && data.createdAt == request.time
         && data.updatedAt == request.time;
@@ -116,7 +117,7 @@ service cloud.firestore {
           'uid', 'email', 'displayName', 'trial_started_at',
           'is_lifetime_licensed', 'account_tier', 'regular_expires_at', 'business_expires_at',
           'plan_code', 'paid_at', 'last_order_id', 'license_source',
-          'activation_note', 'staff_count', 'createdAt', 'updatedAt'
+          'activation_note', 'staff_count', 'business_type', 'createdAt', 'updatedAt'
         ])
         && (!('activation_note' in data) || (data.activation_note is string && data.activation_note.size() <= 250))
         && data.updatedAt == request.time;
@@ -129,7 +130,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'namaUsaha', 'logoDataUrl', 'loginBgDataUrl', 'headerBannerDataUrl',
-          'alamat', 'whatsapp', 'themeId', 'cashierLayout',
+          'alamat', 'whatsapp', 'themeId', 'cashierLayout', 'jenisUsaha',
           'clientUpdatedAt', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
@@ -143,6 +144,7 @@ service cloud.firestore {
         && data.whatsapp is string && data.whatsapp.size() <= 30
         && data.themeId in ['zamrud', 'biru', 'merah', 'kopi', 'nila', 'oranye', 'grafit', 'malam']
         && data.cashierLayout in ['daftar', 'kotak']
+        && (!('jenisUsaha' in data) || data.jenisUsaha in ['umum', 'bengkel', 'apotek', 'fnb', 'lainnya'])
         && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -418,6 +420,9 @@ service cloud.firestore {
             (incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
               && incoming().displayName is string && incoming().displayName.size() <= 120)
             ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['business_type', 'updatedAt'])
+              && incoming().business_type in ['umum', 'bengkel', 'apotek', 'fnb', 'lainnya'])
+            ||
             (incoming().diff(existing()).affectedKeys().hasOnly(['staff_count', 'updatedAt'])
               && incoming().staff_count is int && incoming().staff_count >= 0
               && (
@@ -456,7 +461,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'ownerId', 'namaUsaha', 'logoDataUrl', 'loginBgDataUrl', 'headerBannerDataUrl',
-            'alamat', 'whatsapp', 'themeId', 'cashierLayout', 'clientUpdatedAt',
+            'alamat', 'whatsapp', 'themeId', 'cashierLayout', 'jenisUsaha', 'clientUpdatedAt',
             'createdAt', 'updatedAt'
           ])
           && userExists(userId)

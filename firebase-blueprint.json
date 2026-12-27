@@ -64,6 +64,11 @@
         "staff_count": {
           "type": "number"
         },
+        "business_type": {
+          "type": "string",
+          "enum": ["umum", "bengkel", "apotek", "fnb", "lainnya"],
+          "maxLength": 24
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -127,6 +132,11 @@
           "type": "string",
           "enum": ["daftar", "kotak"],
           "maxLength": 16
+        },
+        "jenisUsaha": {
+          "type": "string",
+          "enum": ["umum", "bengkel", "apotek", "fnb", "lainnya"],
+          "maxLength": 24
         },
         "clientUpdatedAt": {
           "type": "number"
