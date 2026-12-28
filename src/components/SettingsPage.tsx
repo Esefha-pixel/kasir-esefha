@@ -1731,7 +1731,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <p className="mt-1 text-xs sm:text-sm text-muted leading-relaxed">
             {hasCloudAccess
               ? 'Data usaha disimpan di perangkat ini dan disinkronkan otomatis ke cloud.'
-              : 'Data usaha disimpan lokal di perangkat ini (Akun Gratis offline). Buat cadangan JSON berkala agar aman.'}
+              : 'Data usaha disimpan mandiri di perangkat ini (Akun Gratis). Buat cadangan JSON berkala agar aman.'}
           </p>
         </div>
 
@@ -2759,8 +2759,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         {!tierCloudAccess ? (
                           <p className="text-muted">
                             {tierExpiredFrom
-                              ? `Masa aktif Akun ${tierExpiredFrom === 'bisnis' ? 'Bisnis' : 'Reguler'} berakhir. Kini kamu memakai Akun Gratis (offline). Data cloud & staff tidak hilang, hanya tidak dapat diakses sementara hingga diperpanjang.`
-                              : 'Data tersimpan lokal di perangkat (Akun Gratis offline). Sinkronisasi cloud aktif di Akun Reguler & Akun Bisnis.'}
+                              ? `Masa aktif Akun ${tierExpiredFrom === 'bisnis' ? 'Bisnis' : 'Reguler'} berakhir. Kini kamu memakai Akun Gratis (1 HP · Anti-Macet). Data cloud & staff tidak hilang, hanya tidak dapat diakses sementara hingga diperpanjang.`
+                              : 'Data tersimpan mandiri di perangkat (Akun Gratis · Anti-Macet). Sinkronisasi cloud aktif di Akun Reguler & Akun Bisnis.'}
                           </p>
                         ) : (
                           <p className="font-kasir-num text-muted">

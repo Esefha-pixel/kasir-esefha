@@ -56,12 +56,12 @@ export interface PaketTahunanConfig {
 export const PAKET_GRATIS: PaketGratisConfig = {
   nama: 'Paket Gratis',
   labelAkun: 'Akun Gratis',
-  label: 'Offline 1 HP',
+  label: '1 HP · Anti-Macet',
   skemaBayar: 'Gratis selamanya*',
   harga: 'Rp0',
-  ringkasanMasaAktif: 'Aktif selamanya selama aplikasi tersedia · 100% offline di HP & Tablet',
+  ringkasanMasaAktif: 'Aktif selamanya selama aplikasi tersedia · Tetap jalan lancar meski tanpa koneksi di HP & Tablet',
   fitur: [
-    'Kasir offline cepat di aplikasi PWA (khusus HP & Tablet)',
+    'Kasir cepat anti-macet di aplikasi PWA (tetap jalan saat sinyal drop / Wi-Fi mati)',
     'Produk, jasa, stok, transaksi, dan laporan tanpa batas',
     'Cetak struk thermal 58/80 mm & bagikan nota via WhatsApp',
     'Backup & pulihkan manual lokal di perangkat',
@@ -69,7 +69,7 @@ export const PAKET_GRATIS: PaketGratisConfig = {
     'Struk menampilkan watermark "Dicetak dengan MejaNota"',
   ],
   catatanDetail:
-    'Akun Gratis benar-benar Rp0 tanpa biaya bulanan maupun tahunan, aktif selama aplikasi PWA MejaNota tersedia. Seluruh data tersimpan lokal (offline) di 1 perangkat HP/Tablet tanpa sinkronisasi cloud, tanpa akun staff, dan tidak dapat diakses lewat browser web/desktop.',
+    'Akun Gratis benar-benar Rp0 tanpa biaya bulanan maupun tahunan, aktif selama aplikasi PWA MejaNota tersedia. Seluruh data tersimpan mandiri di perangkat HP/Tablet Anda sehingga transaksi harian bebas hambatan sinyal, tanpa biaya bulanan, dan tetap menerima pembaruan aplikasi.',
 };
 
 export const PAKET_DASAR: PaketDasarConfig = {
@@ -93,7 +93,7 @@ export const PAKET_DASAR: PaketDasarConfig = {
     'Backup dan pulihkan manual terkunci ke akun',
   ],
   catatanDetail:
-    'Masa aktif 12 bulan untuk 1 entitas usaha di aplikasi PWA HP & Tablet (maksimal 2 perangkat aktif: 1 Owner + 1 Kasir/staff, tidak dapat diakses lewat browser web maupun desktop/komputer). Ganti perangkat tersedia 1 kali setiap 30 hari. Jika masa berlaku habis, akun otomatis kembali ke Akun Gratis (tetap bisa kasir offline); database di cloud dan akun staff tidak hilang, hanya tidak bisa diakses hingga diperpanjang.',
+    'Masa aktif 12 bulan untuk 1 entitas usaha di aplikasi PWA HP & Tablet (maksimal 2 perangkat aktif: 1 Owner + 1 Kasir/staff, tidak dapat diakses lewat browser web maupun desktop/komputer). Ganti perangkat tersedia 1 kali setiap 30 hari. Jika masa berlaku habis, akun otomatis kembali ke Akun Gratis (tetap bisa kasir lancar di HP/Tablet); database di cloud dan akun staff tidak hilang, hanya tidak bisa diakses hingga diperpanjang.',
   teksTombol: 'Pesan Akun Reguler',
   teksSudahAktif: 'Akun Reguler aktif',
 };
@@ -117,7 +117,7 @@ export const PAKET_TAHUNAN: PaketTahunanConfig = {
     'Custom header full branding dan background logo Login Page',
   ],
   catatanDetail:
-    'Masa aktif 12 bulan untuk 1 entitas usaha (setara sekitar Rp29.000/bulan). Mencakup akses penuh Browser Web dan PWA Desktop maupun mobile/tablet khusus Owner, sinkronisasi cloud otomatis antar perangkat, hingga 9 akun staff dengan PIN, dashboard monitoring penjualan dan pembatalan, serta custom header banner dan background logo Login Page. Jika masa berlaku habis, akun otomatis kembali ke Akun Gratis (tetap bisa kasir offline di HP/Tablet); database di cloud dan akun staff tidak hilang, hanya tidak bisa diakses hingga diperpanjang.',
+    'Masa aktif 12 bulan untuk 1 entitas usaha (setara sekitar Rp29.000/bulan). Mencakup akses penuh Browser Web dan PWA Desktop maupun mobile/tablet khusus Owner, sinkronisasi cloud otomatis antar perangkat, hingga 9 akun staff dengan PIN, dashboard monitoring penjualan dan pembatalan, serta custom header banner dan background logo Login Page. Jika masa berlaku habis, akun otomatis kembali ke Akun Gratis (tetap bisa kasir lancar di HP/Tablet); database di cloud dan akun staff tidak hilang, hanya tidak bisa diakses hingga diperpanjang.',
   teksTombol: 'Pesan Akun Bisnis',
   teksSudahAktif: 'Akun Bisnis aktif',
 };
@@ -137,11 +137,11 @@ export const LANDING_FAQ = [
   },
   {
     q: 'Apakah MejaNota bisa dipakai tanpa internet (offline)?',
-    a: 'Bisa. Akun Gratis bekerja 100% offline dengan penyimpanan lokal di HP/Tablet Anda. Jika membutuhkan sinkronisasi cloud otomatis dan cadangan online, Anda dapat upgrade ke Akun Reguler atau Akun Bisnis.',
+    a: 'Bisa. MejaNota dirancang tangguh (offline-ready): kasir tetap jalan lancar mencatat transaksi dan cetak struk meski Wi-Fi mati, listrik padam, atau sinyal operator drop. Begitu terhubung internet kembali, aplikasi tetap menerima pembaruan versi terbaru.',
   },
   {
     q: 'Apa yang terjadi jika masa aktif Akun Reguler atau Akun Bisnis habis?',
-    a: 'Akun Anda otomatis kembali ke Akun Gratis sehingga toko tetap bisa bertransaksi offline di HP/Tablet. Database di cloud dan akun staff Anda TIDAK hilang, hanya tidak bisa diakses atau disinkronkan sementara sampai paket diperpanjang.',
+    a: 'Akun Anda otomatis kembali ke Akun Gratis sehingga toko tetap bisa bertransaksi lancar di HP/Tablet. Database di cloud dan akun staff Anda TIDAK hilang, hanya tidak bisa diakses atau disinkronkan sementara sampai paket diperpanjang.',
   },
   {
     q: 'Apakah data cloud dan akun staff saya aman saat tidak diperpanjang?',
@@ -149,7 +149,7 @@ export const LANDING_FAQ = [
   },
   {
     q: 'Apa perbedaan Akun Gratis, Akun Reguler, dan Akun Bisnis?',
-    a: 'Akun Gratis (Rp0): 1 HP/Tablet offline tanpa staff, dengan watermark MejaNota di struk. Akun Reguler (Rp99.500/tahun): maks. 2 perangkat HP/Tablet (1 Owner + 1 Kasir) + cloud + tanpa watermark. Akun Bisnis (Rp349.000/tahun): akses penuh Browser Web & Desktop + cloud + maks. 9 akun staff + monitoring + branding penuh.',
+    a: 'Akun Gratis (Rp0): 1 HP/Tablet lokal anti-macet tanpa staff, dengan watermark MejaNota di struk. Akun Reguler (Rp99.500/tahun): maks. 2 perangkat HP/Tablet (1 Owner + 1 Kasir) + cloud + tanpa watermark. Akun Bisnis (Rp349.000/tahun): akses penuh Browser Web & Desktop + cloud + maks. 9 akun staff + monitoring + branding penuh.',
   },
   {
     q: 'Bisakah Akun Gratis atau Akun Reguler dibuka di komputer/laptop?',

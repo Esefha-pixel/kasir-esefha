@@ -433,7 +433,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
             </p>
           ) : (
             <p className="text-[11px] text-muted leading-relaxed">
-              Masuk dengan Google untuk langsung memakai <strong className="text-ink">Akun Gratis selamanya</strong> (offline 1 HP), tanpa kartu kredit.
+              Masuk dengan Google untuk langsung memakai <strong className="text-ink">Akun Gratis selamanya</strong> di HP/Tablet Anda — transaksi tetap jalan meski sinyal hilang, tanpa kartu kredit.
             </p>
           )}
           <LegalConsentCheckbox

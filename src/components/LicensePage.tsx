@@ -189,7 +189,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           ? 'Akun Bisnis habis — kini menggunakan Akun Gratis'
           : isRegularExpired
             ? 'Akun Reguler habis — kini menggunakan Akun Gratis'
-            : 'Akun Gratis aktif (Offline 1 HP · Selamanya*)';
+            : 'Akun Gratis aktif (1 HP · Anti-Macet · Selamanya*)';
 
   return (
     <div className="space-y-4">

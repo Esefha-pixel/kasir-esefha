@@ -96,10 +96,10 @@ export const KETENTUAN_LAYANAN: LegalDocumentConfig = {
       ],
     },
     {
-      judul: '2. Akun Gratis (Offline 1 HP/Tablet)',
+      judul: '2. Akun Gratis (Lokal 1 HP/Tablet)',
       isi: [
         'Setiap pengguna yang masuk dengan akun Google langsung mendapatkan Akun Gratis tanpa biaya bulanan maupun tahunan selama aplikasi PWA MejaNota tersedia.',
-        'Akun Gratis hanya dapat diakses melalui aplikasi PWA di HP atau Tablet dengan penyimpanan lokal (offline), tanpa sinkronisasi cloud, tanpa akun staff, dan menampilkan watermark "Dicetak dengan MejaNota" pada struk.',
+        'Akun Gratis hanya dapat diakses melalui aplikasi PWA di HP atau Tablet dengan penyimpanan lokal mandiri, tanpa sinkronisasi cloud, tanpa akun staff, dan menampilkan watermark "Dicetak dengan MejaNota" pada struk.',
       ],
     },
     {
@@ -107,7 +107,7 @@ export const KETENTUAN_LAYANAN: LegalDocumentConfig = {
       isi: [
         'Akun Reguler (Rp99.500/tahun) aktif selama 12 bulan untuk aplikasi PWA HP & Tablet (tidak termasuk akses browser web/desktop). Mencakup sinkronisasi cloud otomatis, hingga 1 akun staff dengan PIN, hapus watermark struk, serta custom nama dan logo toko.',
         'Akun Bisnis (Rp349.000/tahun) aktif selama 12 bulan dengan akses penuh browser web dan PWA Desktop maupun mobile/tablet, sinkronisasi cloud otomatis, hingga 9 akun staff dengan PIN, dashboard monitoring owner, serta custom header dan background logo Login Page.',
-        'Apabila masa berlaku Akun Reguler atau Akun Bisnis berakhir tanpa diperpanjang, akun otomatis kembali ke Akun Gratis (tetap dapat bertransaksi offline di HP/Tablet). Database di cloud dan akun staff tidak dihapus/hilang, hanya tidak dapat diakses sementara hingga paket diperpanjang.',
+        'Apabila masa berlaku Akun Reguler atau Akun Bisnis berakhir tanpa diperpanjang, akun otomatis kembali ke Akun Gratis (tetap dapat bertransaksi lancar di HP/Tablet). Database di cloud dan akun staff tidak dihapus/hilang, hanya tidak dapat diakses sementara hingga paket diperpanjang.',
       ],
     },
     {

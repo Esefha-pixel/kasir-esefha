@@ -175,14 +175,14 @@ export const WebAccountPortalPage: React.FC<WebAccountPortalPageProps> = ({
                 {isExpired ? (
                   <>
                     Masa aktif <strong className="font-semibold text-[#0B1D39]">{expiredLabel}</strong> Anda sudah habis, sehingga akun kembali ke{' '}
-                    <strong className="font-semibold text-[#0B1D39]">Akun Gratis</strong> (tetap bisa kasir offline di HP &amp; Tablet). Database cloud dan akun staff Anda{' '}
+                    <strong className="font-semibold text-[#0B1D39]">Akun Gratis</strong> (tetap bisa kasir lancar di HP &amp; Tablet). Database cloud dan akun staff Anda{' '}
                     <strong className="font-semibold text-[#0B1D39]">tidak hilang</strong>, hanya tidak bisa diakses sementara hingga diperpanjang.
                   </>
                 ) : (
                   <>
                     Terima kasih telah masuk sebagai{' '}
                     <strong className="font-semibold text-[#0B1D39]">{activeTierLabel}</strong>. Aplikasi kasir untuk paket Anda berjalan penuh di{' '}
-                    <strong className="font-semibold text-[#0B1D39]">HP &amp; Tablet</strong> (bisa offline tanpa kuota).
+                    <strong className="font-semibold text-[#0B1D39]">HP &amp; Tablet</strong> (tetap lancar meski sinyal hilang atau Wi-Fi mati).
                   </>
                 )}
               </p>
