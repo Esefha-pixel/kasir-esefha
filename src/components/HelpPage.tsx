@@ -24,7 +24,7 @@ const HELP_TOPICS: Array<{
       'Ketuk bar total di bagian bawah untuk membuka struk pembayaran. Isi diskon jika ada, pilih metode bayar (Tunai, Transfer, atau QRIS), lalu masukkan uang diterima untuk pembayaran tunai.',
       'Ketuk tombol Bayar untuk menyimpan transaksi dan mencetak atau membagikan struk ke WhatsApp.',
     ],
-    tip: 'Semua transaksi tersimpan di perangkat dan tetap berjalan lancar walau tanpa internet.',
+    tip: 'Semua transaksi tersimpan aman di perangkat dan kasir tetap berjalan lancar saat koneksi internet terputus.',
   },
   {
     key: 'produk',
