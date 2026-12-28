@@ -160,8 +160,8 @@ export const LANDING_FAQ = [
     a: 'Ya. Akun Gratis Rp0 tanpa batas produk maupun transaksi dan aktif selama aplikasi PWA MejaNota tersedia. Anda cukup memasang aplikasi di HP atau Tablet dan masuk dengan akun Google.',
   },
   {
-    q: 'Apakah MejaNota bisa dipakai tanpa internet (offline)?',
-    a: 'Bisa. MejaNota dirancang tangguh (offline-ready): kasir tetap berjalan normal mencatat transaksi dan cetak struk saat koneksi internet terputus atau tidak stabil. Begitu perangkat tersambung internet kembali, pembaruan aplikasi otomatis berjalan.',
+    q: 'Apakah MejaNota tetap bisa dipakai saat koneksi internet terputus?',
+    a: 'Bisa. MejaNota dirancang aman saat gangguan koneksi: kasir tetap berjalan normal mencatat transaksi dan cetak struk saat koneksi internet terputus atau tidak stabil. Begitu perangkat tersambung internet kembali, pembaruan aplikasi dan sinkronisasi otomatis berjalan.',
   },
   {
     q: 'Bisa pilih paket bulanan atau harus langsung tahunan?',

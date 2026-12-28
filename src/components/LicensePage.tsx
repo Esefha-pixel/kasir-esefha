@@ -368,7 +368,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
         >
           <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
-            Kamu sedang offline. Pemesanan dan pengecekan status akun butuh koneksi internet.
+            Koneksi internet terputus. Pemesanan dan pengecekan status akun butuh koneksi internet.
           </span>
         </div>
       )}

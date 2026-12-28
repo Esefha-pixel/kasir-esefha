@@ -1118,7 +1118,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3 py-2 text-xs font-medium flex items-center gap-2"
             >
               <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Kamu sedang offline. Pengiriman permintaan butuh internet.</span>
+              <span>Koneksi internet terputus. Pengiriman permintaan butuh koneksi internet.</span>
             </div>
           )}
 
@@ -2810,7 +2810,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                   ? 'Bisnis habis · Akun Gratis'
                                   : tierExpiredFrom === 'reguler'
                                     ? 'Reguler habis · Akun Gratis'
-                                    : 'Akun Gratis (Offline)'}
+                                    : 'Akun Gratis (Lokal)'}
                         </span>
                       </div>
                       {!isStaffSession && Boolean(firebaseUser?.emailVerified) && isAdminUser && (
@@ -2929,11 +2929,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 <p className="text-xs font-bold text-ink break-words">
                                   {alert.label}
                                 </p>
-                                {alert.detailCode && (
-                                  <span className="font-kasir-num text-[11px] font-semibold text-warn-fg bg-warn-bg border border-warn-line/70 px-1.5 py-0.5 rounded">
-                                    Kode: {alert.detailCode}
-                                  </span>
-                                )}
                               </div>
                               {alert.txMeta && (
                                 <p className="font-kasir-num text-[11px] text-ink/80">
@@ -2985,7 +2980,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 ) : (
                                   <>
                                     <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                                    <span>Salin Info</span>
+                                    <span>Salin Info Bantuan</span>
                                   </>
                                 )}
                               </button>

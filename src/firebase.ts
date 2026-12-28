@@ -6,7 +6,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import {doc, getDocFromServer, getFirestore, initializeFirestore} from 'firebase/firestore';
+import {getFirestore, initializeFirestore} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
@@ -40,25 +40,6 @@ export const db = (() => {
   }
 })();
 export const auth = getAuth(app);
-
-let hasTestedConnection = false;
-async function testConnection(): Promise<void> {
-  if (hasTestedConnection || typeof window === 'undefined') return;
-  hasTestedConnection = true;
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (
-      import.meta.env.DEV &&
-      error instanceof Error &&
-      error.message.includes('the client is offline')
-    ) {
-      console.warn('Firestore offline connection check:', error.message);
-    }
-  }
-}
-void testConnection();
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({prompt: 'select_account'});
