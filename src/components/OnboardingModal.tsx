@@ -3,6 +3,7 @@ import {
   ImagePlus,
   MapPin,
   MessageCircle,
+  Move,
   Package,
   Plus,
   Store,
@@ -18,8 +19,9 @@ import {
 } from '../config/jenisUsaha';
 import {type StoreSettings} from '../db/indexedDb';
 import {THEMES, type ThemeId} from '../themes';
-import {resizeLogoFile} from '../utils/image';
+import {readLogoFileAsDataUrl} from '../utils/image';
 import {BrandLogo} from './BrandLogo';
+import {LogoCropModal} from './LogoCropModal';
 
 interface OnboardingModalProps {
   settings: StoreSettings;
@@ -56,6 +58,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [whatsapp, setWhatsapp] = useState(settings.whatsapp || '');
   const [alamat, setAlamat] = useState(settings.alamat || '');
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.logoDataUrl);
+  const [pendingLogoSrc, setPendingLogoSrc] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -68,8 +71,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
     setLogoError(null);
     try {
-      const resized = await resizeLogoFile(file);
-      setLogoDataUrl(resized);
+      const dataUrl = await readLogoFileAsDataUrl(file);
+      setPendingLogoSrc(dataUrl);
     } catch (err) {
       setLogoError(err instanceof Error ? err.message : 'Gagal memuat gambar logo.');
     }
@@ -279,14 +282,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       <span>{logoDataUrl ? 'Ganti Logo' : 'Pilih Logo'}</span>
                     </button>
                     {logoDataUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setLogoDataUrl(null)}
-                        className="min-h-[42px] rounded-xl inline-flex items-center gap-1 bg-danger-bg border border-danger-line text-danger-fg px-3 py-2 text-xs font-semibold cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Hapus</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setPendingLogoSrc(logoDataUrl)}
+                          className="min-h-[42px] rounded-xl inline-flex items-center gap-1 bg-surface-subtle border border-line text-ink px-3 py-2 text-xs font-semibold hover:border-accent/50 cursor-pointer"
+                        >
+                          <Move className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Atur</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setLogoDataUrl(null)}
+                          className="min-h-[42px] rounded-xl inline-flex items-center gap-1 bg-danger-bg border border-danger-line text-danger-fg px-3 py-2 text-xs font-semibold cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Hapus</span>
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -399,6 +412,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           )}
         </div>
       </div>
+
+      <LogoCropModal
+        isOpen={Boolean(pendingLogoSrc)}
+        imageSrc={pendingLogoSrc}
+        onCancel={() => setPendingLogoSrc(null)}
+        onConfirm={(croppedDataUrl) => {
+          setLogoDataUrl(croppedDataUrl);
+          setPendingLogoSrc(null);
+        }}
+      />
     </div>
   );
 };

@@ -22,6 +22,7 @@ import {
   MessageCircle,
   Monitor,
   Moon,
+  Move,
   Package,
   Phone,
   RefreshCw,
@@ -63,9 +64,9 @@ import {
 import {formatDateTimeId, formatRupiah} from '../utils/format';
 import {loadOpex, saveOpex, totalOpexBulanan} from '../utils/opexAndExport';
 import {
+  readLogoFileAsDataUrl,
   resizeHeaderBannerFile,
   resizeLoginBgFile,
-  resizeLogoFile,
 } from '../utils/image';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {recordBackupCompleted} from '../utils/storagePersistence';
@@ -97,6 +98,7 @@ import {CustomersPage} from './CustomersPage';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
+import {LogoCropModal} from './LogoCropModal';
 import {AdaptivePanel, CompactDialog} from './SurfaceLayer';
 import {PWAInstallButton} from './PWAInstallButton';
 import {ReceiptSettingsPage} from './ReceiptSettingsPage';
@@ -324,6 +326,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [deleteModalBackupDone, setDeleteModalBackupDone] = useState(false);
   const [deleteRequestSent, setDeleteRequestSent] = useState(false);
   const [displayStyleResetDone, setDisplayStyleResetDone] = useState(false);
+  const [pendingLogoSrc, setPendingLogoSrc] = useState<string | null>(null);
+  const [isSavingLogo, setIsSavingLogo] = useState(false);
 
   const isOnline = useOnlineStatus();
 
@@ -528,15 +532,28 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
     try {
       setStatusMessage(null);
-      const resized = await resizeLogoFile(file);
-      setLogoDataUrl(resized);
-      const res = await onSaveProfile({logoDataUrl: resized});
-      handleSaveCloudFeedback(res);
+      const dataUrl = await readLogoFileAsDataUrl(file);
+      setPendingLogoSrc(dataUrl);
     } catch (err) {
       setStatusMessage({
         type: 'error',
         text: err instanceof Error ? err.message : 'Gagal memuat logo.',
       });
+    }
+  };
+
+  const handleConfirmCroppedLogo = async (croppedDataUrl: string) => {
+    setIsSavingLogo(true);
+    setStatusMessage(null);
+    try {
+      const res = await onSaveProfile({logoDataUrl: croppedDataUrl});
+      setLogoDataUrl(croppedDataUrl);
+      handleSaveCloudFeedback(res);
+      setPendingLogoSrc(null);
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Gagal menyimpan logo.');
+    } finally {
+      setIsSavingLogo(false);
     }
   };
 
@@ -1794,14 +1811,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   : 'Penggantian logo toko (termasuk di Login Page PWA) tersedia mulai Akun Reguler.'}
               </p>
               {canCustomLogo && !isStaffSession && logoDataUrl && (
-                <button
-                  type="button"
-                  onClick={handleRemoveLogo}
-                  className="ui-btn rounded-xl inline-flex items-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line px-3 py-1 text-xs font-bold hover:opacity-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                >
-                  <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Hapus Logo</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPendingLogoSrc(logoDataUrl)}
+                    className="ui-btn rounded-xl inline-flex items-center gap-1.5 bg-surface-subtle text-ink border border-line px-3 py-1 text-xs font-bold hover:border-accent/50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <Move className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Atur Posisi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRemoveLogo}
+                    className="ui-btn rounded-xl inline-flex items-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line px-3 py-1 text-xs font-bold hover:opacity-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Hapus Logo</span>
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -3373,6 +3400,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       >
         {pendingResetNode}
       </CompactDialog>
+
+      <LogoCropModal
+        isOpen={Boolean(pendingLogoSrc)}
+        imageSrc={pendingLogoSrc}
+        busy={isSavingLogo}
+        onCancel={() => {
+          if (!isSavingLogo) setPendingLogoSrc(null);
+        }}
+        onConfirm={handleConfirmCroppedLogo}
+      />
 
       <footer className="pt-2 pb-4 text-center">
         <p className="text-sm font-medium text-muted">by Esefha Labs</p>
