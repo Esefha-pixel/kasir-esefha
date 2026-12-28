@@ -76,7 +76,9 @@ function markRecoveryAttempt(): void {
   }
 }
 
-async function pingSw(method: 'HEAD' | 'GET'): Promise<{ok: boolean; status: number}> {
+async function pingSw(
+  method: 'HEAD' | 'GET',
+): Promise<{ok: boolean; status: number; isJs: boolean; hasCt: boolean}> {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer =
     controller !== null
@@ -88,9 +90,15 @@ async function pingSw(method: 'HEAD' | 'GET'): Promise<{ok: boolean; status: num
       cache: 'no-store',
       signal: controller?.signal,
     });
-    return {ok: res.ok, status: res.status};
+    const ct = (res.headers?.get('content-type') || '').toLowerCase();
+    return {
+      ok: res.ok,
+      status: res.status,
+      hasCt: ct.length > 0,
+      isJs: ct.includes('javascript'),
+    };
   } catch {
-    return {ok: false, status: 0};
+    return {ok: false, status: 0, hasCt: false, isJs: false};
   } finally {
     if (timer !== null) {
       window.clearTimeout(timer);
@@ -106,10 +114,15 @@ async function isServerReachable(): Promise<boolean> {
     return false;
   }
   const headRes = await pingSw('HEAD');
-  if (headRes.ok) return true;
-  if (headRes.status === 405 || headRes.status === 403 || headRes.status === 0) {
+  if (headRes.ok && headRes.isJs) return true;
+  if (
+    headRes.status === 405 ||
+    headRes.status === 403 ||
+    headRes.status === 0 ||
+    (headRes.ok && !headRes.hasCt)
+  ) {
     const getRes = await pingSw('GET');
-    return getRes.ok;
+    return Boolean(getRes.ok && getRes.isJs);
   }
   return false;
 }
@@ -128,12 +141,29 @@ function getCleanReloadInfo(): {url: string; hasLegacyParam: boolean} {
   }
 }
 
+function collectDocumentAssetUrls(): string[] {
+  try {
+    const nodes = document.querySelectorAll('script[src^="/assets/"], link[href^="/assets/"]');
+    const seen = new Set<string>();
+    nodes.forEach((node) => {
+      const url = node.getAttribute('src') || node.getAttribute('href') || '';
+      if (url && url.startsWith('/assets/')) {
+        seen.add(url);
+      }
+    });
+    return Array.from(seen);
+  } catch {
+    return [];
+  }
+}
+
 /**
- * Membersihkan Service Worker & Cache Storage dengan urutan aman dan timeout ketat:
- * 1) Pastikan server benar-benar dapat dijangkau (jangan hapus cache saat offline).
+ * Membersihkan Service Worker, Cache Storage, dan HTTP Disk Cache dengan urutan aman dan timeout ketat:
+ * 1) Pastikan server benar-benar dapat dijangkau dan mengembalikan JS asli (cegah captive portal).
  * 2) Unregister Service Worker LEBIH DAHULU (dibatasi timeout agar tidak pernah macet).
  * 3) Hapus Cache Storage (aset HTML/JS/CSS lama saja — IndexedDB & localStorage aman).
- * 4) Segarkan cache HTTP dokumen utama, lalu muat ulang secara bersih.
+ * 4) Bersihkan HTTP Disk Cache via Clear-Site-Data: "cache" (/api/clear-http-cache) + fetch cache: 'reload' untuk semua aset /assets/*.
+ * 5) Segarkan dokumen utama, lalu muat ulang secara bersih.
  */
 export async function performCleanAssetReload(options?: {
   force?: boolean;
@@ -181,7 +211,27 @@ export async function performCleanAssetReload(options?: {
 
     const {url: cleanUrl, hasLegacyParam} = getCleanReloadInfo();
     if (typeof fetch === 'function') {
-      await withTimeout(fetch(cleanUrl, {method: 'GET', cache: 'reload'}), STEP_TIMEOUT_MS, null);
+      const assetUrls = collectDocumentAssetUrls();
+      await withTimeout(
+        Promise.all([
+          withTimeout(
+            fetch('/api/clear-http-cache', {method: 'GET', cache: 'no-store'}),
+            2_500,
+            null,
+          ),
+          withTimeout(fetch(cleanUrl, {method: 'GET', cache: 'reload'}), STEP_TIMEOUT_MS, null),
+          ...assetUrls.map((assetUrl) =>
+            withTimeout(fetch(assetUrl, {method: 'GET', cache: 'reload'}), 2_500, null),
+          ),
+        ]),
+        STEP_TIMEOUT_MS,
+        null,
+      );
+      await withTimeout(
+        new Promise<void>((resolve) => window.setTimeout(resolve, 150)),
+        250,
+        undefined,
+      );
     }
 
     if (hasLegacyParam) {

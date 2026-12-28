@@ -22,15 +22,14 @@
     <meta name="apple-mobile-web-app-title" content="MejaNota" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180x180.png" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
-  </head>
-  <body>
-    <div id="root"></div>
     <script>
       (function () {
         var RECOVERY_KEY = 'mejanota_last_asset_recovery_at';
         var shown = false;
         var recoveryInFlight = false;
         var lastReason = '';
+        var pendingRender = false;
+        var pendingOffline = false;
 
         function withTimeout(promise, ms, fallbackValue) {
           return new Promise(function (resolve) {
@@ -106,6 +105,24 @@
           }
         }
 
+        function collectDocumentAssetUrls() {
+          try {
+            var nodes = document.querySelectorAll('script[src^="/assets/"], link[href^="/assets/"]');
+            var seen = {};
+            var list = [];
+            for (var i = 0; i < nodes.length; i += 1) {
+              var u = nodes[i].getAttribute('src') || nodes[i].getAttribute('href') || '';
+              if (u && u.indexOf('/assets/') === 0 && !seen[u]) {
+                seen[u] = true;
+                list.push(u);
+              }
+            }
+            return list;
+          } catch (_) {
+            return [];
+          }
+        }
+
         function checkReachable() {
           if (!navigator.onLine || typeof fetch !== 'function') {
             return Promise.resolve(false);
@@ -118,19 +135,25 @@
               cache: 'no-store',
               signal: controller ? controller.signal : undefined
             }).then(function (res) {
-              return { ok: Boolean(res && res.ok), status: res ? res.status : 0 };
+              var ct = res && res.headers && res.headers.get ? (res.headers.get('content-type') || '').toLowerCase() : '';
+              return {
+                ok: Boolean(res && res.ok),
+                status: res ? res.status : 0,
+                hasCt: ct.length > 0,
+                isJs: ct.indexOf('javascript') !== -1
+              };
             }).catch(function () {
-              return { ok: false, status: 0 };
+              return { ok: false, status: 0, hasCt: false, isJs: false };
             }).finally(function () {
               if (timer !== null) window.clearTimeout(timer);
             });
           };
 
           return attempt('HEAD').then(function (headRes) {
-            if (headRes.ok) return true;
-            if (headRes.status === 405 || headRes.status === 403 || headRes.status === 0) {
+            if (headRes.ok && headRes.isJs) return true;
+            if (headRes.status === 405 || headRes.status === 403 || headRes.status === 0 || (headRes.ok && !headRes.hasCt)) {
               return attempt('GET').then(function (getRes) {
-                return getRes.ok;
+                return Boolean(getRes.ok && getRes.isJs);
               });
             }
             return false;
@@ -208,11 +231,17 @@
               );
             }).then(function () {
               if (typeof fetch !== 'function') return null;
-              return withTimeout(
-                fetch(getCleanUrl(), { method: 'GET', cache: 'reload' }),
-                3500,
-                null
-              );
+              var assetUrls = collectDocumentAssetUrls();
+              var tasks = [
+                withTimeout(fetch('/api/clear-http-cache', { method: 'GET', cache: 'no-store' }), 2500, null),
+                withTimeout(fetch(getCleanUrl(), { method: 'GET', cache: 'reload' }), 3500, null)
+              ];
+              for (var i = 0; i < assetUrls.length; i += 1) {
+                tasks.push(withTimeout(fetch(assetUrls[i], { method: 'GET', cache: 'reload' }), 2500, null));
+              }
+              return withTimeout(Promise.all(tasks), 4000, null).then(function () {
+                return withTimeout(new Promise(function (resolve) { window.setTimeout(resolve, 150); }), 250, null);
+              });
             }).then(function () {
               navigateFresh();
             });
@@ -225,10 +254,8 @@
           });
         }
 
-        function showRecoveryUI(isOffline) {
+        function renderRecoveryCard(root, isOffline) {
           if (window.__MEJANOTA_BOOTED__) return;
-          var root = document.getElementById('root');
-          if (!root) return;
           if (shown) {
             var existingTitle = root.querySelector('[data-recovery-title]');
             var existingNote = root.querySelector('[data-recovery-note]');
@@ -297,6 +324,26 @@
           root.appendChild(wrap);
         }
 
+        function showRecoveryUI(isOffline) {
+          if (window.__MEJANOTA_BOOTED__) return;
+          pendingOffline = Boolean(isOffline);
+          var root = document.getElementById('root');
+          if (!root) {
+            if (!pendingRender) {
+              pendingRender = true;
+              document.addEventListener('DOMContentLoaded', function () {
+                pendingRender = false;
+                var delayedRoot = document.getElementById('root');
+                if (delayedRoot && !window.__MEJANOTA_BOOTED__) {
+                  renderRecoveryCard(delayedRoot, pendingOffline);
+                }
+              }, { once: true });
+            }
+            return;
+          }
+          renderRecoveryCard(root, pendingOffline);
+        }
+
         window.addEventListener('error', function (event) {
           if (window.__MEJANOTA_BOOTED__) return;
           var target = event.target;
@@ -313,7 +360,8 @@
               (src.indexOf('/assets/') !== -1 || src.indexOf('/src/main') !== -1);
             if (isAppAsset) {
               var fileName = src.split('/').pop() || '';
-              setReason('ASSET_ERR', fileName);
+              var errCode = rel === 'stylesheet' ? 'CSS_ERR' : rel === 'modulepreload' ? 'PRELOAD_ERR' : 'ASSET_ERR';
+              setReason(errCode, fileName);
             }
           }
           var msg = String((event && event.message) || '');
@@ -368,6 +416,9 @@
         }, 12000);
       })();
     </script>
+  </head>
+  <body>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

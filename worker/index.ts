@@ -349,7 +349,7 @@ export default {
       const assetRes = await env.ASSETS.fetch(request);
       if (url.pathname.startsWith('/assets/')) {
         const contentType = (assetRes.headers.get('content-type') ?? '').toLowerCase();
-        if (contentType.includes('text/html')) {
+        if (!assetRes.ok || contentType.includes('text/html')) {
           return new Response('Asset not found', {
             status: 404,
             headers: {
@@ -369,6 +369,21 @@ export default {
 
     let isVerifiedAdminCaller = false;
     try {
+      // 0) GET/HEAD /api/clear-http-cache (hapus HTTP cache browser tanpa menyentuh IndexedDB/localStorage)
+      if (
+        url.pathname === '/api/clear-http-cache' &&
+        (request.method === 'GET' || request.method === 'HEAD')
+      ) {
+        const cacheHeaders = {
+          ...cors,
+          'Clear-Site-Data': '"cache"',
+        };
+        if (request.method === 'HEAD') {
+          return new Response(null, {status: 204, headers: cacheHeaders});
+        }
+        return jsonResponse({ok: true, cleared: 'cache'}, 200, cacheHeaders);
+      }
+
       // 1) POST /api/checkout
       if (url.pathname === '/api/checkout' && request.method === 'POST') {
         if (!env.MAYAR_API_KEY || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
