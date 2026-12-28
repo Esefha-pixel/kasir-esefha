@@ -138,7 +138,7 @@ interface CompactDialogProps {
 }
 
 const ICON_TONE_MAP: Record<NonNullable<CompactDialogProps['iconTone']>, string> = {
-  default: 'bg-accent-soft text-accent',
+  default: 'bg-surface-subtle text-ink',
   danger: 'bg-danger-bg text-danger-fg',
   warn: 'bg-warn-bg text-warn-fg',
   ok: 'bg-ok-bg text-ok-fg',
@@ -211,8 +211,8 @@ export const CompactDialog: React.FC<CompactDialogProps> = ({
         </div>
 
         <div
-          className={`shrink-0 flex items-start justify-between gap-2.5 px-4 border-b border-line/60 ${
-            isShortViewport ? 'pt-2 pb-2.5 sm:pt-3 sm:pb-2.5' : 'pt-2.5 sm:pt-4 pb-3'
+          className={`shrink-0 flex items-start justify-between gap-2 px-3.5 border-b border-line/60 ${
+            isShortViewport ? 'pt-1.5 pb-2 sm:pt-2.5 sm:pb-2' : 'pt-2 sm:pt-3 pb-2.5'
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
@@ -249,10 +249,10 @@ export const CompactDialog: React.FC<CompactDialogProps> = ({
 
         <div
           ref={scrollBodyRef}
-          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 ${
-            isShortViewport ? 'py-2.5 space-y-2.5' : 'py-3.5 space-y-3'
+          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 ${
+            isShortViewport ? 'py-2 space-y-2' : 'py-2.5 space-y-2.5'
           } ${
-            footer ? '' : 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4'
+            footer ? '' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-3.5'
           }`}
         >
           {children}
@@ -260,10 +260,10 @@ export const CompactDialog: React.FC<CompactDialogProps> = ({
 
         {footer && (
           <div
-            className={`shrink-0 border-t border-line/60 bg-surface px-4 ${
+            className={`shrink-0 border-t border-line/60 bg-surface px-3.5 ${
               isShortViewport
-                ? 'py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]'
-                : 'py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-3.5'
+                ? 'py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))]'
+                : 'py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] sm:pb-3'
             }`}
           >
             {footer}
@@ -349,8 +349,8 @@ export const AdaptivePanel: React.FC<AdaptivePanelProps> = ({
       >
         {!hideHeader && (
           <div
-            className={`shrink-0 bg-surface border-b border-line/60 px-3.5 min-[1024px]:px-5 ${
-              isShortViewport ? 'py-2 min-[1024px]:py-2.5' : 'py-2.5 min-[1024px]:py-3'
+            className={`shrink-0 bg-surface border-b border-line/60 px-3 min-[1024px]:px-4 ${
+              isShortViewport ? 'py-1.5 min-[1024px]:py-2' : 'py-2 min-[1024px]:py-2.5'
             }`}
           >
             <div className="w-full max-w-3xl mx-auto min-[1024px]:max-w-none flex items-center justify-between gap-2.5">
@@ -401,12 +401,12 @@ export const AdaptivePanel: React.FC<AdaptivePanelProps> = ({
 
         <div
           ref={scrollBodyRef}
-          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 min-[1024px]:px-5 ${
-            isShortViewport ? 'py-2.5' : 'py-3 min-[1024px]:py-4'
+          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 min-[1024px]:px-4 ${
+            isShortViewport ? 'py-2' : 'py-2.5 min-[1024px]:py-3'
           } ${
             footer
-              ? 'pb-4'
-              : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] min-[1024px]:pb-8'
+              ? 'pb-3'
+              : 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))] min-[1024px]:pb-6'
           }`}
         >
           <div className="w-full max-w-3xl mx-auto min-[1024px]:max-w-none ui-stack">
@@ -416,10 +416,10 @@ export const AdaptivePanel: React.FC<AdaptivePanelProps> = ({
 
         {footer && (
           <div
-            className={`shrink-0 border-t border-line/60 bg-surface px-3.5 min-[1024px]:px-5 ${
+            className={`shrink-0 border-t border-line/60 bg-surface px-3 min-[1024px]:px-4 ${
               isShortViewport
-                ? 'py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]'
-                : 'py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] min-[1024px]:py-3.5'
+                ? 'py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))]'
+                : 'py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] min-[1024px]:py-3'
             }`}
           >
             <div className="w-full max-w-3xl mx-auto min-[1024px]:max-w-none">

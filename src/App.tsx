@@ -12,6 +12,12 @@ import {
 } from 'lucide-react';
 import {EsefhaIcon} from './components/icons/EsefhaIcon';
 import type {EsefhaIconName} from './components/icons/EsefhaIconRegistry';
+import {
+  ESEFHA_ICON_ROLE_MAP,
+  ICON_TONE_CSS_VARS,
+  getEsefhaIconChipStyle,
+  getIconFgStyle,
+} from './utils/iconColors';
 import {onAuthStateChanged, type User} from 'firebase/auth';
 import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
 import {BerandaPage} from './components/BerandaPage';
@@ -2511,31 +2517,33 @@ export default function App() {
         }`}
       >
         <div
-          className={`h-[64px] border-b border-line/60 flex items-center shrink-0 ${
-            isSidebarCollapsed ? 'justify-center px-2' : 'px-4 gap-2.5'
+          className={`h-[84px] border-b border-line/60 flex items-center shrink-0 ${
+            isSidebarCollapsed ? 'justify-center px-2' : 'px-3.5 gap-2.5'
           }`}
         >
           {isSidebarCollapsed ? (
             <div
-              className="w-9 h-9 rounded-xl bg-header-chip text-accent flex items-center justify-center shrink-0 font-extrabold text-base select-none"
+              className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 font-extrabold text-xl select-none"
+              style={getEsefhaIconChipStyle('beranda')}
               aria-hidden="true"
             >
               M
             </div>
           ) : (
-            <BrandLogo className="h-9 w-auto object-contain object-left" />
+            <BrandLogo className="h-12 w-auto object-contain object-left" />
           )}
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5" aria-label="Navigasi samping">
+        <nav className="flex-1 overflow-y-auto px-2 py-2 space-y-1" aria-label="Navigasi samping">
           {visibleNavItems.map((item) => {
             const isActive = activeTab === item.key;
             const isKasir = item.key === 'kasir';
+            const roleVars = ICON_TONE_CSS_VARS[ESEFHA_ICON_ROLE_MAP[item.iconName]];
 
             const buttonStyleClass = isActive
               ? isKasir
                 ? 'bg-accent text-accent-fg font-bold shadow-[0_6px_14px_-6px_color-mix(in_srgb,var(--color-accent)_55%,transparent)]'
-                : 'bg-accent-soft text-accent font-bold'
+                : 'font-bold'
               : 'text-muted hover:text-ink hover:bg-surface-subtle font-semibold';
 
             return (
@@ -2546,17 +2554,20 @@ export default function App() {
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={isSidebarCollapsed ? item.label : undefined}
                 title={isSidebarCollapsed ? item.label : undefined}
-                className={`w-full ui-btn min-h-[46px] rounded-xl flex items-center transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                  isSidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5 text-left'
+                style={
+                  isActive && !isKasir
+                    ? {backgroundColor: roleVars.bg, color: roleVars.fg}
+                    : undefined
+                }
+                className={`w-full ui-btn min-h-[42px] rounded-xl flex items-center transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  isSidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3 text-left'
                 } ${buttonStyleClass}`}
               >
                 <EsefhaIcon
                   name={item.iconName}
                   variant={isActive ? 'active' : 'inactive'}
                   size={20}
-                  secondaryColor={
-                    isActive && !isKasir ? 'var(--color-accent-secondary)' : undefined
-                  }
+                  colorMode={isActive && isKasir ? 'inherit' : 'semantic'}
                   className="w-5 h-5 shrink-0"
                   aria-hidden={true}
                 />
@@ -2570,15 +2581,15 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-2.5 border-t border-line/60 shrink-0 space-y-1.5">
+        <div className="p-2 border-t border-line/60 shrink-0 space-y-1">
           <button
             type="button"
             onClick={toggleSidebarCollapsed}
             aria-expanded={!isSidebarCollapsed}
             aria-label={isSidebarCollapsed ? 'Luaskan menu samping' : 'Ciutkan menu samping'}
             title={isSidebarCollapsed ? 'Luaskan menu samping' : 'Ciutkan menu samping'}
-            className={`w-full min-h-[44px] rounded-xl flex items-center text-muted hover:text-ink hover:bg-surface-subtle transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-              isSidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3.5 text-left'
+            className={`w-full min-h-[40px] rounded-xl flex items-center text-muted hover:text-ink hover:bg-surface-subtle transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              isSidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3 text-left'
             }`}
           >
             {isSidebarCollapsed ? (
@@ -2593,7 +2604,7 @@ export default function App() {
             )}
           </button>
           {!isSidebarCollapsed && (
-            <p className="px-3.5 pb-1 text-xs text-muted truncate">
+            <p className="px-3 pb-0.5 text-xs text-muted truncate">
               MejaNota &middot; Esefha Labs
             </p>
           )}
@@ -2624,17 +2635,22 @@ export default function App() {
         )}
 
         <div
-          className={`relative z-10 ${containerWidthClass} mx-auto px-3 sm:px-5 h-14 sm:h-[56px] flex items-center justify-between gap-2`}
+          className={`relative z-10 ${containerWidthClass} mx-auto px-2.5 sm:px-4 h-[82px] sm:h-[84px] flex items-center justify-between gap-2`}
         >
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div
-              className={`w-9 h-9 rounded-xl flex items-center justify-center overflow-hidden shrink-0 ${
+              className={`w-[72px] h-[72px] rounded-2xl flex items-center justify-center overflow-hidden shrink-0 ${
                 settings.logoDataUrl
-                  ? 'bg-surface p-1'
+                  ? 'bg-surface p-0.5'
                   : hasCustomHeaderBanner
                     ? 'bg-white/15 text-white'
-                    : 'bg-header-chip text-accent'
+                    : 'bg-surface-subtle'
               }`}
+              style={
+                !settings.logoDataUrl && !hasCustomHeaderBanner
+                  ? getIconFgStyle('azure')
+                  : undefined
+              }
             >
               {settings.logoDataUrl ? (
                 <img
@@ -2644,12 +2660,12 @@ export default function App() {
                   className="w-full h-full object-contain"
                 />
               ) : (
-                <Store className="w-5 h-5 sm:w-5 sm:h-5" aria-hidden="true" />
+                <Store className="w-8 h-8" aria-hidden="true" />
               )}
             </div>
             <div className="min-w-0 flex-1">
               <h1
-                className={`text-base font-bold tracking-tight truncate leading-tight ${
+                className={`text-base sm:text-lg font-bold tracking-tight truncate leading-tight ${
                   hasCustomHeaderBanner ? 'text-white' : 'text-header-fg'
                 }`}
               >
@@ -2657,7 +2673,7 @@ export default function App() {
               </h1>
               {(firebaseUser || isFreeMode) && (
                 <p
-                  className={`text-xs font-medium truncate ${
+                  className={`text-xs font-medium truncate mt-0.5 ${
                     hasCustomHeaderBanner ? 'text-white/85' : 'text-muted'
                   }`}
                 >
@@ -2722,6 +2738,11 @@ export default function App() {
                   name="monitoring"
                   variant={activeTab === 'monitoring' ? 'active' : 'inactive'}
                   size={16}
+                  colorMode={
+                    activeTab === 'monitoring' || hasCustomHeaderBanner
+                      ? 'inherit'
+                      : 'semantic'
+                  }
                   className="w-4 h-4 shrink-0"
                   aria-hidden={true}
                 />
@@ -2737,10 +2758,14 @@ export default function App() {
                 className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   hasCustomHeaderBanner
                     ? 'text-white/90 hover:bg-white/15'
-                    : 'text-muted hover:text-ink hover:bg-surface-subtle'
+                    : 'text-ink hover:bg-surface-subtle'
                 }`}
               >
-                <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <LogOut
+                  className="w-4 h-4 shrink-0"
+                  style={hasCustomHeaderBanner ? undefined : getIconFgStyle('indigo')}
+                  aria-hidden="true"
+                />
                 <span className="hidden md:inline">Ganti Shift</span>
               </button>
             ) : (
@@ -2752,10 +2777,14 @@ export default function App() {
                   className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     hasCustomHeaderBanner
                       ? 'text-white/90 hover:bg-white/15'
-                      : 'text-muted hover:text-danger-fg hover:bg-danger-bg/60'
+                      : 'text-ink hover:text-danger-fg hover:bg-danger-bg/60'
                   }`}
                 >
-                  <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <LogOut
+                    className="w-4 h-4 shrink-0"
+                    style={hasCustomHeaderBanner ? undefined : getIconFgStyle('rose')}
+                    aria-hidden="true"
+                  />
                   <span className="hidden md:inline">Keluar</span>
                 </button>
               )
@@ -2768,13 +2797,14 @@ export default function App() {
               className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl px-2 sm:px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 hasCustomHeaderBanner
                   ? 'text-white/90 hover:bg-white/15'
-                  : 'text-muted hover:text-ink hover:bg-surface-subtle'
+                  : 'text-ink hover:bg-surface-subtle'
               }`}
             >
               <EsefhaIcon
                 name="bantuan"
                 variant="active"
                 size={16}
+                colorMode={hasCustomHeaderBanner ? 'inherit' : 'semantic'}
                 className="w-4 h-4 shrink-0"
                 aria-hidden={true}
               />
@@ -2785,10 +2815,10 @@ export default function App() {
       </header>
 
       <main
-        className={`flex-1 w-full ${containerWidthClass} mx-auto px-3 sm:px-5 ui-stack ${
+        className={`flex-1 w-full ${containerWidthClass} mx-auto px-2.5 sm:px-4 ui-stack ${
           activeTab === 'kasir'
-            ? 'pt-2 pb-20 min-[1024px]:pt-4 min-[1024px]:pb-5'
-            : 'pt-2.5 pb-20 min-[1024px]:pt-4 min-[1024px]:pb-6'
+            ? 'pt-1.5 pb-[4.5rem] min-[1024px]:pt-2.5 min-[1024px]:pb-4'
+            : 'pt-2 pb-[4.5rem] min-[1024px]:pt-3 min-[1024px]:pb-4'
         }`}
       >
         {needRefresh && (
@@ -3304,6 +3334,7 @@ export default function App() {
             name="kasir"
             variant="active"
             size={20}
+            colorMode="inherit"
             className="w-5 h-5 shrink-0"
             aria-hidden={true}
           />
@@ -3325,10 +3356,11 @@ export default function App() {
         aria-label={`Menu utama (${activeNav.label})`}
         className="min-[1024px]:hidden fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line/70 pb-safe transition-colors duration-150"
       >
-        <div className="max-w-4xl mx-auto grid grid-cols-5 h-16 items-stretch">
+        <div className="max-w-4xl mx-auto grid grid-cols-5 h-14 items-stretch">
           {visibleNavItems.map((item) => {
             const isActive = activeTab === item.key;
             const isKasir = item.key === 'kasir';
+            const roleVars = ICON_TONE_CSS_VARS[ESEFHA_ICON_ROLE_MAP[item.iconName]];
 
             return (
               <button
@@ -3336,39 +3368,44 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab(item.key)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative h-16 min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
+                style={
                   isActive
-                    ? 'text-accent font-bold'
+                    ? {color: isKasir ? 'var(--accent)' : roleVars.fg}
+                    : undefined
+                }
+                className={`relative h-14 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
+                  isActive
+                    ? 'font-bold'
                     : isKasir
-                      ? 'text-ink font-semibold hover:text-accent'
+                      ? 'text-ink font-semibold'
                       : 'text-muted hover:text-ink font-medium'
                 }`}
               >
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-b-full bg-accent"
+                    style={{backgroundColor: isKasir ? 'var(--accent)' : roleVars.fg}}
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-b-full"
                   />
                 )}
                 <span
-                  className={`flex items-center justify-center w-11 h-7 rounded-xl transition-colors duration-150 ${
-                    isKasir
-                      ? isActive
-                        ? 'bg-accent text-accent-fg'
-                        : 'bg-accent-soft text-accent'
-                      : isActive
-                        ? 'bg-accent-soft text-accent'
-                        : 'text-muted'
+                  style={
+                    isKasir && !isActive
+                      ? {backgroundColor: roleVars.bg}
+                      : !isKasir && isActive
+                        ? getEsefhaIconChipStyle(item.iconName)
+                        : undefined
+                  }
+                  className={`flex items-center justify-center w-10 h-6 rounded-xl transition-colors duration-150 ${
+                    isKasir && isActive ? 'bg-accent text-accent-fg' : ''
                   }`}
                 >
                   <EsefhaIcon
                     name={item.iconName}
                     variant={isActive ? 'active' : 'inactive'}
-                    size={20}
-                    secondaryColor={
-                      isActive && !isKasir ? 'var(--color-accent-secondary)' : undefined
-                    }
-                    className="w-5 h-5"
+                    size={19}
+                    colorMode={isKasir && isActive ? 'inherit' : 'semantic'}
+                    className="w-[19px] h-[19px]"
                     aria-hidden={true}
                   />
                 </span>

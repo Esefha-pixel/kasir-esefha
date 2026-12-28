@@ -63,6 +63,12 @@ import {
   type ValidatedBackupPreview,
 } from '../utils/backup';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
+import {
+  getEsefhaIconChipStyle,
+  getIconChipStyle,
+  getIconFgStyle,
+  type IconColorRole,
+} from '../utils/iconColors';
 import {loadOpex, saveOpex, totalOpexBulanan} from '../utils/opexAndExport';
 import {
   readLogoFileAsDataUrl,
@@ -1379,24 +1385,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     label: string;
     value?: string;
     iconName?: EsefhaIconName;
+    iconTone?: IconColorRole;
     icon?: React.ComponentType<{className?: string}>;
     danger?: boolean;
     onClick: () => void;
   }) => {
     const FallbackIcon = item.icon;
+    const chipStyle = item.danger
+      ? undefined
+      : item.iconName
+        ? getEsefhaIconChipStyle(item.iconName)
+        : item.iconTone
+          ? getIconChipStyle(item.iconTone)
+          : getIconChipStyle('indigo');
+
     return (
       <button
         key={item.key}
         type="button"
         onClick={item.onClick}
-        className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-surface-subtle/70 active:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-surface-subtle/70 active:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <span
+            style={chipStyle}
             className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-              item.danger
-                ? 'bg-danger-bg text-danger-fg'
-                : 'bg-accent-soft/75 text-accent-soft-fg'
+              item.danger ? 'bg-danger-bg text-danger-fg' : ''
             }`}
             aria-hidden="true"
           >
@@ -1420,7 +1434,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             {item.label}
           </span>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           {item.value && (
             <span
               className={`text-xs font-medium truncate max-w-[130px] ${
@@ -1442,7 +1456,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     <div key={activeSection ?? 'menu'} className="font-kasir ui-stack animate-module-transition">
       {activeSection === null ? (
         <>
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <p className="px-1 text-xs font-semibold text-muted">
               Operasional Harian
             </p>
@@ -1509,6 +1523,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   : isStaffSession
                     ? 'Khusus Owner'
                     : 'Piutang & Tagih WA',
+                iconTone: 'rose',
                 icon: BookOpen,
                 onClick: () => setShowKasbonModal(true),
               })}
@@ -1517,6 +1532,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   key: 'operasional',
                   label: 'Biaya Operasional Bulanan',
                   value: currentOpexTotal > 0 ? formatRupiah(currentOpexTotal) : 'Belum diisi',
+                  iconTone: 'emerald',
                   icon: Calculator,
                   onClick: () => {
                     setOpexFeedback(null);
@@ -1527,7 +1543,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <p className="px-1 text-xs font-semibold text-muted">
               Profil &amp; Struk Toko
             </p>
@@ -1554,7 +1570,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <p className="px-1 text-xs font-semibold text-muted">
               Tampilan Aplikasi
             </p>
@@ -1584,7 +1600,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
 
           {(!isStaffSession || (isAdminUser && onOpenAdmin) || onSwitchCashier || (isStaffSession && hasCloudAccess && onDeltaSyncNow)) && (
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <p className="px-1 text-xs font-semibold text-muted">
                 Akun &amp; Tim
               </p>
@@ -1630,6 +1646,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     renderMenuRow({
                       key: 'admin',
                       label: 'Dashboard Admin',
+                      iconTone: 'indigo',
                       icon: ShieldCheck,
                       onClick: onOpenAdmin,
                     })}
@@ -1638,6 +1655,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       key: 'switch_cashier',
                       label: 'Ganti Sesi Kasir',
                       value: activeCashier?.staffName || undefined,
+                      iconTone: 'amber',
                       icon: LogOut,
                       onClick: onSwitchCashier,
                     })}
@@ -1695,7 +1713,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           )}
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <p className="px-1 text-xs font-semibold text-muted">
               Data &amp; Keamanan
             </p>
@@ -1735,7 +1753,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <p className="px-1 text-xs font-semibold text-muted">
               Informasi
             </p>
@@ -1776,34 +1794,34 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {activeSection === 'profil' && (
       <section className="bg-profile rounded-2xl overflow-hidden">
-        <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-1.5">
+        <div className="px-3.5 sm:px-4 pt-3 sm:pt-3.5 pb-1">
           <h2 className="text-base font-bold tracking-tight text-ink">Profil Usaha</h2>
-          <p className="mt-1 text-xs sm:text-sm text-muted leading-relaxed">
+          <p className="mt-0.5 text-xs sm:text-sm text-muted leading-relaxed">
             {hasCloudAccess
               ? 'Data usaha disimpan di perangkat ini dan disinkronkan otomatis ke cloud.'
               : 'Data usaha disimpan mandiri di perangkat ini (Akun Gratis). Buat cadangan JSON berkala agar aman.'}
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-5 pt-3 space-y-4">
-          <div className="flex flex-wrap items-center gap-3.5">
+        <form onSubmit={handleSubmit} noValidate className="p-3.5 sm:p-4 pt-2.5 space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => canCustomLogo && !isStaffSession && fileInputRef.current?.click()}
                 disabled={!canCustomLogo || isStaffSession}
                 aria-label={logoDataUrl ? 'Pratinjau logo usaha' : 'Logo usaha'}
-                className="w-18 h-18 rounded-full bg-surface ring-2 ring-accent/25 flex items-center justify-center overflow-hidden cursor-pointer disabled:cursor-not-allowed disabled:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="w-[72px] h-[72px] rounded-2xl bg-surface ring-1 ring-line/60 flex items-center justify-center overflow-hidden cursor-pointer disabled:cursor-not-allowed disabled:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 {logoDataUrl ? (
                   <img
                     src={logoDataUrl}
                     alt="Pratinjau logo usaha"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain p-1.5"
+                    className="w-full h-full object-contain p-0.5 rounded-2xl"
                   />
                 ) : (
-                  <Store className="w-7 h-7 text-accent" aria-hidden="true" />
+                  <Store className="w-8 h-8" style={getIconFgStyle('azure')} aria-hidden="true" />
                 )}
               </button>
 
@@ -2575,7 +2593,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <div className="border-t border-line/60 pt-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold text-muted flex items-center gap-1.5">
-                <Type className="w-3.5 h-3.5" aria-hidden="true" />
+                <Type className="w-3.5 h-3.5" style={getIconFgStyle('indigo')} aria-hidden="true" />
                 <span>Ukuran huruf</span>
               </p>
               <div className="flex items-center gap-2 text-xs text-muted">
@@ -2688,7 +2706,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {activeSection === 'cadangan' && (
       <section className="bg-surface rounded-2xl overflow-hidden">
-        <div className="px-4 py-3.5 border-b border-line/60">
+        <div className="px-3.5 py-2.5 border-b border-line/60">
           <h2 className="text-sm font-bold text-ink">Cadangan Data</h2>
           <p className="mt-0.5 text-xs text-muted">
             Simpan seluruh data usaha (pengaturan, logo, tema, produk, dan transaksi) ke satu file
@@ -2705,13 +2723,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           aria-label="Pilih file backup JSON untuk dipulihkan"
         />
 
-        <div className="p-4 space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="p-3.5 space-y-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               type="button"
               onClick={handleBackupDownload}
               disabled={isBackingUp || isRestoring}
-              className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="min-h-[44px] rounded-xl flex items-center justify-center gap-2 bg-accent text-accent-fg px-3.5 py-2 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{isBackingUp ? 'Menyiapkan...' : 'Backup Data'}</span>
@@ -2721,9 +2739,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               type="button"
               onClick={() => restoreInputRef.current?.click()}
               disabled={isBackingUp || isRestoring}
-              className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle hover:bg-accent-soft/45 text-ink px-4 py-2.5 text-sm font-bold transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="min-h-[44px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle hover:bg-accent-soft/45 text-ink px-3.5 py-2 text-sm font-bold transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
-              <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <Upload className="w-4 h-4 shrink-0" style={getIconFgStyle('teal')} aria-hidden="true" />
               <span>Pulihkan Data</span>
             </button>
           </div>
@@ -2732,7 +2750,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <p
               role="status"
               aria-live="polite"
-              className={`rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+              className={`rounded-xl px-3 py-2 text-sm font-medium ${
                 backupStatus.type === 'ok'
                   ? 'bg-ok-bg text-ok-fg'
                   : 'bg-danger-bg text-danger-fg'
@@ -2747,7 +2765,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {activeSection === 'akun' && !isStaffSession && (
         <section id="cloud-login-section" ref={loginSectionRef} className="bg-surface rounded-2xl overflow-hidden">
-          <div className="px-4 py-3.5 border-b border-line/60 flex items-center justify-between gap-2">
+          <div className="px-3.5 py-2.5 border-b border-line/60 flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-ink">
                 Sinkronisasi Cloud &amp; Akun
@@ -2757,10 +2775,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 untuk Akun Bisnis.
               </p>
             </div>
-            <Cloud className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+            <Cloud className="w-4 h-4 shrink-0" style={getIconFgStyle('azure')} aria-hidden="true" />
           </div>
 
-          <div className="p-4 space-y-3">
+          <div className="p-3.5 space-y-2.5">
             {!authReady ? (
               <p className="text-xs text-muted">Memeriksa status akun Google...</p>
             ) : !firebaseUser ? (

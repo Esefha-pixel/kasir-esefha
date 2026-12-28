@@ -3,6 +3,7 @@ import React, {lazy, Suspense, useEffect, useState} from 'react';
 import type {StoreSettings} from '../db/indexedDb';
 import type {InsightSubTab} from '../pages/InsightPage';
 import type {DisplayStylePreference, FontSizePreference} from '../utils/displayPreferences';
+import {getIconFgStyle} from '../utils/iconColors';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {HistoryPage} from './HistoryPage';
 import {ReportsPage} from './ReportsPage';
@@ -106,7 +107,7 @@ export const LaporanPage: React.FC<LaporanPageProps> = ({
       <div
         role="tablist"
         aria-label="Bagian Laporan, Riwayat, dan Insight"
-        className={`grid ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 rounded-xl bg-surface-subtle`}
+        className={`grid ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-0.5 rounded-xl bg-surface-subtle`}
       >
         {tabs.map((item) => {
           const isActive = subTab === item.key;
@@ -117,19 +118,24 @@ export const LaporanPage: React.FC<LaporanPageProps> = ({
               role="tab"
               aria-selected={isActive}
               onClick={() => setSubTab(item.key)}
-              className={`min-h-[42px] rounded-lg px-2 sm:px-3 inline-flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-bold whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+              className={`min-h-[40px] rounded-lg px-2 sm:px-2.5 inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                 isActive
                   ? 'bg-accent text-accent-fg'
                   : 'text-muted hover:text-ink'
               }`}
             >
               {item.icon === 'insight' ? (
-                <Lightbulb className="w-[17px] h-[17px] shrink-0" aria-hidden="true" />
+                <Lightbulb
+                  className="w-[17px] h-[17px] shrink-0"
+                  style={!isActive ? getIconFgStyle('amber') : undefined}
+                  aria-hidden="true"
+                />
               ) : (
                 <EsefhaIcon
                   name={item.icon}
                   variant={isActive ? 'active' : 'inactive'}
                   size={17}
+                  colorMode={isActive ? 'inherit' : 'semantic'}
                   aria-hidden={true}
                 />
               )}

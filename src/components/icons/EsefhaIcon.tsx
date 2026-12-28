@@ -6,12 +6,18 @@ import {
   type EsefhaSvgLayer,
 } from './EsefhaIconRegistry';
 
+import {
+  ESEFHA_ICON_ROLE_MAP,
+  ICON_TONE_CSS_VARS,
+} from '../../utils/iconColors';
+
 export interface EsefhaIconProps {
   name: EsefhaIconName;
   variant?: EsefhaIconVariant;
   size?: number | string;
   color?: string;
   secondaryColor?: string;
+  colorMode?: 'semantic' | 'inherit';
   strokeWidth?: number;
   className?: string;
   'aria-hidden'?: boolean | 'true' | 'false';
@@ -23,8 +29,9 @@ export const EsefhaIcon: React.FC<EsefhaIconProps> = ({
   name,
   variant = 'inactive',
   size = 20,
-  color = 'currentColor',
+  color,
   secondaryColor,
+  colorMode = 'semantic',
   strokeWidth,
   className = '',
   'aria-hidden': ariaHidden,
@@ -39,10 +46,19 @@ export const EsefhaIcon: React.FC<EsefhaIconProps> = ({
   const isExplicitlyLabeled =
     Boolean(ariaLabel) && ariaHidden !== true && ariaHidden !== 'true';
 
+  const useSemantic = colorMode === 'semantic' && color === undefined;
+  const semanticRole = ESEFHA_ICON_ROLE_MAP[name];
+  const semanticVars = ICON_TONE_CSS_VARS[semanticRole];
+
   const resolveLayerPaint = (layer: EsefhaSvgLayer) => {
     const isSecondary = layer.role === 'secondary';
-    const hasExplicitSecondary = Boolean(secondaryColor);
-    const resolvedTone = isSecondary && hasExplicitSecondary ? secondaryColor! : color;
+    const primaryTone = useSemantic ? semanticVars.fg : (color ?? 'currentColor');
+    const resolvedSecondary = useSemantic
+      ? (secondaryColor ?? semanticVars.sec)
+      : secondaryColor;
+    const hasExplicitSecondary = Boolean(resolvedSecondary);
+    const resolvedTone =
+      isSecondary && hasExplicitSecondary ? resolvedSecondary! : primaryTone;
     const opacity =
       isSecondary && !hasExplicitSecondary ? layer.fallbackOpacity : undefined;
 

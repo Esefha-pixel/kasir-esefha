@@ -31,6 +31,7 @@ import {
   type SupplierItem,
 } from '../db/indexedDb';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
+import {getEsefhaIconChipStyle, getIconFgStyle} from '../utils/iconColors';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import type {EsefhaIconName} from './icons/EsefhaIconRegistry';
 import {AdaptivePanel, CompactDialog, OverlayPortal} from './SurfaceLayer';
@@ -721,19 +722,19 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Kembali"
-          className="min-h-[44px] min-w-[44px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
+          className="min-h-[40px] min-w-[40px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
         <span
-          className="w-9 h-9 rounded-xl bg-accent-soft/80 text-accent flex items-center justify-center shrink-0"
+          style={getEsefhaIconChipStyle(STOCK_VIEW_ICON_MAP[activeView])}
+          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
           aria-hidden="true"
         >
           <EsefhaIcon
             name={STOCK_VIEW_ICON_MAP[activeView]}
             variant="active"
             size={18}
-            secondaryColor="var(--color-accent-secondary)"
           />
         </span>
         <div className="min-w-0">
@@ -745,7 +746,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
       <div
         role="tablist"
         aria-label="Menu Stok dan Supplier"
-        className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-surface-subtle"
+        className="grid grid-cols-5 gap-1 p-0.5 rounded-xl bg-surface-subtle"
       >
         {VIEW_ORDER.map((viewKey) => {
           const isActive = activeView === viewKey;
@@ -770,13 +771,13 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
 
       <div key={activeView} className="animate-module-transition">
       {isLoading ? (
-        <div className="bg-surface rounded-2xl p-5 text-center text-sm text-muted">
+        <div className="bg-surface rounded-2xl p-4 text-center text-sm text-muted">
           Memuat data...
         </div>
       ) : activeView === 'stock_in' ? (
-        <div className="space-y-3.5">
+        <div className="space-y-2.5">
           {lowStockProducts.length > 0 && (
-            <section className="rounded-2xl bg-warn-bg p-3.5 space-y-2.5">
+            <section className="rounded-2xl bg-warn-bg p-3 space-y-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5 min-w-0">
                   <AlertTriangle className="w-4 h-4 text-warn-fg shrink-0 mt-0.5" aria-hidden="true" />
@@ -837,7 +838,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
 
           <form
             onSubmit={handleSaveStockIn}
-            className="bg-surface rounded-2xl p-3.5 sm:p-4 space-y-3.5"
+            className="bg-surface rounded-2xl p-3 space-y-2.5"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -912,7 +913,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                           {p.hargaModal !== null ? ` · HPP: ${formatRupiah(p.hargaModal)}` : ''}
                         </p>
                       </div>
-                      <ArrowDownLeft className="w-4 h-4 text-ok-fg shrink-0" aria-hidden="true" />
+                      <ArrowDownLeft className="w-4 h-4 shrink-0" style={getIconFgStyle('teal')} aria-hidden="true" />
                     </button>
                   ))}
                 </div>
@@ -1067,7 +1068,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
       ) : activeView === 'stock_out' ? (
         <form
           onSubmit={handleSaveStockOut}
-          className="bg-surface rounded-2xl p-3.5 sm:p-4 space-y-3.5"
+          className="bg-surface rounded-2xl p-3 space-y-2.5"
         >
           <div className="space-y-1.5">
             <p className="text-xs font-semibold text-muted">Alasan Keluar</p>
@@ -1140,7 +1141,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                       <p className="text-xs sm:text-sm font-semibold text-ink truncate">{p.nama}</p>
                       <p className="text-xs text-muted">Stok tersedia: {p.stok ?? 0}</p>
                     </div>
-                    <ArrowUpRight className="w-4 h-4 text-danger-fg shrink-0" aria-hidden="true" />
+                    <ArrowUpRight className="w-4 h-4 shrink-0" style={getIconFgStyle('rose')} aria-hidden="true" />
                   </button>
                 ))}
               </div>

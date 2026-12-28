@@ -9,6 +9,7 @@ import {
   type TransactionRecord,
 } from '../db/indexedDb';
 import {formatRupiah, parseDigitsInput} from '../utils/format';
+import {getEsefhaIconChipStyle, getIconFgStyle} from '../utils/iconColors';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 
 interface CustomersPageProps {
@@ -148,7 +149,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
 
   return (
     <div className="font-kasir ui-stack">
-      <div className="flex items-center gap-2.5 pb-2 border-b border-line/60">
+      <div className="flex items-center gap-2 pb-1.5 border-b border-line/60">
         <button
           type="button"
           onClick={() => {
@@ -159,19 +160,19 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
             }
           }}
           aria-label="Kembali"
-          className="min-h-[44px] min-w-[44px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
+          className="min-h-[40px] min-w-[40px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         <span
-          className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+          style={getEsefhaIconChipStyle('pelanggan')}
+          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
           aria-hidden="true"
         >
           <EsefhaIcon
             name="pelanggan"
             variant="active"
             size={18}
-            secondaryColor="var(--color-accent-secondary)"
           />
         </span>
         <div className="min-w-0">
@@ -181,7 +182,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
       </div>
 
       {isFormOpen ? (
-        <form onSubmit={handleSave} className="bg-surface rounded-2xl p-3.5 sm:p-4 space-y-3">
+        <form onSubmit={handleSave} className="bg-surface rounded-2xl p-3 space-y-2.5">
           {formError && (
             <div
               role="alert"
@@ -275,8 +276,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
           </div>
         </form>
       ) : (
-        <div className="space-y-2.5">
-          <div className="flex items-center gap-2">
+        <div className="space-y-2">
+          <div className="flex items-center gap-1.5">
             <div className="relative flex-1 min-w-0">
               <Search
                 className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -287,13 +288,13 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari nama atau no. HP..."
-                className="w-full min-h-[44px] rounded-xl bg-surface border border-line/80 pl-9 pr-3 text-sm text-ink focus:outline-2 focus:outline-accent"
+                className="w-full min-h-[40px] rounded-xl bg-surface border border-line/80 pl-9 pr-3 text-sm text-ink focus:outline-2 focus:outline-accent"
               />
             </div>
             <button
               type="button"
               onClick={openNewForm}
-              className="min-h-[44px] rounded-xl bg-accent text-accent-fg px-3.5 inline-flex items-center gap-1.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] rounded-xl bg-accent text-accent-fg px-3 inline-flex items-center gap-1.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
               <span>Tambah</span>
@@ -307,7 +308,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                 onSelectCustomer(null);
                 onBack();
               }}
-              className={`w-full min-h-[46px] rounded-xl px-3.5 py-2 flex items-center justify-between text-left transition-colors cursor-pointer ${
+              className={`w-full min-h-[42px] rounded-xl px-3 py-1.5 flex items-center justify-between text-left transition-colors cursor-pointer ${
                 selectedCustomerId === null
                   ? 'bg-accent-soft text-accent-soft-fg font-bold'
                   : 'bg-surface text-ink hover:bg-surface-subtle font-semibold'
@@ -321,7 +322,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
           {isLoading ? (
             <p className="py-10 text-center text-sm text-muted">Memuat daftar pelanggan...</p>
           ) : filteredCustomers.length === 0 ? (
-            <div className="rounded-2xl bg-surface py-10 px-4 text-center space-y-1.5">
+            <div className="rounded-2xl bg-surface py-8 px-3.5 text-center space-y-1.5">
               <p className="text-sm font-bold text-ink">
                 {searchQuery ? 'Pelanggan tidak ditemukan' : 'Belum ada data pelanggan'}
               </p>
@@ -344,7 +345,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                 return (
                   <div
                     key={cust.id}
-                    className={`px-3.5 py-2.5 flex items-center justify-between gap-2 ${
+                    className={`px-3 py-2 flex items-center justify-between gap-2 ${
                       isPicked ? 'bg-accent-soft/50' : 'hover:bg-surface-subtle/50'
                     }`}
                   >
@@ -370,17 +371,17 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                         type="button"
                         onClick={() => openEditForm(cust)}
                         aria-label={`Ubah ${cust.nama}`}
-                        className="min-h-[44px] min-w-[40px] rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
+                        className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
                       >
-                        <Pencil className="w-4 h-4" />
+                        <Pencil className="w-4 h-4" style={getIconFgStyle('indigo')} />
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleDelete(cust)}
                         aria-label={`Hapus ${cust.nama}`}
-                        className="min-h-[44px] min-w-[40px] rounded-xl flex items-center justify-center text-muted hover:text-danger-fg hover:bg-danger-bg cursor-pointer"
+                        className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-danger-bg cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-4 h-4" style={getIconFgStyle('rose')} />
                       </button>
                     </div>
                   </div>

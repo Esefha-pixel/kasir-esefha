@@ -40,6 +40,7 @@ import {
 } from '../db/indexedDb';
 import {formatRupiah, parseDigitsInput} from '../utils/format';
 import type {DisplayStylePreference, FontSizePreference} from '../utils/displayPreferences';
+import {getEsefhaIconChipStyle, getIconFgStyle} from '../utils/iconColors';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {BarcodeScannerPage, isBarcodeScannerSupported} from './BarcodeScannerPage';
 import {CustomersPage} from './CustomersPage';
@@ -935,13 +936,15 @@ export const CashierPage: React.FC<CashierPageProps> = ({
 
   if (products.length === 0 && !completedTx) {
     return (
-      <section className="font-kasir flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="w-14 h-14 rounded-2xl bg-accent-soft border border-accent/20 text-accent flex items-center justify-center mb-4">
+      <section className="font-kasir flex flex-col items-center justify-center text-center py-10 px-5 bg-surface rounded-2xl">
+        <div
+          style={getEsefhaIconChipStyle('produk')}
+          className="w-14 h-14 rounded-2xl flex items-center justify-center mb-3"
+        >
           <EsefhaIcon
             name="produk"
             variant="active"
             size={28}
-            secondaryColor="var(--color-accent-secondary)"
           />
         </div>
         <h2 className="text-base font-bold text-ink">Belum ada produk atau jasa</h2>
@@ -1176,7 +1179,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                       name="pelanggan"
                       variant={selectedCustomer ? 'active' : 'inactive'}
                       size={16}
-                      className="text-accent shrink-0"
+                      className="shrink-0"
                       aria-hidden={true}
                     />
                     <span className="text-xs font-medium text-ink truncate">
@@ -1210,7 +1213,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                   className="min-w-0 min-h-[42px] px-2.5 flex items-center justify-between gap-1.5 text-left hover:bg-surface/60 transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
-                    <Percent className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
+                    <Percent className="w-3.5 h-3.5 shrink-0" style={getIconFgStyle('amber')} aria-hidden="true" />
                     <span
                       className={`text-xs truncate ${
                         discountRupiah > 0
@@ -1319,12 +1322,12 @@ export const CashierPage: React.FC<CashierPageProps> = ({
             {/* Metode bayar 1 strip segmen menyatu tanpa kotak-kotak terpisah */}
             <div className="space-y-1.5">
               <span className="block text-xs font-medium text-muted">Metode Bayar</span>
-              <div className="grid grid-cols-3 p-1 rounded-xl bg-surface-subtle gap-1">
+              <div className="grid grid-cols-3 p-0.5 rounded-xl bg-surface-subtle gap-1">
                 {(
                   [
-                    {key: 'tunai', label: 'Tunai', icon: Banknote},
-                    {key: 'transfer', label: 'Transfer', icon: Landmark},
-                    {key: 'qris', label: 'QRIS', icon: QrCode},
+                    {key: 'tunai', label: 'Tunai', icon: Banknote, tone: 'emerald'},
+                    {key: 'transfer', label: 'Transfer', icon: Landmark, tone: 'azure'},
+                    {key: 'qris', label: 'QRIS', icon: QrCode, tone: 'violet'},
                   ] as const
                 ).map((m) => {
                   const Icon = m.icon;
@@ -1340,11 +1343,15 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                       aria-pressed={active}
                       className={`min-h-[40px] rounded-lg flex items-center justify-center gap-1.5 px-2 text-xs sm:text-sm cursor-pointer transition-all whitespace-nowrap ${
                         active
-                          ? 'bg-surface text-accent font-bold shadow-xs'
+                          ? 'bg-surface text-ink font-bold shadow-xs'
                           : 'text-muted hover:text-ink font-medium'
                       }`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <Icon
+                        className="w-4 h-4 shrink-0"
+                        style={getIconFgStyle(m.tone)}
+                        aria-hidden="true"
+                      />
                       <span>{m.label}</span>
                     </button>
                   );
@@ -1532,6 +1539,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
             name="shift"
             variant={activeShift ? 'active' : 'inactive'}
             size={17}
+            colorMode={activeShift ? 'inherit' : 'semantic'}
             aria-hidden={true}
           />
           <span className="hidden sm:inline">{activeShift ? 'Shift Aktif' : 'Shift'}</span>
@@ -1548,7 +1556,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
             aria-label="Scan barcode dengan kamera"
             className="ui-btn min-w-[42px] rounded-xl px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 bg-surface-subtle text-ink hover:bg-accent-soft/60 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
-            <Camera className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+            <Camera className="w-4 h-4 shrink-0" style={getIconFgStyle('cyan')} aria-hidden="true" />
             <span className="hidden sm:inline">Scan</span>
           </button>
         )}
@@ -1938,7 +1946,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
         <div className="flex flex-col min-h-0 max-h-[calc(100dvh-5.5rem)]">
           <div className="receipt-torn-edge shrink-0" aria-hidden="true" />
           <div className="flex-1 min-h-0 flex flex-col bg-surface text-ink border-x border-b border-line rounded-b-2xl shadow-lg overflow-hidden">
-            <div className="px-4 py-2 border-b border-dashed border-line flex items-center justify-between gap-2 shrink-0">
+            <div className="px-3.5 py-2 border-b border-dashed border-line flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
                 <h2 id="kasir-receipt-panel-title-desktop" className="text-sm font-bold text-ink">
                   Keranjang &amp; Bayar
@@ -1957,7 +1965,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
               )}
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 py-3">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-2.5">
               {renderCheckoutBody('desktop')}
             </div>
 

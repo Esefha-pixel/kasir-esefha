@@ -37,6 +37,8 @@ import {
   type RadarStokStatus,
 } from '../utils/insightBisnis';
 
+import {getIconFgStyle, type IconColorRole} from '../utils/iconColors';
+
 export type InsightSubTab = 'stok' | 'pelanggan' | 'waktu' | 'tim';
 
 interface InsightPageProps {
@@ -51,12 +53,13 @@ interface InsightPageProps {
 const SUB_TABS: Array<{
   key: InsightSubTab;
   label: string;
-  Icon: React.FC<{className?: string; 'aria-hidden'?: boolean}>;
+  tone: IconColorRole;
+  Icon: React.FC<{className?: string; style?: React.CSSProperties; 'aria-hidden'?: boolean}>;
 }> = [
-  {key: 'stok', label: 'Stok', Icon: PackageSearch},
-  {key: 'pelanggan', label: 'Pelanggan', Icon: Users},
-  {key: 'waktu', label: 'Waktu', Icon: Clock},
-  {key: 'tim', label: 'Tim', Icon: Award},
+  {key: 'stok', label: 'Stok', tone: 'amber', Icon: PackageSearch},
+  {key: 'pelanggan', label: 'Pelanggan', tone: 'cyan', Icon: Users},
+  {key: 'waktu', label: 'Waktu', tone: 'violet', Icon: Clock},
+  {key: 'tim', label: 'Tim', tone: 'emerald', Icon: Award},
 ];
 
 const CUSTOMER_FILTERS: Array<{key: 'semua' | PelangganStatus; label: string}> = [
@@ -220,9 +223,9 @@ export const InsightPage: React.FC<InsightPageProps> = ({
       <div
         role="tablist"
         aria-label="Bagian Insight Bisnis"
-        className="grid grid-cols-4 gap-1 rounded-xl bg-surface-subtle p-1"
+        className="grid grid-cols-4 gap-1 rounded-xl bg-surface-subtle p-0.5"
       >
-        {SUB_TABS.map(({key, label, Icon}) => {
+        {SUB_TABS.map(({key, label, tone, Icon}) => {
           const isActive = subTab === key;
           return (
             <button
@@ -231,13 +234,13 @@ export const InsightPage: React.FC<InsightPageProps> = ({
               role="tab"
               aria-selected={isActive}
               onClick={() => setSubTab(key)}
-              className={`min-h-[40px] rounded-lg px-2 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              className={`min-h-[38px] rounded-lg px-2 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 isActive
                   ? 'bg-surface text-ink shadow-xs'
                   : 'text-muted hover:text-ink'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0" aria-hidden={true} />
+              <Icon className="w-4 h-4 shrink-0" style={getIconFgStyle(tone)} aria-hidden={true} />
               <span className="truncate">{label}</span>
             </button>
           );
@@ -284,11 +287,11 @@ export const InsightPage: React.FC<InsightPageProps> = ({
               <table className="w-full min-w-[600px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-line/60 bg-surface-subtle/60 text-xs font-semibold text-muted">
-                    <th className="py-2.5 px-4">Produk</th>
-                    <th className="py-2.5 px-3 text-right">Stok</th>
-                    <th className="py-2.5 px-3 text-right">Jual/hari</th>
-                    <th className="py-2.5 px-3 text-right">Estimasi habis</th>
-                    <th className="py-2.5 px-4 text-right">Aksi</th>
+                    <th className="py-2 px-3">Produk</th>
+                    <th className="py-2 px-2.5 text-right">Stok</th>
+                    <th className="py-2 px-2.5 text-right">Jual/hari</th>
+                    <th className="py-2 px-2.5 text-right">Estimasi habis</th>
+                    <th className="py-2 px-3 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line/60 text-xs sm:text-sm">
@@ -297,7 +300,7 @@ export const InsightPage: React.FC<InsightPageProps> = ({
                       key={row.produk.id}
                       className={`transition-colors ${getRadarRowClasses(row.status)}`}
                     >
-                      <td className="py-2 px-4 min-w-[160px]">
+                      <td className="py-1.5 px-3 min-w-[160px]">
                         <p className="font-semibold text-ink truncate max-w-[220px]">
                           {row.produk.nama}
                         </p>
@@ -307,13 +310,13 @@ export const InsightPage: React.FC<InsightPageProps> = ({
                           </p>
                         )}
                       </td>
-                      <td className="py-2 px-3 text-right font-kasir-num font-bold text-ink whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 text-right font-kasir-num font-bold text-ink whitespace-nowrap">
                         {row.stok.toLocaleString('id-ID')} {row.produk.satuan || ''}
                       </td>
-                      <td className="py-2 px-3 text-right font-kasir-num text-ink whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 text-right font-kasir-num text-ink whitespace-nowrap">
                         {formatJualPerHari(row.jualPerHari)}
                       </td>
-                      <td className="py-2 px-3 text-right font-kasir-num font-bold whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 text-right font-kasir-num font-bold whitespace-nowrap">
                         <span
                           className={
                             row.status === 'merah'
@@ -328,14 +331,14 @@ export const InsightPage: React.FC<InsightPageProps> = ({
                           {formatEstimasiHabis(row.estimasiHabisHari)}
                         </span>
                       </td>
-                      <td className="py-2 px-4 text-right whitespace-nowrap">
+                      <td className="py-1.5 px-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => onRestockProduct?.(row.produk.id)}
-                            className="min-h-[36px] rounded-lg bg-accent-soft/65 px-2.5 inline-flex items-center gap-1 text-xs font-bold text-accent hover:bg-accent-soft transition-colors cursor-pointer"
+                            className="min-h-[36px] rounded-lg bg-surface-subtle px-2.5 inline-flex items-center gap-1 text-xs font-bold text-ink hover:bg-accent-soft/45 transition-colors cursor-pointer"
                           >
-                            <PackagePlus className="w-3.5 h-3.5" aria-hidden={true} />
+                            <PackagePlus className="w-3.5 h-3.5" style={getIconFgStyle('emerald')} aria-hidden={true} />
                             <span>Restok</span>
                           </button>
                           <button
@@ -343,7 +346,7 @@ export const InsightPage: React.FC<InsightPageProps> = ({
                             onClick={() => onEditProductForDiscount?.(row.produk.id)}
                             className="min-h-[36px] rounded-lg bg-surface-subtle px-2.5 inline-flex items-center gap-1 text-xs font-bold text-ink hover:bg-accent-soft/45 transition-colors cursor-pointer"
                           >
-                            <Tag className="w-3.5 h-3.5" aria-hidden={true} />
+                            <Tag className="w-3.5 h-3.5" style={getIconFgStyle('amber')} aria-hidden={true} />
                             <span>Diskon</span>
                           </button>
                         </div>
@@ -412,12 +415,12 @@ export const InsightPage: React.FC<InsightPageProps> = ({
               <table className="w-full min-w-[640px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-line/60 bg-surface-subtle/60 text-xs font-semibold text-muted">
-                    <th className="py-2.5 px-4">Nama</th>
-                    <th className="py-2.5 px-3 text-right">Kunjungan</th>
-                    <th className="py-2.5 px-3 text-right">Total belanja</th>
-                    <th className="py-2.5 px-3">Terakhir beli</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-4 text-right">WA</th>
+                    <th className="py-2 px-3">Nama</th>
+                    <th className="py-2 px-2.5 text-right">Kunjungan</th>
+                    <th className="py-2 px-2.5 text-right">Total belanja</th>
+                    <th className="py-2 px-2.5">Terakhir beli</th>
+                    <th className="py-2 px-2.5">Status</th>
+                    <th className="py-2 px-3 text-right">WA</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line/60 text-xs sm:text-sm">
@@ -430,7 +433,7 @@ export const InsightPage: React.FC<InsightPageProps> = ({
                     );
                     return (
                       <tr key={row.customer.id} className="hover:bg-surface-subtle/40 transition-colors">
-                        <td className="py-2 px-4 min-w-[150px]">
+                        <td className="py-1.5 px-3 min-w-[150px]">
                           <p className="font-semibold text-ink truncate max-w-[200px]">
                             {row.customer.nama}
                           </p>
@@ -440,25 +443,25 @@ export const InsightPage: React.FC<InsightPageProps> = ({
                             </p>
                           )}
                         </td>
-                        <td className="py-2 px-3 text-right font-kasir-num font-bold text-ink whitespace-nowrap">
+                        <td className="py-1.5 px-2.5 text-right font-kasir-num font-bold text-ink whitespace-nowrap">
                           {row.kunjungan}x
                         </td>
-                        <td className="py-2 px-3 text-right font-kasir-num font-bold text-ink whitespace-nowrap">
+                        <td className="py-1.5 px-2.5 text-right font-kasir-num font-bold text-ink whitespace-nowrap">
                           {formatRupiah(row.totalBelanja)}
                         </td>
-                        <td className="py-2 px-3 font-kasir-num text-muted whitespace-nowrap">
+                        <td className="py-1.5 px-2.5 font-kasir-num text-muted whitespace-nowrap">
                           {row.terakhirBeliAt !== null
                             ? `${formatTanggalSingkat(row.terakhirBeliAt)} (${row.hariSejakTerakhirBeli} hr)`
                             : 'Belum pernah'}
                         </td>
-                        <td className="py-2 px-3 whitespace-nowrap">
+                        <td className="py-1.5 px-2.5 whitespace-nowrap">
                           <span
                             className={`inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-bold ${badge.className}`}
                           >
                             {badge.label}
                           </span>
                         </td>
-                        <td className="py-2 px-4 text-right whitespace-nowrap">
+                        <td className="py-1.5 px-3 text-right whitespace-nowrap">
                           {waUrl ? (
                             <a
                               href={waUrl}
@@ -466,7 +469,7 @@ export const InsightPage: React.FC<InsightPageProps> = ({
                               rel="noopener noreferrer"
                               className="min-h-[36px] rounded-lg bg-ok-bg px-2.5 inline-flex items-center gap-1 text-xs font-bold text-ok-fg hover:opacity-90 transition-opacity"
                             >
-                              <MessageCircle className="w-3.5 h-3.5" aria-hidden={true} />
+                              <MessageCircle className="w-3.5 h-3.5" style={getIconFgStyle('emerald')} aria-hidden={true} />
                               <span>Kirim WA</span>
                             </a>
                           ) : (
@@ -495,7 +498,7 @@ export const InsightPage: React.FC<InsightPageProps> = ({
             </p>
           </div>
 
-          <div className="ui-card-pad space-y-3.5">
+          <div className="ui-card-pad space-y-2.5">
             {heatmap.totalTransaksi === 0 ? (
               <div className="py-8 text-center text-sm text-muted">
                 Belum ada transaksi dalam 30 hari terakhir.
@@ -607,7 +610,8 @@ export const InsightPage: React.FC<InsightPageProps> = ({
                   {heatmap.palingRamai && (
                     <div className="flex items-start gap-2 text-ink">
                       <Trophy
-                        className="w-4 h-4 text-accent shrink-0 mt-0.5"
+                        className="w-4 h-4 shrink-0 mt-0.5"
+                        style={getIconFgStyle('amber')}
                         aria-hidden={true}
                       />
                       <p className="font-kasir-num">
@@ -620,7 +624,8 @@ export const InsightPage: React.FC<InsightPageProps> = ({
                   {heatmap.palingSepi && (
                     <div className="flex items-start gap-2 text-muted">
                       <Moon
-                        className="w-4 h-4 text-muted shrink-0 mt-0.5"
+                        className="w-4 h-4 shrink-0 mt-0.5"
+                        style={getIconFgStyle('indigo')}
                         aria-hidden={true}
                       />
                       <p className="font-kasir-num">
@@ -658,35 +663,35 @@ export const InsightPage: React.FC<InsightPageProps> = ({
               <table className="w-full min-w-[620px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-line/60 bg-surface-subtle/60 text-xs font-semibold text-muted">
-                    <th className="py-2.5 px-4">Nama</th>
-                    <th className="py-2.5 px-3 text-right">Transaksi</th>
-                    <th className="py-2.5 px-3 text-right">Omzet</th>
-                    <th className="py-2.5 px-3 text-right">Batal</th>
-                    <th className="py-2.5 px-3 text-right">Kas tidak pas</th>
-                    <th className="py-2.5 px-4 text-right">Skor</th>
+                    <th className="py-2 px-3">Nama</th>
+                    <th className="py-2 px-2.5 text-right">Transaksi</th>
+                    <th className="py-2 px-2.5 text-right">Omzet</th>
+                    <th className="py-2 px-2.5 text-right">Batal</th>
+                    <th className="py-2 px-2.5 text-right">Kas tidak pas</th>
+                    <th className="py-2 px-3 text-right">Skor</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line/60 text-xs sm:text-sm">
                   {performaTim.map((row) => (
                     <tr key={row.key} className="hover:bg-surface-subtle/40 transition-colors">
-                      <td className="py-2.5 px-4 font-semibold text-ink whitespace-nowrap">
+                      <td className="py-1.5 px-3 font-semibold text-ink whitespace-nowrap">
                         {row.nama}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-kasir-num text-ink whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 text-right font-kasir-num text-ink whitespace-nowrap">
                         {row.transaksi.toLocaleString('id-ID')}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-kasir-num font-bold text-ink whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 text-right font-kasir-num font-bold text-ink whitespace-nowrap">
                         {formatRupiah(row.omzet)}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-kasir-num text-muted whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 text-right font-kasir-num text-muted whitespace-nowrap">
                         {row.batal} ({row.batalPersen.toFixed(0)}%)
                       </td>
-                      <td className="py-2.5 px-3 text-right font-kasir-num whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 text-right font-kasir-num whitespace-nowrap">
                         <span className={row.kasTidakPas > 0 ? 'text-warn-fg font-semibold' : 'text-muted'}>
                           {formatRupiah(row.kasTidakPas)}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                      <td className="py-1.5 px-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <span className="font-kasir-num font-bold text-ink">
                             {row.skor}

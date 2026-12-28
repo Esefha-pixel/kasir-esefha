@@ -1219,11 +1219,11 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
             )}
             <div className="relative z-10 flex flex-col items-center gap-3 min-[1024px]:gap-4 max-w-xs">
               {displayLogo ? (
-                <div className="w-20 h-20 min-[1024px]:w-24 min-[1024px]:h-24 rounded-2xl bg-surface border border-line p-2 flex items-center justify-center shadow-sm">
+                <div className="w-[72px] h-[72px] min-[1024px]:w-20 min-[1024px]:h-20 rounded-2xl bg-surface border border-line p-0.5 flex items-center justify-center shadow-sm">
                   <img
                     src={displayLogo}
                     alt={branding.namaUsaha}
-                    className="w-full h-full object-contain"
+                    className="w-full h-full object-contain rounded-xl"
                   />
                 </div>
               ) : (

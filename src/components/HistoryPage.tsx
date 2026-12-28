@@ -32,6 +32,7 @@ import {formatDateTimeId, formatRupiah} from '../utils/format';
 import type {DisplayStylePreference, FontSizePreference} from '../utils/displayPreferences';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {useBackHandler} from '../utils/mobileBackStack';
+import {getIconChipStyle, getIconFgStyle} from '../utils/iconColors';
 import {ReceiptPage} from './ReceiptPage';
 
 interface HistoryPageProps {
@@ -483,8 +484,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           </button>
           <span
             className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              isCanceled ? 'bg-danger-bg text-danger-fg' : 'bg-accent-soft text-accent'
+              isCanceled ? 'bg-danger-bg text-danger-fg' : ''
             }`}
+            style={isCanceled ? undefined : getIconChipStyle('violet')}
             aria-hidden="true"
           >
             <ReceiptText className="w-4 h-4" />
@@ -499,7 +501,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           </div>
         </div>
 
-        <div className="bg-surface rounded-2xl p-3.5 sm:p-4 space-y-3.5 text-ink">
+        <div className="bg-surface rounded-2xl p-3 sm:p-3.5 space-y-2.5 text-ink">
           {isCanceled && (
             <div className="rounded-xl bg-danger-bg p-3 space-y-1">
               <p className="text-sm font-bold text-danger-fg">Transaksi Dibatalkan</p>
@@ -611,7 +613,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           {!isCanceled && showCancelForm && (
             <form
               onSubmit={handleConfirmCancel}
-              className="rounded-xl bg-surface-subtle p-3.5 space-y-3"
+              className="rounded-xl bg-surface-subtle p-3 space-y-2.5"
             >
               <div className="flex items-start gap-2.5">
                 <AlertTriangle
@@ -712,7 +714,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
         )}
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2 border-b border-line overflow-x-auto no-scrollbar">
           <div
             className="flex items-center shrink-0"
@@ -735,7 +737,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setDateMode(opt.key)}
-                  className={`ui-btn px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+                  className={`ui-btn px-3 py-1.5 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
                     active
                       ? 'border-accent text-accent font-bold'
                       : 'border-transparent text-muted hover:text-ink font-medium'
@@ -766,7 +768,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             </label>
             <div className="relative flex-1 max-w-xs">
               <Calendar
-                className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={getIconFgStyle('azure')}
                 aria-hidden="true"
               />
               <input
@@ -901,9 +904,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                           {sortField !== col.field ? (
                             <ArrowUpDown className="w-3.5 h-3.5 opacity-45 shrink-0" aria-hidden="true" />
                           ) : sortDir === 'asc' ? (
-                            <ArrowUp className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
+                            <ArrowUp className="w-3.5 h-3.5 shrink-0" style={getIconFgStyle('azure')} aria-hidden="true" />
                           ) : (
-                            <ArrowDown className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
+                            <ArrowDown className="w-3.5 h-3.5 shrink-0" style={getIconFgStyle('azure')} aria-hidden="true" />
                           )}
                         </button>
                       </div>
@@ -1016,9 +1019,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                           }}
                           aria-label={`Lihat detail ${tx.id}`}
                           title="Lihat detail"
-                          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-accent hover:bg-accent-soft/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-accent-soft/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                         >
-                          <Eye className="w-4 h-4" />
+                          <Eye className="w-4 h-4" style={getIconFgStyle('cyan')} />
                         </button>
                         <button
                           type="button"
@@ -1028,9 +1031,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                           }}
                           aria-label={`Cetak struk ${tx.id}`}
                           title="Cetak struk"
-                          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-muted hover:text-accent hover:bg-accent-soft/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-accent-soft/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                         >
-                          <Printer className="w-4 h-4" />
+                          <Printer className="w-4 h-4" style={getIconFgStyle('indigo')} />
                         </button>
                       </div>
                     </div>

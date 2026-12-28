@@ -10,6 +10,7 @@ import {
   type TransactionRecord,
 } from '../db/indexedDb';
 import {formatDateTimeId, formatRupiah, parseDigitsInput} from '../utils/format';
+import {getEsefhaIconChipStyle} from '../utils/iconColors';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 
 interface ShiftPageProps {
@@ -140,24 +141,24 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
   return (
     <div className="font-kasir ui-stack">
       {/* Header */}
-      <div className="flex items-center gap-2.5 pb-2 border-b border-line/60">
+      <div className="flex items-center gap-2 pb-1.5 border-b border-line/60">
         <button
           type="button"
           onClick={onBack}
           aria-label="Kembali"
-          className="min-h-[44px] min-w-[44px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
+          className="min-h-[40px] min-w-[40px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         <span
-          className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+          style={getEsefhaIconChipStyle('shift')}
+          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
           aria-hidden="true"
         >
           <EsefhaIcon
             name="shift"
             variant="active"
             size={18}
-            secondaryColor="var(--color-accent-secondary)"
           />
         </span>
         <div className="min-w-0">
@@ -170,7 +171,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
       <div
         role="tablist"
         aria-label="Bagian shift kasir"
-        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-subtle"
+        className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-surface-subtle"
       >
         {(
           [
@@ -186,7 +187,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
               role="tab"
               aria-selected={selected}
               onClick={() => setActiveTab(tab.key)}
-              className={`min-h-[40px] rounded-lg px-3 text-xs font-bold transition-colors cursor-pointer ${
+              className={`min-h-[40px] rounded-lg px-2.5 text-xs font-bold transition-colors cursor-pointer ${
                 selected
                   ? 'bg-surface text-ink shadow-xs'
                   : 'text-muted hover:text-ink'
@@ -199,11 +200,11 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
       </div>
 
       {/* Main Content */}
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {errorMsg && (
           <div
             role="alert"
-            className="rounded-xl bg-danger-bg text-danger-fg px-3.5 py-2.5 text-xs sm:text-sm font-semibold"
+            className="rounded-xl bg-danger-bg text-danger-fg px-3 py-2 text-xs sm:text-sm font-semibold"
           >
             {errorMsg}
           </div>
@@ -213,7 +214,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
           <p className="py-10 text-center text-sm text-muted">Memuat data shift...</p>
         ) : activeTab === 'riwayat' ? (
           closedShifts.length === 0 ? (
-            <div className="rounded-2xl bg-surface py-10 px-4 text-center space-y-1.5">
+            <div className="rounded-2xl bg-surface py-8 px-3.5 text-center space-y-1.5">
               <p className="text-sm font-bold text-ink">Belum ada riwayat tutup shift</p>
               <p className="text-xs text-muted max-w-xs mx-auto">
                 Setiap kali shift ditutup, ringkasan uang tunai laci dan selisihnya tercatat di sini.
@@ -232,7 +233,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
                 const diffClass =
                   diff === 0 ? 'text-ok-fg' : diff > 0 ? 'text-accent' : 'text-danger-fg';
                 return (
-                  <div key={s.id} className="p-3.5 space-y-2">
+                  <div key={s.id} className="p-3 space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-ink truncate">{s.openedBy}</p>

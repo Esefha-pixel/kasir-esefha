@@ -1,4 +1,4 @@
-import {ArrowRight, BookOpen, ChevronRight, Lock, Minus, Printer, TrendingDown, TrendingUp} from 'lucide-react';
+import {ArrowRight, BookOpen, ChevronRight, Lock, Minus, Printer, Store, TrendingDown, TrendingUp} from 'lucide-react';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   computeShiftLiveStats,
@@ -14,6 +14,11 @@ import {
 } from '../db/indexedDb';
 import type {DisplayStylePreference, FontSizePreference} from '../utils/displayPreferences';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
+import {
+  getEsefhaIconChipStyle,
+  getIconChipStyle,
+  getIconFgStyle,
+} from '../utils/iconColors';
 import {hitungPerformaTim} from '../utils/insightBisnis';
 import {hitungLabaKotorHariIni, hitungTrenVsKemarin} from '../utils/laba';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
@@ -43,12 +48,46 @@ interface BerandaPageProps {
   onOpenLicense?: () => void;
 }
 
-function getGreetingByHour(): string {
-  const hour = new Date().getHours();
-  if (hour < 11) return 'Selamat pagi';
-  if (hour < 15) return 'Selamat siang';
-  if (hour < 18) return 'Selamat sore';
-  return 'Selamat malam';
+const SHORT_DAYS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as const;
+const SHORT_MONTHS_ID = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+] as const;
+
+function formatBerandaClockAndDate(date: Date): {
+  greeting: string;
+  timeText: string;
+  dateText: string;
+} {
+  const hour = date.getHours();
+  const greeting =
+    hour < 11
+      ? 'Selamat pagi'
+      : hour < 15
+        ? 'Selamat siang'
+        : hour < 18
+          ? 'Selamat sore'
+          : 'Selamat malam';
+  const hh = String(hour).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  const day = SHORT_DAYS_ID[date.getDay()];
+  const month = SHORT_MONTHS_ID[date.getMonth()];
+  const yr = String(date.getFullYear()).slice(-2);
+  return {
+    greeting,
+    timeText: `${hh}:${mm}`,
+    dateText: `${day} · ${date.getDate()} ${month} '${yr}`,
+  };
 }
 
 function getTodayStartMs(): number {
@@ -75,11 +114,19 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const [shifts, setShifts] = useState<ShiftRecord[]>([]);
   const [kasbonItems, setKasbonItems] = useState<KasbonItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [now, setNow] = useState<Date>(() => new Date());
 
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [showCustomersModal, setShowCustomersModal] = useState(false);
   const [showKasbonModal, setShowKasbonModal] = useState(false);
   const [reprintTx, setReprintTx] = useState<TransactionRecord | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNow(new Date());
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const isStaffSession = activeCashier.role === 'staff';
   const sessionLabel = isStaffSession
@@ -253,44 +300,95 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   const TrendIcon =
     tren.arah === 'naik' ? TrendingUp : tren.arah === 'turun' ? TrendingDown : Minus;
 
+  const {greeting, timeText, dateText} = formatBerandaClockAndDate(now);
+  const trimmedLogoUrl = settings.logoDataUrl?.trim() ?? '';
+
   return (
     <div className="font-kasir ui-stack">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
         {/* Kolom Kiri Desktop / Section 1 Mobile: Laba Hari Ini + Akses Cepat */}
         <div className="lg:col-span-6 ui-stack min-w-0">
           <section
             aria-label={isStaffSession ? 'Omzet hari ini' : 'Laba hari ini'}
             className="bg-surface rounded-2xl overflow-hidden"
           >
-            <div className="px-3.5 sm:px-4 pt-3 pb-2.5 flex items-center justify-between gap-2.5">
-              <div className="min-w-0">
-                <p className="text-xs text-muted truncate">
-                  {getGreetingByHour()} ·{' '}
-                  <span className="font-semibold text-accent">{sessionLabel}</span>
-                </p>
-                <h2 className="mt-0.5 text-base font-bold tracking-tight text-ink truncate">
-                  {settings.namaUsaha}
-                </h2>
+            <div className="px-3 sm:px-3.5 pt-2.5 pb-2 flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="w-[72px] h-[72px] rounded-2xl bg-surface-subtle p-0.5 ring-1 ring-line/50 flex items-center justify-center overflow-hidden shrink-0">
+                  {trimmedLogoUrl ? (
+                    <img
+                      src={trimmedLogoUrl}
+                      alt={settings.namaUsaha}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-contain rounded-xl"
+                    />
+                  ) : (
+                    <Store className="w-8 h-8" style={getIconFgStyle('azure')} aria-hidden="true" />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="text-xs text-muted truncate">
+                    {greeting} ·{' '}
+                    <span className="font-semibold text-accent">{sessionLabel}</span>
+                  </p>
+                  <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-ink truncate">
+                    {settings.namaUsaha}
+                  </h2>
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-kasir-num">
+                    <span className="text-sm sm:text-base font-extrabold tracking-tight text-ink leading-none">
+                      {timeText}
+                    </span>
+                    <span className="text-muted/50 text-xs" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="text-xs font-semibold text-muted truncate">
+                      {dateText}
+                    </span>
+                  </div>
+                </div>
               </div>
 
               <button
                 type="button"
                 onClick={onGoToKasir}
-                className="min-h-[44px] rounded-xl bg-accent text-accent-fg px-3.5 inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="hidden sm:inline-flex min-h-[42px] rounded-xl bg-accent text-accent-fg px-3.5 items-center gap-1.5 text-xs sm:text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                <EsefhaIcon name="kasir" variant="active" size={17} aria-hidden={true} />
+                <EsefhaIcon
+                  name="kasir"
+                  variant="active"
+                  size={17}
+                  colorMode="inherit"
+                  aria-hidden={true}
+                />
                 <span>Buka Kasir</span>
               </button>
             </div>
 
-            <div className="px-3.5 sm:px-4 py-3.5 border-t border-line/60 space-y-2">
-              <p className="text-xs font-semibold text-muted">
-                {isStaffSession ? 'Omzet Hari Ini' : 'Laba Hari Ini'}
-              </p>
+            <div className="px-3 sm:px-3.5 py-2.5 border-t border-line/60 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-muted">
+                  {isStaffSession ? 'Omzet Hari Ini' : 'Laba Hari Ini'}
+                </p>
+                <button
+                  type="button"
+                  onClick={onGoToKasir}
+                  className="sm:hidden min-h-[40px] rounded-xl bg-accent text-accent-fg px-3 inline-flex items-center gap-1.5 text-xs font-bold hover:bg-accent-hover active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <EsefhaIcon
+                    name="kasir"
+                    variant="active"
+                    size={16}
+                    colorMode="inherit"
+                    aria-hidden={true}
+                  />
+                  <span>Buka Kasir</span>
+                </button>
+              </div>
 
               {!hasTodayTx ? (
                 <div className="space-y-0.5">
-                  <p className="text-lg sm:text-xl font-bold tracking-tight text-ink">
+                  <p className="text-base sm:text-lg font-bold tracking-tight text-ink">
                     Belum ada transaksi hari ini
                   </p>
                   <p className="text-xs text-muted">
@@ -298,8 +396,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   </p>
                 </div>
               ) : isStaffSession ? (
-                <div className="space-y-1">
-                  <p className="font-kasir-num text-3xl sm:text-4xl font-bold tracking-tight text-ink leading-tight">
+                <div className="space-y-0.5">
+                  <p className="font-kasir-num text-2xl sm:text-3xl font-bold tracking-tight text-ink leading-tight">
                     {formatRupiah(omzet)}
                   </p>
                   <p className="font-kasir-num text-xs text-muted">
@@ -307,9 +405,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <p
-                    className={`font-kasir-num text-3xl sm:text-4xl font-bold tracking-tight leading-tight ${
+                    className={`font-kasir-num text-2xl sm:text-3xl font-bold tracking-tight leading-tight ${
                       labaHariIni.laba < 0 ? 'text-danger-fg' : 'text-ink'
                     }`}
                   >
@@ -343,19 +441,19 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               )}
             </div>
 
-            <div className="px-3.5 sm:px-4 py-2 bg-surface-subtle/60 border-t border-line/60 flex items-center justify-between gap-3">
+            <div className="px-3 sm:px-3.5 py-1.5 bg-surface-subtle/60 border-t border-line/60 flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2 min-w-0">
                 <EsefhaIcon
                   name="shift"
                   variant={activeShift ? 'active' : 'inactive'}
                   size={16}
-                  secondaryColor={activeShift ? 'var(--color-accent-secondary)' : undefined}
-                  className={`shrink-0 ${activeShift ? 'text-accent' : 'text-muted'}`}
+                  colorMode={activeShift ? 'semantic' : 'inherit'}
+                  className={activeShift ? 'shrink-0' : 'shrink-0 text-muted'}
                   aria-hidden={true}
                 />
                 {activeShift && activeShiftStats ? (
                   <p className="font-kasir-num text-xs text-ink truncate">
-                    <span className="font-semibold text-accent">Shift {activeShift.openedBy}</span>
+                    <span className="font-semibold text-ink">Shift {activeShift.openedBy}</span>
                     <span className="text-muted"> · Laci </span>
                     <span className="font-bold">
                       {formatRupiah(activeShiftStats.expectedCash)}
@@ -369,7 +467,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               <button
                 type="button"
                 onClick={() => setShowShiftModal(true)}
-                className="min-h-[44px] -my-1.5 px-2 inline-flex items-center text-xs font-bold text-accent hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[40px] -my-1 px-2 inline-flex items-center text-xs font-bold text-accent hover:underline whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {activeShift ? 'Tutup Shift' : 'Buka Shift'}
               </button>
@@ -378,7 +476,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
           <section aria-label="Pintasan cepat">
             <div
-              className={`bg-surface rounded-2xl p-1.5 grid gap-1 ${
+              className={`bg-surface rounded-2xl p-1 grid gap-0.5 ${
                 isStaffSession ? 'grid-cols-4' : 'grid-cols-3 sm:grid-cols-6'
               }`}
             >
@@ -387,15 +485,17 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   key={item.key}
                   type="button"
                   onClick={item.onClick}
-                  className="min-h-[60px] rounded-xl px-1.5 py-2 flex flex-col items-center justify-center gap-1.5 text-center hover:bg-surface-subtle active:bg-accent-soft/45 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                  className="min-h-[54px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-center hover:bg-surface-subtle active:bg-accent-soft/45 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
                 >
-                  <span className="w-8 h-8 rounded-xl bg-accent-soft/75 flex items-center justify-center shrink-0">
+                  <span
+                    style={getEsefhaIconChipStyle(item.icon)}
+                    className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                  >
                     <EsefhaIcon
                       name={item.icon}
                       variant="active"
                       size={18}
-                      secondaryColor="var(--color-accent-secondary)"
-                      className="text-accent shrink-0"
+                      className="shrink-0"
                       aria-hidden={true}
                     />
                   </span>
@@ -412,10 +512,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               <button
                 type="button"
                 onClick={() => setShowKasbonModal(true)}
-                className="w-full bg-surface rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-surface-subtle/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="w-full bg-surface rounded-2xl px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-surface-subtle/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                  <div
+                    style={getIconChipStyle('rose')}
+                    className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                  >
                     <BookOpen className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
@@ -425,7 +528,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       </span>
                       {!hasCloudAccess && (
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted shrink-0">
-                          <Lock className="w-3 h-3" aria-hidden="true" />
+                          <Lock className="w-3 h-3" style={getIconFgStyle('amber')} aria-hidden="true" />
                           Cloud
                         </span>
                       )}
@@ -451,8 +554,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         {/* Kolom Kanan Desktop / Section 2 & 3 Mobile: Stok Menipis + Transaksi Terakhir */}
         <div className="lg:col-span-6 ui-stack min-w-0">
           {lowStockProducts.length > 0 && (
-            <section className="bg-warn-bg/65 rounded-2xl px-3.5 py-2.5 space-y-1.5">
-              <div className="flex items-center justify-between gap-2.5">
+            <section className="bg-warn-bg/65 rounded-2xl px-3 py-2 space-y-1">
+              <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold text-warn-fg truncate">
                   Stok menipis · {lowStockProducts.length} produk perlu perhatian
                 </p>
@@ -460,7 +563,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenStockView('stock_in')}
-                    className="min-h-[36px] px-2.5 rounded-lg bg-surface text-xs font-bold text-warn-fg hover:bg-surface-subtle whitespace-nowrap shrink-0 cursor-pointer"
+                    className="min-h-[34px] px-2.5 rounded-lg bg-surface text-xs font-bold text-warn-fg hover:bg-surface-subtle whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     Restok
                   </button>
@@ -471,7 +574,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 {lowStockProducts.slice(0, 2).map((p) => {
                   const isHabis = (p.stok ?? 0) <= 0;
                   return (
-                    <div key={p.id} className="py-1.5 flex items-center justify-between gap-3">
+                    <div key={p.id} className="py-1 flex items-center justify-between gap-2.5">
                       <span className="font-medium text-ink truncate">{p.nama}</span>
                       <span
                         className={`font-kasir-num font-bold whitespace-nowrap shrink-0 ${
@@ -493,7 +596,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           )}
 
           <section className="bg-surface rounded-2xl overflow-hidden flex flex-col">
-            <div className="px-3.5 py-2 border-b border-line/60 flex items-center justify-between gap-2">
+            <div className="px-3 py-1.5 border-b border-line/60 flex items-center justify-between gap-2">
               <h3 className="text-xs font-bold text-ink">Transaksi terakhir</h3>
               <button
                 type="button"
@@ -506,7 +609,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
             </div>
 
             {recentTransactions.length === 0 ? (
-              <div className="px-4 py-6 text-center space-y-1">
+              <div className="px-3 py-5 text-center space-y-1">
                 <p className="text-sm font-bold text-ink">Belum ada transaksi</p>
                 <p className="text-xs text-muted">
                   Catat penjualan pertama melalui tombol Buka Kasir.
@@ -525,7 +628,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   return (
                     <div
                       key={tx.id}
-                      className="px-3.5 py-2 flex items-center justify-between gap-2.5 hover:bg-surface-subtle/50 transition-colors"
+                      className="px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-surface-subtle/50 transition-colors"
                     >
                       <button
                         type="button"
@@ -541,7 +644,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                         </p>
                       </button>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <span
                           className={`font-kasir-num text-sm font-bold ${
                             isCanceled ? 'text-danger-fg line-through' : 'text-accent'
@@ -553,9 +656,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                           type="button"
                           onClick={() => setReprintTx(tx)}
                           aria-label={`Cetak ulang struk ${tx.id}`}
-                          className="min-h-[44px] min-w-[44px] -mr-1.5 rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                          className="min-h-[40px] min-w-[40px] -mr-1 rounded-xl flex items-center justify-center hover:bg-surface-subtle transition-colors cursor-pointer"
                         >
-                          <Printer className="w-4 h-4" aria-hidden={true} />
+                          <Printer
+                            className="w-4 h-4"
+                            style={getIconFgStyle('cyan')}
+                            aria-hidden={true}
+                          />
                         </button>
                       </div>
                     </div>
@@ -570,7 +677,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               aria-label="Performa Tim"
               className="bg-surface rounded-2xl overflow-hidden"
             >
-              <div className="px-3.5 py-2 border-b border-line/60 flex items-center justify-between gap-2">
+              <div className="px-3 py-1.5 border-b border-line/60 flex items-center justify-between gap-2">
                 <div>
                   <h3 className="text-xs font-bold text-ink">Performa Tim</h3>
                   <p className="text-xs text-muted">Top 3 kasir 7 hari terakhir</p>
@@ -588,7 +695,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               </div>
 
               {topTeam7Days.length === 0 ? (
-                <div className="px-3.5 py-5 text-center text-xs text-muted">
+                <div className="px-3 py-4 text-center text-xs text-muted">
                   Belum ada transaksi kasir dalam 7 hari terakhir.
                 </div>
               ) : (
@@ -596,9 +703,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   {topTeam7Days.map((member, index) => (
                     <div
                       key={member.key}
-                      className="px-3.5 py-2 flex items-center justify-between gap-2.5 text-sm"
+                      className="px-3 py-1.5 flex items-center justify-between gap-2 text-sm"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
                         <span className="font-kasir-num w-5 h-5 rounded-md bg-surface-subtle text-xs font-bold text-muted flex items-center justify-center shrink-0">
                           {index + 1}
                         </span>

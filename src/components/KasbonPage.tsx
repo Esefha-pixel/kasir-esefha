@@ -24,6 +24,7 @@ import {
   type KasbonItem,
 } from '../db/indexedDb';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
+import {getIconChipStyle, getIconFgStyle} from '../utils/iconColors';
 import {CompactDialog} from './SurfaceLayer';
 
 export interface KasbonPageProps {
@@ -331,19 +332,25 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
   };
 
   const renderHeader = (subtitle: string) => (
-    <div className="flex items-center gap-2.5 pb-2.5 border-b border-line/60">
+    <div className="flex items-center gap-2 pb-1.5 border-b border-line/60">
       <button
         type="button"
         onClick={onBack}
         aria-label="Kembali"
-        className="min-h-[44px] min-w-[44px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
+        className="min-h-[40px] min-w-[40px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
       >
         <ArrowLeft className="w-4 h-4" />
       </button>
+      <span
+        style={getIconChipStyle('rose')}
+        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+        aria-hidden="true"
+      >
+        <BookOpen className="w-[18px] h-[18px]" />
+      </span>
       <div className="min-w-0 flex-1">
-        <h2 className="text-base sm:text-lg font-bold text-ink truncate flex items-center gap-2">
-          <BookOpen className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-          <span>Buku Kasbon</span>
+        <h2 className="text-base sm:text-lg font-bold text-ink truncate">
+          Buku Kasbon
         </h2>
         <p className="text-xs text-muted truncate">{subtitle}</p>
       </div>
@@ -351,7 +358,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
         <button
           type="button"
           onClick={openCreateForm}
-          className="min-h-[42px] rounded-xl bg-accent text-accent-fg px-3.5 inline-flex items-center gap-1.5 text-xs font-bold hover:bg-accent-hover cursor-pointer shrink-0 whitespace-nowrap"
+          className="min-h-[40px] rounded-xl bg-accent text-accent-fg px-3 inline-flex items-center gap-1.5 text-xs font-bold hover:bg-accent-hover cursor-pointer shrink-0 whitespace-nowrap"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
           <span>Catat</span>
@@ -365,10 +372,13 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
       <div className="font-kasir ui-stack">
         {renderHeader('Catat piutang pelanggan & tagih sopan lewat WhatsApp')}
 
-        <section className="rounded-2xl bg-surface p-4 space-y-3.5">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
-              <Lock className="w-5 h-5" aria-hidden="true" />
+        <section className="rounded-2xl bg-surface p-3.5 space-y-3">
+          <div className="flex items-start gap-2.5">
+            <div
+              style={getIconChipStyle('amber')}
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            >
+              <Lock className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="space-y-1 min-w-0">
               <h3 className="text-sm sm:text-base font-bold text-ink">
@@ -413,15 +423,15 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
 
           <ul className="space-y-1.5 text-xs sm:text-sm text-ink">
             <li className="flex items-start gap-2">
-              <Wallet className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+              <Wallet className="w-4 h-4 shrink-0 mt-0.5" style={getIconFgStyle('emerald')} aria-hidden="true" />
               <span>Catat kasbon, cicilan bertahap, hingga pelunasan dengan riwayat lengkap.</span>
             </li>
             <li className="flex items-start gap-2">
-              <MessageCircle className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+              <MessageCircle className="w-4 h-4 shrink-0 mt-0.5" style={getIconFgStyle('teal')} aria-hidden="true" />
               <span>Tombol Tagih WA dengan pesan pengingat yang sopan tanpa biaya tambahan.</span>
             </li>
             <li className="flex items-start gap-2">
-              <Cloud className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+              <Cloud className="w-4 h-4 shrink-0 mt-0.5" style={getIconFgStyle('azure')} aria-hidden="true" />
               <span>Otomatis tersinkron ke cloud &amp; tetap bisa dicatat saat koneksi terputus.</span>
             </li>
           </ul>
@@ -564,8 +574,8 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
       {isLoading ? (
         <div className="py-10 text-center text-sm text-muted">Memuat catatan kasbon...</div>
       ) : filteredItems.length === 0 ? (
-        <div className="rounded-2xl bg-surface p-7 text-center space-y-1.5">
-          <BookOpen className="w-7 h-7 text-muted mx-auto" aria-hidden="true" />
+        <div className="rounded-2xl bg-surface p-6 text-center space-y-1.5">
+          <BookOpen className="w-7 h-7 mx-auto" style={getIconFgStyle('rose')} aria-hidden="true" />
           <p className="text-sm font-bold text-ink">
             {items.length === 0 ? 'Belum ada catatan kasbon' : 'Tidak ada catatan pada filter ini'}
           </p>
@@ -576,7 +586,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
           </p>
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {filteredItems.map((item) => {
             const isLunas = item.status === 'lunas' || item.sisa <= 0;
             const dueDiff = item.jatuhTempo ? getDueDiffDays(item.jatuhTempo) : null;
@@ -600,7 +610,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
             return (
               <article
                 key={item.id}
-                className="rounded-2xl bg-surface p-3.5 space-y-2.5"
+                className="rounded-2xl bg-surface p-3 space-y-2"
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="min-w-0 space-y-0.5">
@@ -679,7 +689,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                       onClick={() => setHistoryTarget(item)}
                       className="min-h-[40px] rounded-xl bg-surface-subtle text-ink px-3 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-accent-soft/45 cursor-pointer"
                     >
-                      <History className="w-3.5 h-3.5" aria-hidden="true" />
+                      <History className="w-3.5 h-3.5" style={getIconFgStyle('cyan')} aria-hidden="true" />
                       <span>Riwayat ({item.payments.length})</span>
                     </button>
                   )}
@@ -689,17 +699,17 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                       type="button"
                       onClick={() => openEditForm(item)}
                       aria-label={`Edit kasbon ${item.namaPelanggan}`}
-                      className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-surface-subtle cursor-pointer"
                     >
-                      <Pencil className="w-3.5 h-3.5" />
+                      <Pencil className="w-3.5 h-3.5" style={getIconFgStyle('indigo')} />
                     </button>
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(item)}
                       aria-label={`Hapus kasbon ${item.namaPelanggan}`}
-                      className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-muted hover:text-danger-fg hover:bg-danger-bg cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-danger-bg cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" style={getIconFgStyle('rose')} />
                     </button>
                   </div>
                 </div>

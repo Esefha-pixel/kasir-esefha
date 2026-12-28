@@ -36,6 +36,7 @@ import {
   totalOpexBulanan,
 } from '../utils/opexAndExport';
 import type {DisplayStylePreference, FontSizePreference} from '../utils/displayPreferences';
+import {getIconChipStyle, getIconFgStyle} from '../utils/iconColors';
 
 interface ReportsPageProps {
   displayStyle?: DisplayStylePreference;
@@ -520,7 +521,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
         <section
           role="alert"
           aria-label="Produk perlu dicek stok"
-          className="rounded-2xl bg-warn-bg border border-warn-line p-4 space-y-3"
+          className="rounded-2xl bg-warn-bg border border-warn-line p-3 space-y-2"
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-start gap-2.5 min-w-0">
@@ -575,9 +576,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           </ul>
         </section>
       )}
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <div
-          className="flex items-center gap-1 p-1 rounded-xl bg-surface-subtle overflow-x-auto no-scrollbar"
+          className="flex items-center gap-1 p-0.5 rounded-xl bg-surface-subtle overflow-x-auto no-scrollbar"
           role="tablist"
           aria-label="Filter periode laporan"
         >
@@ -611,7 +612,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 
         <div className="px-0.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5 text-muted font-medium min-w-0">
-            <Calendar className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
+            <Calendar className="w-3.5 h-3.5 shrink-0" style={getIconFgStyle('azure')} aria-hidden="true" />
             <span className="truncate text-ink font-semibold">{periodRange.label}</span>
             {report.canceledCount > 0 && (
               <span className="font-kasir-num text-muted whitespace-nowrap">
@@ -626,7 +627,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               disabled={periodTransactions.length === 0}
               className="min-h-[34px] rounded-lg bg-surface px-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-ink hover:bg-surface-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
             >
-              <Download className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />
+              <Download className="w-3.5 h-3.5 shrink-0" style={getIconFgStyle('teal')} aria-hidden={true} />
               <span>Export CSV</span>
             </button>
           )}
@@ -640,7 +641,8 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               </label>
               <div className="relative">
                 <Calendar
-                  className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={getIconFgStyle('azure')}
                   aria-hidden="true"
                 />
                 <input
@@ -662,7 +664,8 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               </label>
               <div className="relative">
                 <Calendar
-                  className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={getIconFgStyle('azure')}
                   aria-hidden="true"
                 />
                 <input
@@ -722,7 +725,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 <p className="text-xs font-semibold text-muted truncate">
                   Omzet Bersih
                 </p>
-                <TrendingUp className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                <TrendingUp className="w-4 h-4 shrink-0" style={getIconFgStyle('emerald')} aria-hidden="true" />
               </div>
               <p className="mt-1 font-kasir-num text-lg sm:text-2xl font-bold text-ink tabular-nums truncate">
                 {formatRupiah(report.omzet)}
@@ -741,7 +744,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 <p className="text-xs font-semibold text-muted truncate">
                   Transaksi
                 </p>
-                <ReceiptText className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+                <ReceiptText className="w-4 h-4 shrink-0" style={getIconFgStyle('violet')} aria-hidden="true" />
               </div>
               <p className="mt-1 font-kasir-num text-lg sm:text-2xl font-bold text-ink tabular-nums truncate">
                 {report.completedCount.toLocaleString('id-ID')} trx
@@ -754,7 +757,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 
           {/* Grafik Penjualan */}
           {report.chartBuckets.length > 0 && (
-            <section className="rounded-2xl bg-surface ui-card-pad space-y-2.5">
+            <section className="rounded-2xl bg-surface ui-card-pad space-y-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-bold text-ink">
@@ -878,7 +881,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             </section>
           )}
 
-          <section className="rounded-2xl bg-surface ui-card-pad space-y-2.5">
+          <section className="rounded-2xl bg-surface ui-card-pad space-y-2">
             <div>
               <h2 className="text-sm font-bold text-ink">
                 Perkiraan Laba Kotor
@@ -955,7 +958,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             )}
           </section>
 
-          <section className="rounded-2xl bg-surface ui-card-pad space-y-2.5">
+          <section className="rounded-2xl bg-surface ui-card-pad space-y-2">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-sm font-bold text-ink">
@@ -1037,7 +1040,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             </div>
           </section>
 
-          <section className="rounded-2xl bg-surface ui-card-pad space-y-2.5">
+          <section className="rounded-2xl bg-surface ui-card-pad space-y-2">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-sm font-bold text-ink">
@@ -1116,9 +1119,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             <ul className="divide-y divide-line/60">
               {(
                 [
-                  {key: 'tunai', label: 'Tunai', icon: Banknote},
-                  {key: 'transfer', label: 'Transfer', icon: Landmark},
-                  {key: 'qris', label: 'QRIS', icon: QrCode},
+                  {key: 'tunai', label: 'Tunai', icon: Banknote, tone: 'emerald' as const},
+                  {key: 'transfer', label: 'Transfer', icon: Landmark, tone: 'azure' as const},
+                  {key: 'qris', label: 'QRIS', icon: QrCode, tone: 'violet' as const},
                 ] as const
               ).map((method) => {
                 const Icon = method.icon;
@@ -1127,10 +1130,13 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   report.omzet > 0 ? Math.round((entry.total / report.omzet) * 100) : 0;
 
                 return (
-                  <li key={method.key} className="ui-row-pad space-y-2 text-sm">
+                  <li key={method.key} className="ui-row-pad space-y-1.5 text-sm">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-8 h-8 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                        <span
+                          className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                          style={getIconChipStyle(method.tone)}
+                        >
                           <Icon className="w-4 h-4" aria-hidden="true" />
                         </span>
                         <div className="min-w-0">
