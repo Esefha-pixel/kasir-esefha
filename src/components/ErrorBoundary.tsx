@@ -8,6 +8,7 @@ interface ErrorBoundaryState {
   hasError: boolean;
   isAssetMismatch: boolean;
   isReloading: boolean;
+  offlineWarning: boolean;
 }
 
 export class ErrorBoundary extends React.Component<
@@ -16,7 +17,12 @@ export class ErrorBoundary extends React.Component<
 > {
   constructor(props: {children: React.ReactNode}) {
     super(props);
-    this.state = {hasError: false, isAssetMismatch: false, isReloading: false};
+    this.state = {
+      hasError: false,
+      isAssetMismatch: false,
+      isReloading: false,
+      offlineWarning: false,
+    };
   }
 
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
@@ -24,18 +30,22 @@ export class ErrorBoundary extends React.Component<
       hasError: true,
       isAssetMismatch: isChunkLoadError(error),
       isReloading: false,
+      offlineWarning: false,
     };
   }
 
   override componentDidCatch(error: unknown): void {
     if (isChunkLoadError(error) && (typeof navigator === 'undefined' || navigator.onLine)) {
-      void performCleanAssetReload({force: false, bustUrlCache: true});
+      void performCleanAssetReload({force: false});
     }
   }
 
-  private handleCleanReload = () => {
-    this.setState({isReloading: true});
-    void performCleanAssetReload({force: true, bustUrlCache: true});
+  private handleCleanReload = async () => {
+    this.setState({isReloading: true, offlineWarning: false});
+    const didReload = await performCleanAssetReload({force: true});
+    if (!didReload) {
+      this.setState({isReloading: false, offlineWarning: true});
+    }
   };
 
   override render() {
@@ -53,13 +63,19 @@ export class ErrorBoundary extends React.Component<
                 ? 'Sebagian file tampilan lama masih tersimpan di perangkat setelah pembaruan. Muat ulang untuk membuka versi terbaru — data usaha Anda tetap aman.'
                 : 'Aplikasi mengalami kendala saat memproses tampilan. Data lokal di perangkat Anda tetap aman.'}
             </p>
+            {this.state.offlineWarning && (
+              <p className="rounded-xl border border-warn-line bg-warn-bg px-3 py-2 text-xs font-semibold text-warn-fg">
+                Koneksi ke server belum tersedia. Cache lokal tetap dijaga agar aman — coba tekan
+                tombol lagi saat sinyal stabil.
+              </p>
+            )}
             <button
               type="button"
-              onClick={this.handleCleanReload}
+              onClick={() => void this.handleCleanReload()}
               disabled={this.state.isReloading}
               className="w-full min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
             >
-              {this.state.isReloading ? 'Memuat Ulang...' : 'Muat Ulang Bersih'}
+              {this.state.isReloading ? 'Memeriksa Koneksi...' : 'Muat Ulang Bersih'}
             </button>
           </div>
         </div>

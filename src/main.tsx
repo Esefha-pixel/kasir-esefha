@@ -34,7 +34,7 @@ declare global {
 window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault();
   if (navigator.onLine) {
-    void performCleanAssetReload({force: false, bustUrlCache: true});
+    void performCleanAssetReload({force: false});
   }
 });
 

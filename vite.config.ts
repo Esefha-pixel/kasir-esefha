@@ -81,6 +81,7 @@ export default defineConfig(({command}) => {
             /^\/assets\//,
             /^\/sw\.js$/,
             /^\/registerSW\.js$/,
+            /^\/workbox-.*\.js$/,
             /^\/manifest\.webmanifest$/,
           ],
           runtimeCaching: [

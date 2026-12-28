@@ -1,5 +1,6 @@
 const RECOVERY_TIMESTAMP_KEY = 'mejanota_last_asset_recovery_at';
 const RECOVERY_COOLDOWN_MS = 30_000;
+const REACHABILITY_TIMEOUT_MS = 4_000;
 
 /**
  * Mengenali error akibat file JS/CSS lama yang sudah tidak ada di server
@@ -45,73 +46,110 @@ function markRecoveryAttempt(): void {
   }
 }
 
+async function isServerReachable(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return false;
+  }
+  if (typeof fetch !== 'function') {
+    return false;
+  }
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer =
+    controller !== null
+      ? window.setTimeout(() => controller.abort(), REACHABILITY_TIMEOUT_MS)
+      : null;
+  try {
+    const res = await fetch('/sw.js', {
+      method: 'HEAD',
+      cache: 'no-store',
+      signal: controller?.signal,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+    }
+  }
+}
+
+function getCleanReloadUrl(): string {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('_r');
+    return `${url.pathname}${url.search}${url.hash}` || '/';
+  } catch {
+    return '/';
+  }
+}
+
 /**
- * Membersihkan HANYA Cache Storage (aset HTML/JS/CSS lama) dan memperbarui
- * pendaftaran Service Worker, lalu memuat ulang halaman dengan versi terbaru.
- * Tidak pernah menyentuh IndexedDB maupun localStorage (data usaha aman).
+ * Membersihkan Service Worker & Cache Storage dengan urutan yang aman:
+ * 1) Pastikan server benar-benar dapat dijangkau (jangan hapus cache saat offline).
+ * 2) Unregister Service Worker LEBIH DAHULU agar tidak ada SW zombie yang
+ *    mencegat navigasi ketika cache kosong (penyebab ERR_FAILED).
+ * 3) Hapus Cache Storage (aset HTML/JS/CSS lama saja — IndexedDB & localStorage aman).
+ * 4) Muat ulang ke URL bersih tanpa parameter ?_r=.
  */
 export async function performCleanAssetReload(options?: {
   force?: boolean;
-  bustUrlCache?: boolean;
 }): Promise<boolean> {
   const force = options?.force ?? false;
   if (!force && !canAttemptAutoRecovery()) {
     return false;
   }
-  markRecoveryAttempt();
 
-  try {
-    if ('caches' in window) {
-      const keys = await window.caches.keys();
-      await Promise.all(keys.map((key) => window.caches.delete(key)));
-    }
-  } catch {
-    // Lanjutkan walau penghapusan cache gagal
+  const reachable = await isServerReachable();
+  if (!reachable) {
+    return false;
   }
 
+  markRecoveryAttempt();
+
+  // Wajib unregister SW terlebih dahulu sebelum menghapus cache
   try {
     if ('serviceWorker' in navigator) {
       const registrations = await navigator.serviceWorker.getRegistrations();
       await Promise.all(
-        registrations.map(async (reg) => {
-          try {
-            await reg.update();
-            reg.waiting?.postMessage({type: 'SKIP_WAITING'});
-          } catch {
-            // Abaikan error pembaruan SW saat jaringan tidak stabil
-          }
-        }),
+        registrations.map((reg) => reg.unregister().catch(() => false)),
       );
     }
   } catch {
     // Abaikan jika browser membatasi Service Worker
   }
 
-  if (options?.bustUrlCache) {
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('_r', String(Date.now()));
-      window.location.replace(url.toString());
-      return true;
-    } catch {
-      // Jatuh ke reload standar
+  try {
+    if ('caches' in window) {
+      const keys = await window.caches.keys();
+      await Promise.all(keys.map((key) => window.caches.delete(key).catch(() => false)));
     }
+  } catch {
+    // Lanjutkan walau penghapusan cache gagal
   }
 
-  window.location.reload();
+  const cleanUrl = getCleanReloadUrl();
+  try {
+    window.location.replace(cleanUrl);
+  } catch {
+    window.location.reload();
+  }
   return true;
 }
 
 /**
- * Membersihkan parameter _r sementara dari URL setelah berhasil pulih
- * agar alamat aplikasi tetap rapi.
+ * Membersihkan parameter _r lama dari URL jika masih tersimpan di bookmark/riwayat.
  */
 export function cleanupRecoveryUrlParam(): void {
   try {
     const url = new URL(window.location.href);
     if (!url.searchParams.has('_r')) return;
     url.searchParams.delete('_r');
-    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${url.pathname}${url.search}${url.hash}`,
+    );
   } catch {
     // Abaikan jika history API tidak tersedia
   }
