@@ -12,6 +12,10 @@ import {ErrorBoundary} from './components/ErrorBoundary.tsx';
 import './index.css';
 import {DEFAULT_THEME_ID} from './themes';
 import {
+  cleanupRecoveryUrlParam,
+  performCleanAssetReload,
+} from './utils/appRecovery';
+import {
   applyDisplayPreferencesToDocument,
   DEFAULT_COLOR_MODE,
   DEFAULT_DISPLAY_STYLE,
@@ -20,6 +24,19 @@ import {
   loadFontSizePreference,
   loadLastThemeId,
 } from './utils/displayPreferences';
+
+declare global {
+  interface Window {
+    __MEJANOTA_BOOTED__?: boolean;
+  }
+}
+
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  if (navigator.onLine) {
+    void performCleanAssetReload({force: false, bustUrlCache: true});
+  }
+});
 
 const hasPreviousLogin = (() => {
   if (typeof window === 'undefined') return false;
@@ -52,3 +69,6 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </ErrorBoundary>,
 );
+
+window.__MEJANOTA_BOOTED__ = true;
+cleanupRecoveryUrlParam();

@@ -25,6 +25,127 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var RECOVERY_KEY = 'mejanota_last_asset_recovery_at';
+        var shown = false;
+
+        function canAutoReload() {
+          try {
+            var raw = window.sessionStorage.getItem(RECOVERY_KEY);
+            if (!raw) return true;
+            var ts = Number(raw);
+            return !isFinite(ts) || Date.now() - ts > 30000;
+          } catch (_) {
+            return false;
+          }
+        }
+
+        function markAutoReload() {
+          try {
+            window.sessionStorage.setItem(RECOVERY_KEY, String(Date.now()));
+          } catch (_) {}
+        }
+
+        function cleanReload(force) {
+          if (!force && !canAutoReload()) return;
+          markAutoReload();
+
+          var tasks = [];
+          if ('caches' in window) {
+            tasks.push(
+              window.caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (k) { return window.caches.delete(k); }));
+              }).catch(function () {})
+            );
+          }
+          if ('serviceWorker' in navigator) {
+            tasks.push(
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(regs.map(function (r) {
+                  return r.update().catch(function () {});
+                }));
+              }).catch(function () {})
+            );
+          }
+
+          Promise.all(tasks).finally(function () {
+            try {
+              var u = new URL(window.location.href);
+              u.searchParams.set('_r', String(Date.now()));
+              window.location.replace(u.toString());
+            } catch (_) {
+              window.location.reload();
+            }
+          });
+        }
+
+        function showRecoveryUI() {
+          if (shown || window.__MEJANOTA_BOOTED__) return;
+          var root = document.getElementById('root');
+          if (!root) return;
+          shown = true;
+
+          while (root.firstChild) root.removeChild(root.firstChild);
+
+          var wrap = document.createElement('div');
+          wrap.style.cssText = 'min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:#FAFAF7;color:#172B4D;font-family:system-ui,-apple-system,sans-serif;box-sizing:border-box;';
+
+          var card = document.createElement('div');
+          card.style.cssText = 'width:100%;max-width:380px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:20px;box-shadow:0 4px 16px rgba(15,23,42,0.08);box-sizing:border-box;';
+
+          var title = document.createElement('h1');
+          title.textContent = 'Memuat Versi Terbaru MejaNota';
+          title.style.cssText = 'margin:0 0 8px;font-size:16px;font-weight:700;color:#172B4D;';
+
+          var desc = document.createElement('p');
+          desc.textContent = 'Tampilan lama masih tersimpan di perangkat atau koneksi sedang lambat. Data usaha Anda tetap aman. Tekan tombol di bawah untuk memuat ulang.';
+          desc.style.cssText = 'margin:0 0 16px;font-size:13px;line-height:1.5;color:#475569;';
+
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = 'Muat Ulang Bersih';
+          btn.style.cssText = 'width:100%;min-height:44px;border:none;border-radius:12px;background:#1652E5;color:#FFFFFF;font-size:14px;font-weight:700;cursor:pointer;';
+          btn.addEventListener('click', function () {
+            btn.disabled = true;
+            btn.textContent = 'Memuat Ulang...';
+            cleanReload(true);
+          });
+
+          card.appendChild(title);
+          card.appendChild(desc);
+          card.appendChild(btn);
+          wrap.appendChild(card);
+          root.appendChild(wrap);
+        }
+
+        window.addEventListener('error', function (event) {
+          if (window.__MEJANOTA_BOOTED__) return;
+          var target = event.target;
+          var isAssetErr = target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK');
+          var msg = String((event && event.message) || '').toLowerCase();
+          var isModuleErr =
+            msg.indexOf('module script') !== -1 ||
+            msg.indexOf('mime type') !== -1 ||
+            msg.indexOf('chunk') !== -1;
+          if (!isAssetErr && !isModuleErr) return;
+
+          if (navigator.onLine && canAutoReload()) {
+            cleanReload(false);
+          } else {
+            showRecoveryUI();
+          }
+        }, true);
+
+        window.setTimeout(function () {
+          if (window.__MEJANOTA_BOOTED__) return;
+          var root = document.getElementById('root');
+          if (root && root.childNodes.length === 0) {
+            showRecoveryUI();
+          }
+        }, 12000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -3,15 +3,33 @@ import {registerSW} from 'virtual:pwa-register';
 
 const UPDATE_CHECK_COOLDOWN_MS = 60_000;
 const PERIODIC_UPDATE_INTERVAL_MS = 20 * 60_000;
-const RELOAD_FALLBACK_TIMEOUT_MS = 2_500;
+const RELOAD_FALLBACK_TIMEOUT_MS = 4_000;
 
 export function usePWAUpdate() {
   const [needRefresh, setNeedRefresh] = useState(false);
   const [offlineReady, setOfflineReady] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
+
   const updateSWRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const lastCheckAtRef = useRef<number>(0);
+  const isUpdatingRef = useRef<boolean>(false);
+  const hasReloadedRef = useRef<boolean>(false);
+  const fallbackTimerRef = useRef<number | null>(null);
+
+  const clearFallbackTimer = useCallback(() => {
+    if (fallbackTimerRef.current !== null) {
+      window.clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+  }, []);
+
+  const triggerSingleReload = useCallback(() => {
+    if (hasReloadedRef.current) return;
+    hasReloadedRef.current = true;
+    clearFallbackTimer();
+    window.location.reload();
+  }, [clearFallbackTimer]);
 
   const checkForUpdates = useCallback(async (force = false) => {
     const reg = registrationRef.current;
@@ -67,6 +85,12 @@ export function usePWAUpdate() {
       onNeedRefresh() {
         setNeedRefresh(true);
       },
+      // Ambil alih proses reload dari workbox-window agar hanya ada 1 reload aman
+      onNeedReload() {
+        if (isUpdatingRef.current) {
+          triggerSingleReload();
+        }
+      },
       onOfflineReady() {
         setOfflineReady(true);
       },
@@ -94,54 +118,55 @@ export function usePWAUpdate() {
     }, PERIODIC_UPDATE_INTERVAL_MS);
 
     return () => {
+      clearFallbackTimer();
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('online', handleOnline);
       window.clearInterval(intervalId);
     };
-  }, [checkForUpdates]);
+  }, [checkForUpdates, clearFallbackTimer, triggerSingleReload]);
 
   const applyUpdate = useCallback(
     async (hasActiveTransaction: boolean) => {
-      if (hasActiveTransaction || isUpdating) {
+      if (hasActiveTransaction || isUpdatingRef.current) {
         return false;
       }
+
+      isUpdatingRef.current = true;
       setIsUpdating(true);
 
-      let reloaded = false;
-      const triggerReload = () => {
-        if (reloaded) return;
-        reloaded = true;
-        window.location.reload();
-      };
-
       const swContainer = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
-      swContainer?.addEventListener('controllerchange', triggerReload, {once: true});
+      const handleControllerChange = () => {
+        triggerSingleReload();
+      };
+      swContainer?.addEventListener('controllerchange', handleControllerChange, {once: true});
 
-      const fallbackTimer = window.setTimeout(() => {
-        swContainer?.removeEventListener('controllerchange', triggerReload);
-        triggerReload();
+      clearFallbackTimer();
+      fallbackTimerRef.current = window.setTimeout(() => {
+        swContainer?.removeEventListener('controllerchange', handleControllerChange);
+        triggerSingleReload();
       }, RELOAD_FALLBACK_TIMEOUT_MS);
 
       try {
-        if (registrationRef.current?.waiting) {
-          registrationRef.current.waiting.postMessage({type: 'SKIP_WAITING'});
-        }
-        if (updateSWRef.current) {
-          await updateSWRef.current(true);
+        const waiting = registrationRef.current?.waiting;
+        if (waiting) {
+          waiting.postMessage({type: 'SKIP_WAITING'});
+        } else if (updateSWRef.current) {
+          await updateSWRef.current(false);
         } else {
-          window.clearTimeout(fallbackTimer);
-          triggerReload();
+          swContainer?.removeEventListener('controllerchange', handleControllerChange);
+          triggerSingleReload();
         }
         return true;
       } catch {
-        window.clearTimeout(fallbackTimer);
-        swContainer?.removeEventListener('controllerchange', triggerReload);
+        clearFallbackTimer();
+        swContainer?.removeEventListener('controllerchange', handleControllerChange);
+        isUpdatingRef.current = false;
         setIsUpdating(false);
         return false;
       }
     },
-    [isUpdating],
+    [clearFallbackTimer, triggerSingleReload],
   );
 
   return {

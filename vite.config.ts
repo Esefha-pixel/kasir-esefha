@@ -74,7 +74,15 @@ export default defineConfig(({command}) => {
             '**/assets/brand/**',
           ],
           navigateFallback: 'index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/__\/auth\//, /^\/__\/firebase\//],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/__\/auth\//,
+            /^\/__\/firebase\//,
+            /^\/assets\//,
+            /^\/sw\.js$/,
+            /^\/registerSW\.js$/,
+            /^\/manifest\.webmanifest$/,
+          ],
           runtimeCaching: [
             {
               urlPattern: ({url}) =>
@@ -102,8 +110,7 @@ export default defineConfig(({command}) => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
