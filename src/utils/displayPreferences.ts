@@ -5,7 +5,7 @@ export type FontSizePreference = 'normal' | 'besar' | 'sangat_besar';
 export type DisplayStylePreference = 'ringkas' | 'nyaman' | 'besar';
 export type EffectiveColorMode = 'light' | 'dark';
 
-export const DEFAULT_DISPLAY_STYLE: DisplayStylePreference = 'nyaman';
+export const DEFAULT_DISPLAY_STYLE: DisplayStylePreference = 'ringkas';
 export const DEFAULT_COLOR_MODE: ColorModePreference = 'terang';
 
 const COLOR_MODE_STORAGE_KEY = 'kasir_esefha_color_mode_v1';
@@ -145,9 +145,9 @@ export function clearManualFontSizeOverride(): void {
 }
 
 export function getPresetBaseFontSizeLabel(style: DisplayStylePreference): string {
-  if (style === 'ringkas') return '15 px (Ringkas)';
-  if (style === 'besar') return '18 px (Besar)';
-  return '16 px (Nyaman)';
+  if (style === 'ringkas') return 'Ringkas (15 px · Padat)';
+  if (style === 'besar') return 'Besar (16,5 px · Lega)';
+  return 'Nyaman (15,5 px · Sedang)';
 }
 
 export function resolveEffectiveColorMode(

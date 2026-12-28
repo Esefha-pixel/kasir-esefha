@@ -285,6 +285,7 @@ interface AdaptivePanelProps {
   widthClass?: string;
   hideHeader?: boolean;
   ariaLabel?: string;
+  headerAction?: React.ReactNode;
   footer?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -304,6 +305,7 @@ export const AdaptivePanel: React.FC<AdaptivePanelProps> = ({
   widthClass = 'min-[1024px]:max-w-xl',
   hideHeader = false,
   ariaLabel,
+  headerAction,
   footer,
   children,
 }) => {
@@ -347,24 +349,24 @@ export const AdaptivePanel: React.FC<AdaptivePanelProps> = ({
       >
         {!hideHeader && (
           <div
-            className={`shrink-0 bg-canvas border-b border-line px-4 min-[1024px]:px-6 ${
-              isShortViewport ? 'py-2 min-[1024px]:py-3' : 'py-3 min-[1024px]:py-4'
+            className={`shrink-0 bg-surface border-b border-line px-4 min-[1024px]:px-6 ${
+              isShortViewport ? 'py-2 min-[1024px]:py-3' : 'py-2.5 min-[1024px]:py-3.5'
             }`}
           >
-            <div className="w-full max-w-3xl mx-auto min-[1024px]:max-w-none flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="w-full max-w-3xl mx-auto min-[1024px]:max-w-none flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
                   onClick={onClose}
                   disabled={busy}
                   aria-label="Kembali"
-                  className="min-[1024px]:hidden min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/40 focus-visible:outline-2 focus-visible:outline-accent transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                  className="min-[1024px]:hidden min-h-[40px] min-w-[40px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-accent transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
                 {icon && (
                   <span
-                    className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${ICON_TONE_MAP[iconTone]}`}
+                    className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${ICON_TONE_MAP[iconTone]}`}
                     aria-hidden="true"
                   >
                     {icon}
@@ -372,24 +374,27 @@ export const AdaptivePanel: React.FC<AdaptivePanelProps> = ({
                 )}
                 <div className="min-w-0">
                   {title && (
-                    <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+                    <h2 className="text-base sm:text-lg font-bold tracking-tight text-ink truncate">
                       {title}
                     </h2>
                   )}
                   {subtitle && !isShortViewport && (
-                    <p className="text-xs text-muted truncate mt-0.5">{subtitle}</p>
+                    <p className="text-xs text-muted truncate">{subtitle}</p>
                   )}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={busy}
-                aria-label="Tutup panel"
-                className="hidden min-[1024px]:flex min-h-[40px] min-w-[40px] rounded-xl items-center justify-center bg-surface border border-line text-muted hover:text-ink hover:border-ink/40 focus-visible:outline-2 focus-visible:outline-accent transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {headerAction}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={busy}
+                  aria-label="Tutup panel"
+                  className="hidden min-[1024px]:flex min-h-[40px] min-w-[40px] rounded-xl items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-accent transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
         )}

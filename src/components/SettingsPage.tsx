@@ -2256,14 +2256,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 {
                   key: 'ringkas',
                   title: 'Ringkas',
-                  isDefault: false,
-                  desc: 'Daftar padat, lebih banyak barang terlihat, jarak rapat, cocok untuk barang ratusan atau ribuan.',
+                  isDefault: true,
+                  desc: 'Daftar padat, lebih banyak barang terlihat, jarak rapat, cocok untuk transaksi cepat.',
                 },
                 {
                   key: 'nyaman',
                   title: 'Nyaman',
-                  isDefault: true,
-                  desc: 'Jarak lega, huruf standar, keseimbangan kecepatan dan keterbacaan.',
+                  isDefault: false,
+                  desc: 'Jarak lebih lega, huruf sedang, keseimbangan kecepatan dan keterbacaan.',
                 },
                 {
                   key: 'besar',
@@ -2377,7 +2377,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 onResetDisplayStyle?.();
                 setDisplayStyleResetDone(true);
               }}
-              disabled={displayStyle === 'nyaman'}
+              disabled={displayStyle === 'ringkas'}
               className="ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2 text-xs font-bold hover:border-ink/50 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -2386,7 +2386,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
             {displayStyleResetDone && (
               <p role="status" aria-live="polite" className="text-xs font-semibold text-ok-fg">
-                Gaya tampilan dikembalikan ke Nyaman (bawaan).
+                Gaya tampilan dikembalikan ke Ringkas (bawaan).
               </p>
             )}
           </div>
@@ -2591,7 +2591,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <div className="flex items-center gap-2 text-[11px] text-muted">
                 <span>
                   {isFontSizeManual
-                    ? 'Dipilih manual (menggantikan gaya)'
+                    ? 'Skala huruf manual (jarak tetap ringkas)'
                     : `Mengikuti gaya · ${getPresetBaseFontSizeLabel(displayStyle)}`}
                 </span>
                 {isFontSizeManual && onResetFontSizeOverride && (

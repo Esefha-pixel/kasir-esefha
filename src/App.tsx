@@ -2618,16 +2618,16 @@ export default function App() {
         )}
 
         <div
-          className={`relative z-10 ${containerWidthClass} mx-auto px-3.5 sm:px-5 h-16 sm:h-[68px] flex items-center justify-between gap-2.5`}
+          className={`relative z-10 ${containerWidthClass} mx-auto px-3 sm:px-5 h-14 sm:h-[58px] flex items-center justify-between gap-2`}
         >
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div
-              className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center overflow-hidden shrink-0 ${
+              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center overflow-hidden shrink-0 ${
                 settings.logoDataUrl
                   ? 'bg-surface border border-line p-1 shadow-[0_1px_2px_rgba(23,43,77,0.05)]'
                   : hasCustomHeaderBanner
-                    ? 'bg-white/15 border border-white/25 text-white'
-                    : 'bg-header-chip border border-header-chip-line text-accent'
+                    ? 'bg-white/15 text-white'
+                    : 'bg-header-chip text-accent'
               }`}
             >
               {settings.logoDataUrl ? (
@@ -2704,12 +2704,12 @@ export default function App() {
                 type="button"
                 onClick={() => handleOpenMonitoring('monitoring')}
                 aria-label="Buka Dashboard Monitoring"
-                className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl px-2 sm:px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === 'monitoring'
-                    ? 'bg-accent text-accent-fg border-accent'
+                    ? 'bg-accent text-accent-fg font-bold'
                     : hasCustomHeaderBanner
-                      ? 'bg-white/15 border-white/30 text-white hover:bg-white/25'
-                      : 'bg-surface-subtle border-line text-ink hover:border-accent/40'
+                      ? 'text-white/90 hover:bg-white/15'
+                      : 'text-ink hover:bg-surface-subtle'
                 }`}
               >
                 <EsefhaIcon
@@ -2728,10 +2728,10 @@ export default function App() {
                 type="button"
                 onClick={handleSwitchCashier}
                 aria-label="Ganti shift kasir"
-                className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   hasCustomHeaderBanner
-                    ? 'bg-white/15 border-white/30 text-white hover:bg-white/25'
-                    : 'bg-surface-subtle border-line text-ink hover:border-accent/40'
+                    ? 'text-white/90 hover:bg-white/15'
+                    : 'text-muted hover:text-ink hover:bg-surface-subtle'
                 }`}
               >
                 <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -2743,10 +2743,10 @@ export default function App() {
                   type="button"
                   onClick={() => void handleGoogleSignOut()}
                   aria-label="Keluar akun Google"
-                  className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     hasCustomHeaderBanner
-                      ? 'bg-white/15 border-white/30 text-white hover:bg-white/25'
-                      : 'bg-surface-subtle border-line text-ink hover:border-danger-line hover:text-danger-fg'
+                      ? 'text-white/90 hover:bg-white/15'
+                      : 'text-muted hover:text-danger-fg hover:bg-danger-bg/60'
                   }`}
                 >
                   <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -2759,10 +2759,10 @@ export default function App() {
               type="button"
               onClick={() => setIsHelpOpen(true)}
               aria-label="Buka panduan bantuan"
-              className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+              className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl px-2 sm:px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 hasCustomHeaderBanner
-                  ? 'bg-white/15 border-white/30 text-white hover:bg-white/25'
-                  : 'bg-surface-subtle/75 border-line text-ink hover:border-accent/40 hover:bg-accent-soft/45'
+                  ? 'text-white/90 hover:bg-white/15'
+                  : 'text-muted hover:text-ink hover:bg-surface-subtle'
               }`}
             >
               <EsefhaIcon
@@ -2779,10 +2779,10 @@ export default function App() {
       </header>
 
       <main
-        className={`flex-1 w-full ${containerWidthClass} mx-auto px-3.5 sm:px-5 ui-stack ${
+        className={`flex-1 w-full ${containerWidthClass} mx-auto px-3 sm:px-5 ui-stack ${
           activeTab === 'kasir'
-            ? 'pt-3 pb-40 min-[1024px]:pt-5 min-[1024px]:pb-6'
-            : 'pt-4 pb-24 min-[1024px]:pt-5 min-[1024px]:pb-24'
+            ? 'pt-2 pb-20 min-[1024px]:pt-4 min-[1024px]:pb-5'
+            : 'pt-3.5 pb-24 min-[1024px]:pt-5 min-[1024px]:pb-24'
         }`}
       >
         {needRefresh && (
@@ -2799,7 +2799,7 @@ export default function App() {
           </p>
         )}
 
-        {showSayangDataCard && (
+        {showSayangDataCard && activeTab !== 'kasir' && (
           <div
             role="status"
             aria-live="polite"
@@ -2825,7 +2825,7 @@ export default function App() {
                 type="button"
                 onClick={() => void handleQuickBackup()}
                 disabled={isQuickBackingUp}
-                className="min-h-[42px] rounded-xl inline-flex items-center gap-1.5 border border-line bg-surface text-ink px-3 text-xs font-bold hover:bg-surface-subtle transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                className="min-h-[40px] rounded-xl inline-flex items-center gap-1.5 bg-surface text-ink px-3 text-xs font-semibold hover:bg-surface-subtle transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{isQuickBackingUp ? 'Menyiapkan...' : 'Backup Manual'}</span>
@@ -2833,7 +2833,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenLicensePage}
-                className="min-h-[42px] rounded-xl inline-flex items-center gap-1.5 bg-accent text-accent-fg px-3.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[40px] rounded-xl inline-flex items-center gap-1.5 bg-accent text-accent-fg px-3.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Cloud className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Aktifkan Cloud</span>
@@ -2845,7 +2845,7 @@ export default function App() {
                   setSayangDataNonce((prev) => prev + 1);
                 }}
                 aria-label="Ingatkan nanti"
-                className="min-h-[42px] px-2.5 rounded-xl border border-line bg-surface text-muted hover:text-ink text-xs font-semibold cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-2.5 rounded-xl text-muted hover:text-ink text-xs font-medium cursor-pointer whitespace-nowrap"
               >
                 Nanti
               </button>
@@ -2854,6 +2854,7 @@ export default function App() {
         )}
 
         {!showSayangDataCard &&
+          activeTab !== 'kasir' &&
           backupReminder.shouldRemind &&
           !isDemoMode &&
           !hasActiveTransaction &&
@@ -2879,7 +2880,7 @@ export default function App() {
                 type="button"
                 onClick={() => void handleQuickBackup()}
                 disabled={isQuickBackingUp}
-                className="min-h-[44px] rounded-xl inline-flex items-center gap-1.5 bg-accent text-accent-fg px-3.5 py-1.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                className="min-h-[40px] rounded-xl inline-flex items-center gap-1.5 bg-accent text-accent-fg px-3.5 py-1.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{isQuickBackingUp ? 'Menyiapkan...' : 'Backup Sekarang'}</span>
@@ -2888,7 +2889,7 @@ export default function App() {
                 type="button"
                 onClick={handleSnoozeBackupReminder}
                 aria-label="Ingatkan nanti"
-                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center border border-warn-line bg-surface text-ink hover:border-ink/40 cursor-pointer"
+                className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-ink hover:bg-surface/60 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2896,33 +2897,33 @@ export default function App() {
           </div>
         )}
 
-        {isFreeMode && !isStaffSession && (
+        {isFreeMode && !isStaffSession && activeTab !== 'kasir' && (
           <div
             role="status"
             aria-live="polite"
-            className={`rounded-2xl border shadow-[0_1px_2px_rgba(23,43,77,0.03)] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+            className={`rounded-xl px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs ${
               trialStatus.expiredFromTier
-                ? 'bg-warn-bg border-warn-line text-warn-fg'
-                : 'bg-surface border-line text-ink'
+                ? 'bg-warn-bg border border-warn-line text-warn-fg'
+                : 'bg-surface-subtle text-ink'
             }`}
           >
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <span className="font-bold tracking-wide uppercase text-[11px] shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span className="font-bold text-xs shrink-0">
                 {trialStatus.expiredFromTier ? 'Masa Aktif Habis' : 'Akun Gratis'}
               </span>
-              <span className="opacity-60" aria-hidden="true">
+              <span className="opacity-55" aria-hidden="true">
                 ·
               </span>
-              <span className="leading-snug">
+              <span className="leading-snug text-muted">
                 {trialStatus.expiredFromTier
-                  ? `Akun ${trialStatus.expiredFromTier === 'bisnis' ? 'Bisnis' : 'Reguler'} berakhir — kini aktif di Akun Gratis (1 HP · Anti-Macet). Data cloud & staff tidak hilang, hanya tidak bisa diakses sementara.`
-                  : 'Lokal di HP ini (tetap lancar saat internet terputus) · Struk memakai watermark “Dicetak dengan MejaNota”'}
+                  ? `Akun ${trialStatus.expiredFromTier === 'bisnis' ? 'Bisnis' : 'Reguler'} berakhir — aktif di Akun Gratis (1 HP · Anti-Macet).`
+                  : 'Lokal di perangkat ini (lancar offline) · Struk memakai watermark MejaNota'}
               </span>
             </div>
             <button
               type="button"
               onClick={handleOpenLicensePage}
-              className="font-bold text-accent hover:underline cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
+              className="font-semibold text-accent hover:underline cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
             >
               {trialStatus.expiredFromTier ? 'Perpanjang Paket' : 'Lihat Paket Cloud'}
             </button>
@@ -2966,7 +2967,7 @@ export default function App() {
           <div
             className={
               activeTab === 'kasir'
-                ? 'flex-1 pb-24 min-[1024px]:pb-0 animate-module-transition'
+                ? 'flex-1 min-h-0 animate-module-transition'
                 : 'hidden'
             }
             aria-hidden={activeTab !== 'kasir'}
@@ -2977,6 +2978,13 @@ export default function App() {
               dataRefreshNonce={dataRefreshNonce}
               settings={settings}
               displayStyle={displayStyle}
+              fontSize={
+                isFontSizeManual
+                  ? fontSize
+                  : displayStyle === 'besar'
+                    ? 'besar'
+                    : 'normal'
+              }
               onGoToProducts={() => setActiveTab('produk')}
               onTransactionStateChange={handleTransactionStateChange}
               onCartSummaryChange={handleCartSummaryChange}
