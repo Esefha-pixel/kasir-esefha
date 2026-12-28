@@ -112,6 +112,7 @@ import {
 import {
   auth,
   getUserFriendlyErrorMessage,
+  reauthenticateOwnerWithGooglePassword,
   signInWithGoogle,
   signOutFromFirebase,
 } from './firebase';
@@ -1181,6 +1182,8 @@ export default function App() {
 
   const handleSyncOwnerSecurity = useCallback(async (): Promise<{
     synced: boolean;
+    cloudHasPin?: boolean;
+    cloudHasRecovery?: boolean;
     error?: string;
   }> => {
     const user = auth.currentUser;
@@ -1191,7 +1194,12 @@ export default function App() {
     if (res.downloadedPin || res.downloadedRecovery) {
       setOwnerSecurityRevision((prev) => prev + 1);
     }
-    return {synced: res.synced, error: res.error};
+    return {
+      synced: res.synced,
+      cloudHasPin: res.cloudHasPin,
+      cloudHasRecovery: res.cloudHasRecovery,
+      error: res.error,
+    };
   }, []);
 
   const handleTransferRegularDevice = useCallback(
@@ -2397,6 +2405,7 @@ export default function App() {
           isCloudSyncEnabled={trialStatus.hasCloudAccess || isAdminUser}
           securityRevision={ownerSecurityRevision}
           onSyncOwnerSecurity={handleSyncOwnerSecurity}
+          onReauthenticateOwner={reauthenticateOwnerWithGooglePassword}
           onRefreshStaffCache={
             trialStatus.hasCloudAccess ? handleRefreshStaffCache : undefined
           }

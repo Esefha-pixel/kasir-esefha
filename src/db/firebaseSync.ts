@@ -4787,6 +4787,8 @@ export interface OwnerSecuritySyncResult {
   downloadedPin: boolean;
   downloadedRecovery: boolean;
   uploaded: boolean;
+  cloudHasPin?: boolean;
+  cloudHasRecovery?: boolean;
   error?: string;
 }
 
@@ -4846,7 +4848,14 @@ export async function syncOwnerSecurityWithCloud(
   if (!snap.exists()) {
     if (!localPin && !localRec) {
       clearOwnerSecurityDirty(ownerUid);
-      return {synced: true, downloadedPin: false, downloadedRecovery: false, uploaded: false};
+      return {
+        synced: true,
+        downloadedPin: false,
+        downloadedRecovery: false,
+        uploaded: false,
+        cloudHasPin: false,
+        cloudHasRecovery: false,
+      };
     }
     const payload = {
       ownerId: ownerUid,
@@ -4865,7 +4874,14 @@ export async function syncOwnerSecurityWithCloud(
       await setDoc(ref, payload);
       setOwnerPinSetupAllowed(ownerUid, false);
       clearOwnerSecurityDirty(ownerUid);
-      return {synced: true, downloadedPin: false, downloadedRecovery: false, uploaded: true};
+      return {
+        synced: true,
+        downloadedPin: false,
+        downloadedRecovery: false,
+        uploaded: true,
+        cloudHasPin: Boolean(localPin),
+        cloudHasRecovery: Boolean(localRec),
+      };
     } catch (error) {
       if (isPermissionError(error)) {
         handleFirestoreError(error, OperationType.CREATE, path);
@@ -4908,6 +4924,8 @@ export async function syncOwnerSecurityWithCloud(
         downloadedPin: hadLocal || Boolean(cloudAllowPinSetup),
         downloadedRecovery: hadLocal,
         uploaded: false,
+        cloudHasPin: false,
+        cloudHasRecovery: false,
       };
     }
   }
@@ -4972,7 +4990,14 @@ export async function syncOwnerSecurityWithCloud(
       });
       setOwnerPinSetupAllowed(ownerUid, false);
       clearOwnerSecurityDirty(ownerUid);
-      return {synced: true, downloadedPin, downloadedRecovery, uploaded: true};
+      return {
+        synced: true,
+        downloadedPin,
+        downloadedRecovery,
+        uploaded: true,
+        cloudHasPin: Boolean(nextPinHash && nextPinSalt),
+        cloudHasRecovery: Boolean(nextRecHash && nextRecSalt),
+      };
     } catch (error) {
       if (isPermissionError(error)) {
         handleFirestoreError(error, OperationType.UPDATE, path);
@@ -4982,6 +5007,8 @@ export async function syncOwnerSecurityWithCloud(
         downloadedPin,
         downloadedRecovery,
         uploaded: false,
+        cloudHasPin,
+        cloudHasRecovery: cloudHasRec,
         error: error instanceof Error ? error.message : 'Gagal menyinkronkan keamanan Owner ke cloud.',
       };
     }
@@ -4991,7 +5018,14 @@ export async function syncOwnerSecurityWithCloud(
     setOwnerPinSetupAllowed(ownerUid, false);
   }
   clearOwnerSecurityDirty(ownerUid);
-  return {synced: true, downloadedPin, downloadedRecovery, uploaded: false};
+  return {
+    synced: true,
+    downloadedPin,
+    downloadedRecovery,
+    uploaded: false,
+    cloudHasPin,
+    cloudHasRecovery: cloudHasRec,
+  };
 }
 
 export async function resetOwnerSecurityAsAdmin(targetUid: string): Promise<void> {

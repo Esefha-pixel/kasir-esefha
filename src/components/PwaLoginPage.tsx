@@ -1,18 +1,21 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Copy,
   KeyRound,
+  Loader2,
   Lock,
   LogIn,
   LogOut,
+  RefreshCw,
   ShieldCheck,
   Store,
   UserCheck,
-  X,
+  WifiOff,
 } from 'lucide-react';
 import {saveLegalConsent} from '../config/hukum';
+import {useOnlineStatus} from '../hooks/useOnlineStatus';
 import {isDesktopPlatform} from '../utils/deviceIdentity';
 import {verifyStaffPin} from '../utils/pinCrypto';
 import {
@@ -50,7 +53,15 @@ interface PwaLoginPageProps {
   isCashierDeviceMode?: boolean;
   isCloudSyncEnabled?: boolean;
   securityRevision?: number;
-  onSyncOwnerSecurity?: () => Promise<{synced: boolean; error?: string}>;
+  onSyncOwnerSecurity?: () => Promise<{
+    synced: boolean;
+    cloudHasPin?: boolean;
+    cloudHasRecovery?: boolean;
+    error?: string;
+  }>;
+  onReauthenticateOwner?: (
+    expectedUid: string,
+  ) => Promise<{ok: boolean; verifiedAt?: number; error?: string}>;
   onRefreshStaffCache?: () => Promise<StaffMemberRecord[]>;
   isSigningIn?: boolean;
   statusMessage?: string | null;
@@ -76,6 +87,7 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
   isCloudSyncEnabled = false,
   securityRevision = 0,
   onSyncOwnerSecurity,
+  onReauthenticateOwner,
   onRefreshStaffCache,
   isSigningIn = false,
   statusMessage = null,
@@ -130,9 +142,16 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds,
   );
 
-  // State buat PIN Owner baru (hanya setelah verifikasi Kode Pemulihan saat lupa PIN)
+  // State buat PIN Owner baru (hanya setelah Kode Pemulihan, reset Admin, atau verifikasi ulang Google)
   const [newOwnerPin, setNewOwnerPin] = useState('');
   const [confirmOwnerPin, setConfirmOwnerPin] = useState('');
+  const [ownerReauthVerifiedAt, setOwnerReauthVerifiedAt] = useState<number | null>(null);
+  const [isReauthenticatingOwner, setIsReauthenticatingOwner] = useState(false);
+  const [cloudCheckStatus, setCloudCheckStatus] = useState<'idle' | 'loading' | 'empty' | 'error'>(
+    'idle',
+  );
+  const isOnline = useOnlineStatus();
+  const REAUTH_MAX_AGE_MS = 5 * 60 * 1000;
 
   // State login staff
   const [username, setUsername] = useState('');
@@ -143,27 +162,56 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     getStaffPinLockoutStatus(effectiveOwnerUid, '').remainingSeconds,
   );
 
+  const runCloudSecurityCheck = useCallback(async () => {
+    if (!isSignedInOwner || !effectiveOwnerUid) return;
+    if (!isCloudSyncEnabled || !onSyncOwnerSecurity) {
+      setCloudCheckStatus('idle');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setCloudCheckStatus('idle');
+      return;
+    }
+    setCloudCheckStatus('loading');
+    try {
+      const res = await onSyncOwnerSecurity();
+      const localPinNow = hasOwnerPin(effectiveOwnerUid);
+      const localRecNow = hasOwnerRecoveryKey(effectiveOwnerUid);
+      const setupAllowedNow = isOwnerPinSetupAllowed(effectiveOwnerUid);
+      setOwnerHasPin(localPinNow);
+      setOwnerHasRecovery(localRecNow);
+      setOwnerPinSetupAllowed(setupAllowedNow);
+      if (!res.synced) {
+        setCloudCheckStatus('error');
+        return;
+      }
+      if (localPinNow || localRecNow || setupAllowedNow) {
+        setCloudCheckStatus('idle');
+        return;
+      }
+      if (res.cloudHasPin === true || res.cloudHasRecovery === true) {
+        setCloudCheckStatus('error');
+        return;
+      }
+      setCloudCheckStatus('empty');
+    } catch {
+      setCloudCheckStatus('error');
+    }
+  }, [isSignedInOwner, effectiveOwnerUid, isCloudSyncEnabled, onSyncOwnerSecurity]);
+
   useEffect(() => {
     setOwnerHasPin(hasOwnerPin(effectiveOwnerUid));
     setOwnerHasRecovery(hasOwnerRecoveryKey(effectiveOwnerUid));
     setOwnerPinSetupAllowed(isOwnerPinSetupAllowed(effectiveOwnerUid));
+    setOwnerReauthVerifiedAt(null);
     setLockoutSeconds(getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds);
     setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds);
   }, [effectiveOwnerUid, securityRevision]);
 
   useEffect(() => {
-    if (!isSignedInOwner || !isCloudSyncEnabled || !onSyncOwnerSecurity) return;
-    let active = true;
-    void onSyncOwnerSecurity().then(() => {
-      if (!active) return;
-      setOwnerHasPin(hasOwnerPin(effectiveOwnerUid));
-      setOwnerHasRecovery(hasOwnerRecoveryKey(effectiveOwnerUid));
-      setOwnerPinSetupAllowed(isOwnerPinSetupAllowed(effectiveOwnerUid));
-    });
-    return () => {
-      active = false;
-    };
-  }, [isSignedInOwner, isCloudSyncEnabled, onSyncOwnerSecurity, effectiveOwnerUid]);
+    if (!isSignedInOwner || !isCloudSyncEnabled || !onSyncOwnerSecurity || !isOnline) return;
+    void runCloudSecurityCheck();
+  }, [isSignedInOwner, isCloudSyncEnabled, onSyncOwnerSecurity, isOnline, runCloudSecurityCheck]);
 
   useEffect(() => {
     setStaffLockoutSeconds(getStaffPinLockoutStatus(effectiveOwnerUid, username).remainingSeconds);
@@ -282,10 +330,93 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     }
   };
 
+  const handleStartInitialOwnerPinSetup = async () => {
+    setOwnerPinError(null);
+    setOwnerPinNotice(null);
+    if (!isOnline) {
+      setOwnerPinError(
+        'Koneksi internet terputus. Internet dibutuhkan untuk penyiapan awal PIN Owner.',
+      );
+      return;
+    }
+    if (!effectiveOwnerUid || !onReauthenticateOwner) {
+      setOwnerPinError('Verifikasi ulang akun Google belum siap. Coba muat ulang halaman.');
+      return;
+    }
+
+    setIsReauthenticatingOwner(true);
+    try {
+      const reauth = await onReauthenticateOwner(effectiveOwnerUid);
+      if (!reauth.ok) {
+        setOwnerPinError(reauth.error || 'Gagal memverifikasi ulang akun Google.');
+        return;
+      }
+
+      // Periksa ulang cloud sebelum membuka form penyiapan awal agar PIN perangkat lain tidak tertimpa.
+      if (isCloudSyncEnabled && onSyncOwnerSecurity) {
+        setCloudCheckStatus('loading');
+        const syncRes = await onSyncOwnerSecurity();
+        const pinNow = hasOwnerPin(effectiveOwnerUid);
+        const recNow = hasOwnerRecoveryKey(effectiveOwnerUid);
+        const allowedNow = isOwnerPinSetupAllowed(effectiveOwnerUid);
+        setOwnerHasPin(pinNow);
+        setOwnerHasRecovery(recNow);
+        setOwnerPinSetupAllowed(allowedNow);
+
+        if (!syncRes.synced) {
+          setCloudCheckStatus('error');
+          setOwnerPinError('Gagal mengambil PIN dari cloud. Periksa koneksi lalu tekan Coba Lagi.');
+          return;
+        }
+        if (pinNow) {
+          setCloudCheckStatus('idle');
+          setOwnerPinNotice('PIN Owner ditemukan di cloud. Masukkan PIN Owner Anda untuk masuk.');
+          return;
+        }
+        if (recNow) {
+          setCloudCheckStatus('idle');
+          setOwnerPinNotice(
+            'Kode Pemulihan ditemukan di cloud. Gunakan Kode Pemulihan untuk masuk dan mengatur ulang PIN.',
+          );
+          return;
+        }
+        if (syncRes.cloudHasPin === true || syncRes.cloudHasRecovery === true) {
+          setCloudCheckStatus('error');
+          setOwnerPinError('Gagal mengambil data keamanan dari cloud. Silakan coba lagi.');
+          return;
+        }
+        setCloudCheckStatus('empty');
+      }
+
+      setOwnerReauthVerifiedAt(reauth.verifiedAt ?? Date.now());
+      setNewOwnerPin('');
+      setConfirmOwnerPin('');
+      setOwnerPinNotice(
+        'Verifikasi Google berhasil. Buat PIN Owner 6 digit baru (berlaku selama 5 menit).',
+      );
+    } finally {
+      setIsReauthenticatingOwner(false);
+    }
+  };
+
   const handleSetupOwnerPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setOwnerPinError(null);
     setOwnerPinNotice(null);
+
+    // Penyiapan awal wajib masih berada dalam jendela 5 menit sejak verifikasi ulang Google.
+    if (!ownerResetMode && !ownerPinSetupAllowed) {
+      if (
+        ownerReauthVerifiedAt === null ||
+        Date.now() - ownerReauthVerifiedAt > REAUTH_MAX_AGE_MS
+      ) {
+        setOwnerReauthVerifiedAt(null);
+        setOwnerPinError(
+          'Batas waktu 5 menit verifikasi ulang Google sudah habis. Klik Buat PIN Owner untuk verifikasi ulang.',
+        );
+        return;
+      }
+    }
 
     if (!isValidNewOwnerPinFormat(newOwnerPin)) {
       setOwnerPinError('PIN Owner baru harus berupa 6 digit angka.');
@@ -306,8 +437,10 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       setOwnerHasPin(true);
       setOwnerHasRecovery(true);
       setOwnerPinSetupAllowed(false);
+      setOwnerReauthVerifiedAt(null);
       setOwnerResetMode(false);
       setOwnerRecoveryMode(false);
+      setCloudCheckStatus('idle');
       setNewOwnerPin('');
       setConfirmOwnerPin('');
       setOwnerPinInput('');
@@ -408,17 +541,14 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
     setOwnerPendingAction('enter');
     setOwnerResetMode(false);
     setOwnerRecoveryMode(false);
+    setOwnerReauthVerifiedAt(null);
     setNewRecoveryKeyOnce(null);
     setHasSavedNewKeyAck(false);
     setLockoutSeconds(getOwnerPinLockoutStatus(effectiveOwnerUid).remainingSeconds);
     setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(effectiveOwnerUid).remainingSeconds);
     setIsOwnerModalOpen(true);
-    if (isSignedInOwner && isCloudSyncEnabled && onSyncOwnerSecurity) {
-      void onSyncOwnerSecurity().then(() => {
-        setOwnerHasPin(hasOwnerPin(effectiveOwnerUid));
-        setOwnerHasRecovery(hasOwnerRecoveryKey(effectiveOwnerUid));
-        setOwnerPinSetupAllowed(isOwnerPinSetupAllowed(effectiveOwnerUid));
-      });
+    if (isSignedInOwner && isCloudSyncEnabled && onSyncOwnerSecurity && isOnline) {
+      void runCloudSecurityCheck();
     }
   };
 
@@ -597,8 +727,12 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
       );
     }
 
+    const isInitialReauthFresh =
+      ownerReauthVerifiedAt !== null &&
+      Date.now() - ownerReauthVerifiedAt <= REAUTH_MAX_AGE_MS;
     const showSetupForm =
-      ownerResetMode || (isBusinessOrDev && ownerPinSetupAllowed && !ownerHasPin);
+      ownerResetMode ||
+      (isBusinessOrDev && !ownerHasPin && (ownerPinSetupAllowed || isInitialReauthFresh));
 
     if (showSetupForm) {
       return (
@@ -674,11 +808,12 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
             </span>
           </button>
 
-          {ownerResetMode && (
+          {(ownerResetMode || (isInitialReauthFresh && !ownerPinSetupAllowed)) && (
             <button
               type="button"
               onClick={() => {
                 setOwnerResetMode(false);
+                setOwnerReauthVerifiedAt(null);
                 setOwnerPinError(null);
                 setOwnerPinNotice(null);
               }}
@@ -736,6 +871,10 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
             <p role="alert" className="text-xs font-semibold text-danger-fg font-kasir-num">
               Akses dikunci sementara. Coba lagi dalam {formatLockoutRemaining(lockoutSeconds)}.
             </p>
+          )}
+
+          {!isLocked && ownerPinNotice && (
+            <p className="text-xs font-semibold text-ok-fg">{ownerPinNotice}</p>
           )}
 
           {!isLocked && ownerPinError && (
@@ -809,6 +948,9 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
                 </p>
               </div>
             </div>
+            {ownerPinNotice && (
+              <p className="text-xs font-semibold text-ok-fg">{ownerPinNotice}</p>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -828,14 +970,124 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
         );
       }
 
+      if (!isOnline) {
+        return (
+          <div className="space-y-3.5 text-left">
+            <div className="rounded-xl bg-warn-bg border border-warn-line px-3.5 py-3 flex items-start gap-2.5">
+              <WifiOff className="w-4 h-4 text-warn-fg shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="text-xs leading-relaxed text-warn-fg">
+                <p className="font-bold">Koneksi Internet Dibutuhkan</p>
+                <p className="mt-1">
+                  Perangkat ini belum memiliki PIN Owner. Hubungkan perangkat ke internet untuk mengambil PIN dari cloud atau melakukan penyiapan awal Owner.
+                </p>
+              </div>
+            </div>
+            <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 space-y-0.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Toko Terhubung
+              </p>
+              <p className="text-sm font-bold text-ink truncate">{branding.namaUsaha}</p>
+              {branding.kodeAkun && (
+                <p className="text-xs text-muted font-mono">Kode akun: {branding.kodeAkun}</p>
+              )}
+            </div>
+            {ownerPinError && (
+              <p role="alert" className="text-xs font-semibold text-danger-fg">
+                {ownerPinError}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => void runCloudSecurityCheck()}
+              className="w-full min-h-[48px] rounded-xl bg-surface border border-line text-ink text-sm font-bold flex items-center justify-center gap-2 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Coba Lagi</span>
+            </button>
+          </div>
+        );
+      }
+
+      if (isCloudSyncEnabled && cloudCheckStatus === 'loading') {
+        return (
+          <div className="space-y-3.5 text-left">
+            <div className="rounded-xl bg-accent-soft/50 border border-accent/25 px-3.5 py-3.5 flex items-start gap-2.5">
+              <Loader2 className="w-4 h-4 text-accent shrink-0 mt-0.5 animate-spin" aria-hidden="true" />
+              <div className="text-xs leading-relaxed text-ink">
+                <p className="font-bold">Sedang mengambil PIN dari cloud</p>
+                <p className="text-muted mt-1">
+                  Mohon tunggu sebentar, kami sedang memeriksa apakah PIN Owner sudah tersimpan untuk akun ini.
+                </p>
+              </div>
+            </div>
+            <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 space-y-0.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Toko Terhubung
+              </p>
+              <p className="text-sm font-bold text-ink truncate">{branding.namaUsaha}</p>
+              {branding.kodeAkun && (
+                <p className="text-xs text-muted font-mono">Kode akun: {branding.kodeAkun}</p>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      if (isCloudSyncEnabled && (cloudCheckStatus === 'error' || cloudCheckStatus === 'idle')) {
+        return (
+          <div className="space-y-3.5 text-left">
+            <div className="rounded-xl bg-warn-bg border border-warn-line px-3.5 py-3 flex items-start gap-2.5">
+              <RefreshCw className="w-4 h-4 text-warn-fg shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="text-xs leading-relaxed text-warn-fg">
+                <p className="font-bold">
+                  {cloudCheckStatus === 'error'
+                    ? 'Gagal mengambil, coba lagi'
+                    : 'PIN Owner belum tersalin ke perangkat ini'}
+                </p>
+                <p className="mt-1">
+                  {cloudCheckStatus === 'error'
+                    ? 'Kami belum berhasil memeriksa PIN Owner di cloud. Pastikan koneksi internet stabil lalu tekan Coba Lagi.'
+                    : 'Tekan tombol di bawah untuk mengambil status PIN Owner dari cloud terlebih dahulu.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 space-y-0.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Toko Terhubung
+              </p>
+              <p className="text-sm font-bold text-ink truncate">{branding.namaUsaha}</p>
+              {branding.kodeAkun && (
+                <p className="text-xs text-muted font-mono">Kode akun: {branding.kodeAkun}</p>
+              )}
+            </div>
+
+            {ownerPinError && (
+              <p role="alert" className="text-xs font-semibold text-danger-fg">
+                {ownerPinError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void runCloudSecurityCheck()}
+              className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Coba Lagi</span>
+            </button>
+          </div>
+        );
+      }
+
       return (
         <div className="space-y-3.5 text-left">
-          <div className="rounded-xl bg-warn-bg border border-warn-line px-3.5 py-3 flex items-start gap-2.5">
-            <Lock className="w-4 h-4 text-warn-fg shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="text-xs leading-relaxed text-warn-fg">
-              <p className="font-bold">Akses Owner Terkunci di Perangkat Ini</p>
-              <p className="mt-1">
-                PIN Owner dan Kode Pemulihan belum diatur di perangkat ini. Demi keamanan, verifikasi klik-Google satu kali di layar login sudah dinonaktifkan agar staff tidak bisa membuka dashboard Owner.
+          <div className="rounded-xl bg-accent-soft/50 border border-accent/25 px-3.5 py-3 flex items-start gap-2.5">
+            <ShieldCheck className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-xs leading-relaxed text-ink">
+              <p className="font-bold">PIN Owner Belum Dibuat</p>
+              <p className="text-muted mt-1">
+                Akun ini belum memiliki PIN Owner maupun Kode Pemulihan. Untuk keamanan, Anda wajib memverifikasi ulang akun Google dengan memasukkan kata sandi (bukan ketuk satu kali) sebelum membuat PIN 6 digit baru.
               </p>
             </div>
           </div>
@@ -850,8 +1102,29 @@ export const PwaLoginPage: React.FC<PwaLoginPageProps> = ({
             )}
           </div>
 
+          {ownerPinNotice && (
+            <p className="text-xs font-semibold text-ok-fg">{ownerPinNotice}</p>
+          )}
+          {ownerPinError && (
+            <p role="alert" className="text-xs font-semibold text-danger-fg">
+              {ownerPinError}
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={isReauthenticatingOwner}
+            onClick={() => void handleStartInitialOwnerPinSetup()}
+            className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>
+              {isReauthenticatingOwner ? 'Memverifikasi Google...' : 'Buat PIN Owner'}
+            </span>
+          </button>
+
           <p className="text-[11px] text-muted text-center leading-relaxed">
-            Atur PIN &amp; simpan Kode Pemulihan Owner dari menu <strong className="text-ink">Pengaturan &rarr; Keamanan Owner &amp; Kasir</strong> pada perangkat Owner.
+            Setelah verifikasi kata sandi Google berhasil, Anda dapat membuat PIN 6 digit dan menyimpan Kode Pemulihan di luar perangkat kasir.
           </p>
         </div>
       );

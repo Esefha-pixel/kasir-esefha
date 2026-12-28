@@ -2,6 +2,7 @@ import {initializeApp} from 'firebase/app';
 import {
   GoogleAuthProvider,
   getAuth,
+  reauthenticateWithPopup,
   signInWithPopup,
   signOut,
   type User,
@@ -192,6 +193,138 @@ export function handleFirestoreError(
     friendly.errorCode = rawCode;
   }
   throw friendly;
+}
+
+export const OWNER_REAUTH_MAX_AGE_MS = 5 * 60 * 1000;
+
+export interface OwnerReauthResult {
+  ok: boolean;
+  verifiedAt?: number;
+  error?: string;
+}
+
+function readAuthTimeMs(tokenResult: {
+  authTime: string;
+  claims: Record<string, unknown>;
+}): number {
+  const claim = Number(tokenResult.claims.auth_time);
+  if (Number.isFinite(claim) && claim > 0) {
+    return claim * 1000;
+  }
+  return Date.parse(tokenResult.authTime);
+}
+
+/**
+ * Verifikasi ulang akun Google Owner dengan memaksa masuk ulang (prompt=login).
+ * Ketuk satu kali akun tersimpan tidak cukup: UID wajib sama dengan akun aktif,
+ * auth_time wajib lebih baru dari sebelumnya, dan terjadi dalam 5 menit terakhir.
+ */
+export async function reauthenticateOwnerWithGooglePassword(
+  expectedUid: string,
+): Promise<OwnerReauthResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    return {
+      ok: false,
+      error: 'Sesi akun Google Owner tidak ditemukan. Silakan masuk ulang dengan Google.',
+    };
+  }
+  if (!currentUser.emailVerified) {
+    return {ok: false, error: 'Email akun Google belum terverifikasi.'};
+  }
+  if (!expectedUid || currentUser.uid !== expectedUid) {
+    return {ok: false, error: 'Akun Google aktif tidak cocok dengan akun toko ini.'};
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      ok: false,
+      error: 'Koneksi internet terputus. Internet dibutuhkan untuk verifikasi ulang akun Google.',
+    };
+  }
+
+  let previousAuthTimeMs = NaN;
+  try {
+    const prevToken = await currentUser.getIdTokenResult(false);
+    previousAuthTimeMs = readAuthTimeMs(prevToken);
+  } catch {
+    previousAuthTimeMs = NaN;
+  }
+
+  const reauthProvider = new GoogleAuthProvider();
+  reauthProvider.setCustomParameters({
+    prompt: 'login',
+    ...(currentUser.email ? {login_hint: currentUser.email} : {}),
+  });
+
+  try {
+    const result = await reauthenticateWithPopup(currentUser, reauthProvider);
+    if (result.user.uid !== expectedUid) {
+      return {
+        ok: false,
+        error: 'Akun Google yang diverifikasi tidak sama dengan akun toko yang aktif.',
+      };
+    }
+
+    const tokenResult = await result.user.getIdTokenResult(true);
+    const authTimeMs = readAuthTimeMs(tokenResult);
+    const now = Date.now();
+    if (!Number.isFinite(authTimeMs)) {
+      return {
+        ok: false,
+        error: 'Waktu verifikasi Google tidak dapat dipastikan. Silakan coba lagi.',
+      };
+    }
+    if (now - authTimeMs > OWNER_REAUTH_MAX_AGE_MS || authTimeMs > now + 60 * 1000) {
+      return {
+        ok: false,
+        error:
+          'Verifikasi Google belum baru (lebih dari 5 menit). Masukkan kata sandi Google Anda kembali.',
+      };
+    }
+    if (Number.isFinite(previousAuthTimeMs) && authTimeMs <= previousAuthTimeMs) {
+      return {
+        ok: false,
+        error:
+          'Verifikasi ulang tidak memperbarui sesi masuk. Pastikan Anda memasukkan kata sandi Google saat diminta.',
+      };
+    }
+
+    return {ok: true, verifiedAt: now};
+  } catch (error) {
+    const code =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as {code?: unknown}).code ?? '')
+        : '';
+    if (code === 'auth/user-mismatch') {
+      return {
+        ok: false,
+        error: 'Akun Google yang dipilih tidak sama dengan akun toko yang aktif.',
+      };
+    }
+    if (isUserCancelledPopup(error)) {
+      return {
+        ok: false,
+        error: 'Verifikasi Google dibatalkan. Masukkan kata sandi Google untuk melanjutkan.',
+      };
+    }
+    if (code === 'auth/popup-blocked') {
+      return {
+        ok: false,
+        error: 'Jendela verifikasi diblokir browser. Izinkan pop-up lalu coba lagi.',
+      };
+    }
+    if (code === 'auth/network-request-failed') {
+      return {
+        ok: false,
+        error:
+          'Koneksi internet terputus saat verifikasi. Pastikan perangkat terhubung ke internet.',
+      };
+    }
+    return {
+      ok: false,
+      error: 'Gagal memverifikasi ulang akun Google. Silakan coba lagi.',
+    };
+  }
 }
 
 export async function signInWithGoogle(): Promise<User> {
