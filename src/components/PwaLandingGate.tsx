@@ -160,6 +160,22 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
     }
   };
 
+  const handleScrollToSection = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    sectionId: string,
+  ) => {
+    e.preventDefault();
+    const target = document.getElementById(sectionId);
+    if (target) {
+      target.scrollIntoView({behavior: 'smooth', block: 'start'});
+      try {
+        window.history.pushState(null, '', `#${sectionId}`);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   if (showInstallGuide) {
     return (
       <div className="min-h-[100dvh] bg-[#FAFAF7] text-[#0B1D39] px-4 py-5 pb-20">
@@ -443,13 +459,25 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
         <div className="w-full max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
           <BrandLogo forceLightSurface className="h-9 sm:h-10 w-auto object-contain shrink-0" />
           <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
-            <a href="#keunggulan" className="hover:text-[#0B1D39] transition-colors">
-              Keunggulan
+            <a
+              href="#fitur"
+              onClick={(e) => handleScrollToSection(e, 'fitur')}
+              className="hover:text-[#0B1D39] transition-colors"
+            >
+              Fitur
             </a>
-            <a href="#paket" className="hover:text-[#0B1D39] transition-colors">
+            <a
+              href="#paket"
+              onClick={(e) => handleScrollToSection(e, 'paket')}
+              className="hover:text-[#0B1D39] transition-colors"
+            >
               Paket &amp; Harga
             </a>
-            <a href="#faq" className="hover:text-[#0B1D39] transition-colors">
+            <a
+              href="#faq"
+              onClick={(e) => handleScrollToSection(e, 'faq')}
+              className="hover:text-[#0B1D39] transition-colors"
+            >
               FAQ
             </a>
           </nav>
@@ -561,10 +589,10 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
           </div>
         </section>
 
-        {/* Keunggulan */}
+        {/* Fitur Utama */}
         <section
-          id="keunggulan"
-          className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-12 lg:py-16"
+          id="fitur"
+          className="scroll-mt-20 w-full max-w-6xl mx-auto px-4 sm:px-6 py-12 lg:py-16"
         >
           <div className="max-w-xl space-y-1.5 mb-8">
             <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0B1D39]">
@@ -596,7 +624,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
         {/* 3 Paket Transparan */}
         <section
           id="paket"
-          className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-14 border-t border-slate-200/80"
+          className="scroll-mt-20 w-full max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-14 border-t border-slate-200/80"
         >
           <div className="max-w-2xl space-y-1.5 mb-8">
             <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0B1D39]">
@@ -768,7 +796,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
         {/* FAQ */}
         <section
           id="faq"
-          className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-12 lg:py-16 border-t border-slate-200/80"
+          className="scroll-mt-20 w-full max-w-4xl mx-auto px-4 sm:px-6 py-12 lg:py-16 border-t border-slate-200/80"
         >
           <div className="space-y-1.5 mb-6">
             <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0B1D39]">
