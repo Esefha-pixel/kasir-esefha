@@ -2612,6 +2612,7 @@ export default function App() {
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col min-h-dvh">
+      {activeTab !== 'beranda' && (
       <header
         className={`relative border-b transition-colors duration-150 overflow-hidden ${
           hasCustomHeaderBanner
@@ -2721,7 +2722,7 @@ export default function App() {
               </span>
             </span>
 
-            {canAccessBusinessMonitoring && (
+            {(canAccessBusinessMonitoring || canManageRegularStaff) && (
               <button
                 type="button"
                 onClick={() => handleOpenMonitoring('monitoring')}
@@ -2813,6 +2814,7 @@ export default function App() {
           </div>
         </div>
       </header>
+      )}
 
       <main
         className={`flex-1 w-full ${containerWidthClass} mx-auto px-2.5 sm:px-4 ui-stack ${
@@ -3039,9 +3041,22 @@ export default function App() {
                 isBusinessTier={canAccessInsight}
                 hasCloudAccess={trialStatus.hasCloudAccess || isAdminUser}
                 dataRefreshNonce={dataRefreshNonce}
+                isStandaloneMode={isStandaloneMode}
+                isOnline={isOnline}
+                canAccessBusinessMonitoring={
+                  canAccessBusinessMonitoring || canManageRegularStaff
+                }
                 onGoToKasir={() => setActiveTab('kasir')}
                 onGoToProducts={() => setActiveTab('produk')}
                 onOpenLicense={handleOpenLicensePage}
+                onOpenHelp={() => setIsHelpOpen(true)}
+                onSwitchCashier={isStandaloneMode ? handleSwitchCashier : undefined}
+                onSignOut={firebaseUser ? () => void handleGoogleSignOut() : undefined}
+                onOpenMonitoring={
+                  canAccessBusinessMonitoring || canManageRegularStaff
+                    ? () => handleOpenMonitoring('monitoring')
+                    : undefined
+                }
                 onOpenAddProduct={() => {
                   setActiveTab('produk');
                   setOpenAddProductNonce((prev) => prev + 1);
