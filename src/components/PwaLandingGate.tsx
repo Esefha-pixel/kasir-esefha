@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {
+  BillingCycle,
   LANDING_FAQ,
   PAKET_DASAR,
   PAKET_GRATIS,
@@ -98,6 +99,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
   const [showOwnerLogin, setShowOwnerLogin] = useState(Boolean(accessNotice));
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
   const [detailPaket, setDetailPaket] = useState<'gratis' | 'dasar' | 'tahunan' | null>(null);
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('tahunan');
 
   const shareUrl = useMemo(() => {
     if (typeof window === 'undefined') return 'https://mejanota.web.id';
@@ -387,22 +389,44 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                   <span className="text-sm font-medium text-slate-600">selamanya*</span>
                 </div>
               ) : isDasar ? (
-                <div className="flex items-baseline gap-2 tabular-nums flex-wrap">
-                  <span className="text-2xl font-extrabold text-[#1652E5]">
-                    {PAKET_DASAR.hargaPromo}
-                  </span>
-                  <span className="text-sm font-medium text-slate-600">
-                    / tahun ({PAKET_DASAR.setaraBulanan})
-                  </span>
+                <div className="space-y-1">
+                  <div className="flex items-baseline gap-2 tabular-nums flex-wrap">
+                    <span className="text-2xl font-extrabold text-[#1652E5]">
+                      {billingCycle === 'bulanan'
+                        ? PAKET_DASAR.hargaBulanan
+                        : PAKET_DASAR.hargaPromo}
+                    </span>
+                    <span className="text-sm font-medium text-slate-600">
+                      {billingCycle === 'bulanan'
+                        ? '/ bulan'
+                        : `/ tahun (${PAKET_DASAR.setaraBulanan})`}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {billingCycle === 'bulanan'
+                      ? 'Tersedia juga opsi tahunan Rp99.500/tahun (setara ~Rp8.300/bln).'
+                      : 'Tersedia juga opsi bulanan Rp15.000/bulan.'}
+                  </p>
                 </div>
               ) : (
-                <div className="flex items-baseline gap-2 tabular-nums flex-wrap">
-                  <span className="text-2xl font-extrabold text-[#1652E5]">
-                    {PAKET_TAHUNAN.harga}
-                  </span>
-                  <span className="text-sm font-medium text-slate-600">
-                    ({PAKET_TAHUNAN.setaraBulanan})
-                  </span>
+                <div className="space-y-1">
+                  <div className="flex items-baseline gap-2 tabular-nums flex-wrap">
+                    <span className="text-2xl font-extrabold text-[#1652E5]">
+                      {billingCycle === 'bulanan'
+                        ? PAKET_TAHUNAN.hargaBulanan
+                        : PAKET_TAHUNAN.harga}
+                    </span>
+                    <span className="text-sm font-medium text-slate-600">
+                      {billingCycle === 'bulanan'
+                        ? '/ bulan'
+                        : `/ tahun (${PAKET_TAHUNAN.setaraBulanan})`}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {billingCycle === 'bulanan'
+                      ? 'Tersedia juga opsi tahunan Rp349.000/tahun (setara ~Rp29.000/bln).'
+                      : 'Tersedia juga opsi bulanan Rp45.000/bulan.'}
+                  </p>
                 </div>
               )}
             </div>
@@ -420,7 +444,13 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200/80 rounded-xl p-3">
-              {catatan}
+              {billingCycle === 'bulanan'
+                ? isDasar
+                  ? PAKET_DASAR.ringkasanMasaAktifBulanan
+                  : isGratis
+                    ? catatan
+                    : PAKET_TAHUNAN.ringkasanMasaAktifBulanan
+                : catatan}
             </p>
 
             {isGratis ? (
@@ -437,12 +467,25 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
               </button>
             ) : (
               <a
-                href={buildWhatsAppOrderUrl(isDasar ? 'dasar' : 'tahunan', 'MejaNota', null)}
+                href={buildWhatsAppOrderUrl(
+                  isDasar ? 'dasar' : 'tahunan',
+                  'MejaNota',
+                  null,
+                  billingCycle,
+                )}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full min-h-[46px] px-4 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
               >
-                <span>{isDasar ? PAKET_DASAR.teksTombol : PAKET_TAHUNAN.teksTombol}</span>
+                <span>
+                  {isDasar
+                    ? billingCycle === 'bulanan'
+                      ? PAKET_DASAR.teksTombolBulanan
+                      : PAKET_DASAR.teksTombol
+                    : billingCycle === 'bulanan'
+                      ? PAKET_TAHUNAN.teksTombolBulanan
+                      : PAKET_TAHUNAN.teksTombol}
+                </span>
                 <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
               </a>
             )}
@@ -626,13 +669,50 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
           id="paket"
           className="scroll-mt-20 w-full max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-14 border-t border-slate-200/80"
         >
-          <div className="max-w-2xl space-y-1.5 mb-8">
-            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0B1D39]">
-              Tiga pilihan paket yang transparan
-            </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Mulai gratis tanpa biaya. Upgrade hanya saat butuh sinkronisasi cloud, tambahan staff, atau akses komputer.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div className="max-w-2xl space-y-1.5">
+              <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0B1D39]">
+                Tiga pilihan paket yang transparan
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Mulai gratis tanpa biaya. Upgrade hanya saat butuh sinkronisasi cloud, tambahan staff, atau akses komputer.
+              </p>
+            </div>
+
+            {/* Toggle Siklus Pembayaran: Bulanan vs Tahunan */}
+            <div className="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200/80 shrink-0 self-start sm:self-auto shadow-inner">
+              <button
+                type="button"
+                onClick={() => setBillingCycle('bulanan')}
+                className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  billingCycle === 'bulanan'
+                    ? 'bg-white text-[#0B1D39] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Bulanan
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingCycle('tahunan')}
+                className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  billingCycle === 'tahunan'
+                    ? 'bg-[#1652E5] text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>Tahunan</span>
+                <span
+                  className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-full leading-none ${
+                    billingCycle === 'tahunan'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  Hemat s.d 45%
+                </span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
@@ -698,14 +778,25 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                 </div>
                 <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
                   <span className="text-3xl font-extrabold text-[#1652E5] leading-none">
-                    {PAKET_DASAR.hargaPromo}
+                    {billingCycle === 'bulanan'
+                      ? PAKET_DASAR.hargaBulanan
+                      : PAKET_DASAR.hargaPromo}
                   </span>
                   <span className="text-xs font-semibold text-slate-600">
-                    / tahun ({PAKET_DASAR.setaraBulanan})
+                    {billingCycle === 'bulanan'
+                      ? '/ bulan'
+                      : `/ tahun (${PAKET_DASAR.setaraBulanan})`}
                   </span>
+                  {billingCycle === 'tahunan' && (
+                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                      {PAKET_DASAR.hematTahunan}
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  {PAKET_DASAR.ringkasanMasaAktif}
+                  {billingCycle === 'bulanan'
+                    ? PAKET_DASAR.ringkasanMasaAktifBulanan
+                    : PAKET_DASAR.ringkasanMasaAktif}
                 </p>
                 <ul className="space-y-2 text-[13px] text-slate-700 leading-snug pt-1">
                   {PAKET_DASAR.fitur.slice(0, 6).map((fitur) => (
@@ -718,12 +809,16 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
               </div>
               <div className="space-y-2">
                 <a
-                  href={buildWhatsAppOrderUrl('dasar', 'MejaNota', null)}
+                  href={buildWhatsAppOrderUrl('dasar', 'MejaNota', null, billingCycle)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full min-h-[44px] px-4 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-[#0B1D39] text-sm font-bold flex items-center justify-center gap-2 transition-colors"
                 >
-                  <span>{PAKET_DASAR.teksTombol}</span>
+                  <span>
+                    {billingCycle === 'bulanan'
+                      ? PAKET_DASAR.teksTombolBulanan
+                      : PAKET_DASAR.teksTombol}
+                  </span>
                   <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
                 <button
@@ -748,14 +843,25 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                 </div>
                 <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
                   <span className="text-3xl font-extrabold text-[#1652E5] leading-none">
-                    Rp349.000
+                    {billingCycle === 'bulanan'
+                      ? PAKET_TAHUNAN.hargaBulanan
+                      : PAKET_TAHUNAN.harga}
                   </span>
                   <span className="text-xs font-semibold text-slate-600">
-                    / tahun ({PAKET_TAHUNAN.setaraBulanan})
+                    {billingCycle === 'bulanan'
+                      ? '/ bulan'
+                      : `/ tahun (${PAKET_TAHUNAN.setaraBulanan})`}
                   </span>
+                  {billingCycle === 'tahunan' && (
+                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                      {PAKET_TAHUNAN.hematTahunan}
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  {PAKET_TAHUNAN.ringkasanMasaAktif}
+                  {billingCycle === 'bulanan'
+                    ? PAKET_TAHUNAN.ringkasanMasaAktifBulanan
+                    : PAKET_TAHUNAN.ringkasanMasaAktif}
                 </p>
                 <ul className="space-y-2 text-[13px] text-slate-700 leading-snug pt-1">
                   {PAKET_TAHUNAN.fitur.slice(0, 6).map((fitur) => (
@@ -768,12 +874,16 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
               </div>
               <div className="space-y-2">
                 <a
-                  href={buildWhatsAppOrderUrl('tahunan', 'MejaNota', null)}
+                  href={buildWhatsAppOrderUrl('tahunan', 'MejaNota', null, billingCycle)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full min-h-[44px] px-4 rounded-xl bg-[#1652E5] hover:bg-[#1042BF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
                 >
-                  <span>{PAKET_TAHUNAN.teksTombol}</span>
+                  <span>
+                    {billingCycle === 'bulanan'
+                      ? PAKET_TAHUNAN.teksTombolBulanan
+                      : PAKET_TAHUNAN.teksTombol}
+                  </span>
                   <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
                 <button
@@ -789,7 +899,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
           </div>
 
           <p className="mt-5 text-xs text-slate-500 leading-relaxed">
-            *Akun Gratis berlaku selamanya selama aplikasi MejaNota tersedia.
+            *Akun Gratis berlaku selamanya selama aplikasi MejaNota tersedia. Untuk langganan bulanan disarankan menggunakan <strong className="font-semibold text-slate-700">QRIS</strong> agar lebih hemat; biaya admin pembayaran (jika ada) mengikuti metode yang dipilih saat checkout.
           </p>
         </section>
 

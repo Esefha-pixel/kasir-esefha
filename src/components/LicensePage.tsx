@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import React, {useState} from 'react';
 import {
+  BillingCycle,
   buildWhatsAppOrderUrl,
   getKodeAkun,
   MAYAR_CHECKOUT_ENABLED,
@@ -66,10 +67,11 @@ export const LicensePage: React.FC<LicensePageProps> = ({
   const isRegularActive = !isDeveloper && trialStatus.isRegularActive;
   const isBusinessExpired = !isDeveloper && trialStatus.expiredFromTier === 'bisnis';
   const isRegularExpired = !isDeveloper && trialStatus.expiredFromTier === 'reguler';
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('tahunan');
   const kodeAkun = getKodeAkun(userUid);
 
-  const waUrlDasar = buildWhatsAppOrderUrl('dasar', namaUsaha, userUid);
-  const waUrlTahunan = buildWhatsAppOrderUrl('tahunan', namaUsaha, userUid);
+  const waUrlDasar = buildWhatsAppOrderUrl('dasar', namaUsaha, userUid, billingCycle);
+  const waUrlTahunan = buildWhatsAppOrderUrl('tahunan', namaUsaha, userUid, billingCycle);
 
   const canUseMayarApi = MAYAR_CHECKOUT_ENABLED;
   const showPendingOrderPanel = Boolean(pendingOrderId) && isLoggedIn && canUseMayarApi;
@@ -371,6 +373,43 @@ export const LicensePage: React.FC<LicensePageProps> = ({
         </div>
       )}
 
+      {/* Toggle Siklus Pembayaran: Bulanan vs Tahunan */}
+      <div className="flex items-center justify-start sm:justify-center">
+        <div className="inline-flex p-1 rounded-2xl bg-surface-subtle border border-line shrink-0">
+          <button
+            type="button"
+            onClick={() => setBillingCycle('bulanan')}
+            className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              billingCycle === 'bulanan'
+                ? 'bg-surface text-ink shadow-sm'
+                : 'text-muted hover:text-ink'
+            }`}
+          >
+            Bulanan
+          </button>
+          <button
+            type="button"
+            onClick={() => setBillingCycle('tahunan')}
+            className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              billingCycle === 'tahunan'
+                ? 'bg-accent text-accent-fg shadow-sm'
+                : 'text-muted hover:text-ink'
+            }`}
+          >
+            <span>Tahunan</span>
+            <span
+              className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-full leading-none ${
+                billingCycle === 'tahunan'
+                  ? 'bg-white/25 text-accent-fg'
+                  : 'bg-ok-bg text-ok-fg'
+              }`}
+            >
+              Hemat s.d 45%
+            </span>
+          </button>
+        </div>
+      </div>
+
       {/* Tiga Kartu Paket */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
         {/* Kartu 1: Akun Gratis */}
@@ -430,14 +469,25 @@ export const LicensePage: React.FC<LicensePageProps> = ({
 
               <div className="pt-1 flex items-baseline gap-2 flex-wrap font-kasir-num">
                 <span className="text-2xl font-bold text-accent tracking-tight">
-                  {PAKET_DASAR.hargaPromo}
+                  {billingCycle === 'bulanan'
+                    ? PAKET_DASAR.hargaBulanan
+                    : PAKET_DASAR.hargaPromo}
                 </span>
                 <span className="text-xs font-semibold text-muted">
-                  / thn ({PAKET_DASAR.setaraBulanan})
+                  {billingCycle === 'bulanan'
+                    ? '/ bln'
+                    : `/ thn (${PAKET_DASAR.setaraBulanan})`}
                 </span>
+                {billingCycle === 'tahunan' && (
+                  <span className="text-[11px] font-bold text-ok-fg bg-ok-bg px-1.5 py-0.5 rounded">
+                    {PAKET_DASAR.hematTahunan}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-muted leading-relaxed">
-                {PAKET_DASAR.ringkasanMasaAktif}
+                {billingCycle === 'bulanan'
+                  ? PAKET_DASAR.ringkasanMasaAktifBulanan
+                  : PAKET_DASAR.ringkasanMasaAktif}
               </p>
             </div>
 
@@ -467,15 +517,23 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                   (canUseMayarApi ? (
                     <button
                       type="button"
-                      onClick={() => void handleStartCheckout('regular')}
+                      onClick={() =>
+                        void handleStartCheckout(
+                          billingCycle === 'bulanan' ? 'regular_monthly' : 'regular_annual',
+                        )
+                      }
                       disabled={checkoutLoadingPlan !== null}
                       className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>
-                        {checkoutLoadingPlan === 'regular'
+                        {checkoutLoadingPlan === 'regular_monthly' ||
+                        checkoutLoadingPlan === 'regular_annual' ||
+                        checkoutLoadingPlan === 'regular'
                           ? 'Menyiapkan tagihan...'
-                          : 'Perpanjang via Mayar (+1 tahun)'}
+                          : billingCycle === 'bulanan'
+                            ? 'Perpanjang via Mayar (+1 bulan)'
+                            : 'Perpanjang via Mayar (+1 tahun)'}
                       </span>
                     </button>
                   ) : (
@@ -521,17 +579,23 @@ export const LicensePage: React.FC<LicensePageProps> = ({
               <>
                 <button
                   type="button"
-                  onClick={() => void handleStartCheckout('regular')}
+                  onClick={() =>
+                    void handleStartCheckout(
+                      billingCycle === 'bulanan' ? 'regular_monthly' : 'regular_annual',
+                    )
+                  }
                   disabled={checkoutLoadingPlan !== null}
                   className="w-full min-h-[48px] rounded-xl bg-ink text-white px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
-                    {checkoutLoadingPlan === 'regular'
+                    {checkoutLoadingPlan === 'regular_monthly' ||
+                    checkoutLoadingPlan === 'regular_annual' ||
+                    checkoutLoadingPlan === 'regular'
                       ? 'Menyiapkan tagihan...'
                       : isRegularExpired
                         ? 'Perpanjang Otomatis (Mayar)'
-                        : 'Bayar Otomatis (Mayar)'}
+                        : `Bayar ${billingCycle === 'bulanan' ? 'Bulanan' : 'Tahunan'} (Mayar)`}
                   </span>
                 </button>
                 <a
@@ -553,7 +617,13 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:border-ink/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{isRegularExpired ? 'Perpanjang Akun Reguler' : PAKET_DASAR.teksTombol}</span>
+                <span>
+                  {isRegularExpired
+                    ? 'Perpanjang Akun Reguler'
+                    : billingCycle === 'bulanan'
+                      ? PAKET_DASAR.teksTombolBulanan
+                      : PAKET_DASAR.teksTombol}
+                </span>
                 <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
               </a>
             )}
@@ -571,14 +641,25 @@ export const LicensePage: React.FC<LicensePageProps> = ({
 
               <div className="pt-1 flex items-baseline gap-2 flex-wrap font-kasir-num">
                 <span className="text-2xl font-bold text-accent tracking-tight">
-                  {PAKET_TAHUNAN.harga}
+                  {billingCycle === 'bulanan'
+                    ? PAKET_TAHUNAN.hargaBulanan
+                    : PAKET_TAHUNAN.harga}
                 </span>
                 <span className="text-xs font-semibold text-muted">
-                  ({PAKET_TAHUNAN.setaraBulanan})
+                  {billingCycle === 'bulanan'
+                    ? '/ bln'
+                    : `/ thn (${PAKET_TAHUNAN.setaraBulanan})`}
                 </span>
+                {billingCycle === 'tahunan' && (
+                  <span className="text-[11px] font-bold text-ok-fg bg-ok-bg px-1.5 py-0.5 rounded">
+                    {PAKET_TAHUNAN.hematTahunan}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-muted leading-relaxed">
-                {PAKET_TAHUNAN.ringkasanMasaAktif}
+                {billingCycle === 'bulanan'
+                  ? PAKET_TAHUNAN.ringkasanMasaAktifBulanan
+                  : PAKET_TAHUNAN.ringkasanMasaAktif}
               </p>
             </div>
 
@@ -608,15 +689,23 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                   (canUseMayarApi ? (
                     <button
                       type="button"
-                      onClick={() => void handleStartCheckout('business')}
+                      onClick={() =>
+                        void handleStartCheckout(
+                          billingCycle === 'bulanan' ? 'business_monthly' : 'business_annual',
+                        )
+                      }
                       disabled={checkoutLoadingPlan !== null}
                       className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>
-                        {checkoutLoadingPlan === 'business'
+                        {checkoutLoadingPlan === 'business_monthly' ||
+                        checkoutLoadingPlan === 'business_annual' ||
+                        checkoutLoadingPlan === 'business'
                           ? 'Menyiapkan tagihan...'
-                          : 'Perpanjang via Mayar (+1 tahun)'}
+                          : billingCycle === 'bulanan'
+                            ? 'Perpanjang via Mayar (+1 bulan)'
+                            : 'Perpanjang via Mayar (+1 tahun)'}
                       </span>
                     </button>
                   ) : (
@@ -654,17 +743,23 @@ export const LicensePage: React.FC<LicensePageProps> = ({
               <>
                 <button
                   type="button"
-                  onClick={() => void handleStartCheckout('business')}
+                  onClick={() =>
+                    void handleStartCheckout(
+                      billingCycle === 'bulanan' ? 'business_monthly' : 'business_annual',
+                    )
+                  }
                   disabled={checkoutLoadingPlan !== null}
                   className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
-                    {checkoutLoadingPlan === 'business'
+                    {checkoutLoadingPlan === 'business_monthly' ||
+                    checkoutLoadingPlan === 'business_annual' ||
+                    checkoutLoadingPlan === 'business'
                       ? 'Menyiapkan tagihan...'
                       : isBusinessExpired
                         ? 'Perpanjang Otomatis (Mayar)'
-                        : 'Bayar Otomatis (Mayar)'}
+                        : `Bayar ${billingCycle === 'bulanan' ? 'Bulanan' : 'Tahunan'} (Mayar)`}
                   </span>
                 </button>
                 <a
@@ -686,7 +781,13 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{isBusinessExpired ? 'Perpanjang Akun Bisnis' : PAKET_TAHUNAN.teksTombol}</span>
+                <span>
+                  {isBusinessExpired
+                    ? 'Perpanjang Akun Bisnis'
+                    : billingCycle === 'bulanan'
+                      ? PAKET_TAHUNAN.teksTombolBulanan
+                      : PAKET_TAHUNAN.teksTombol}
+                </span>
                 <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
               </a>
             )}
@@ -694,7 +795,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
         </section>
       </div>
       <p className="text-[11px] text-muted leading-relaxed text-center">
-        *Akun Gratis aktif selamanya selama aplikasi MejaNota tersedia.
+        *Akun Gratis aktif selamanya selama aplikasi MejaNota tersedia. Untuk langganan bulanan disarankan menggunakan <strong>QRIS</strong>; biaya admin metode pembayaran (jika ada) mengikuti ketentuan metode yang dipilih saat checkout.
       </p>
     </div>
   );

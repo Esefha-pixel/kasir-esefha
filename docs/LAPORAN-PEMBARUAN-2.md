@@ -1,41 +1,46 @@
 # LAPORAN PEMBARUAN 2 — DATA, SECURITY RULES, BACKEND, KEAMANAN, DAN KUALITAS (MejaNota / `kasir-esefha`)
 
-Dokumen ini adalah bagian kedua dari laporan pembaruan kondisi proyek **MejaNota** (nama teknis internal: `kasir-esefha`) sejak laporan dasar `docs/LAPORAN-1-FITUR.md`, `docs/LAPORAN-2-DATA-DAN-RULES.md`, dan `docs/LAPORAN-3-BACKEND-DAN-KONFIGURASI.md`. Ditulis dalam bahasa sederhana, jujur sesuai isi kode yang terverifikasi, tanpa kunci rahasia maupun data pribadi siapa pun, serta tanpa mengubah kode aplikasi apa pun.
+Dokumen ini adalah bagian kedua dari laporan pembaruan kondisi proyek **MejaNota** (nama teknis internal: `kasir-esefha`) sejak laporan dasar `docs/LAPORAN-1-FITUR.md`, `docs/LAPORAN-2-DATA-DAN-RULES.md`, dan `docs/LAPORAN-3-BACKEND-DAN-KONFIGURASI.md`. Ditulis dalam bahasa sederhana, jujur berdasarkan kode saat ini, **tanpa kunci rahasia, token, nilai variabel, UID, nomor telepon, maupun email siapa pun**, serta **tanpa mengubah kode aplikasi apa pun**.
 
 ---
 
 ## 7. Data (IndexedDB, Firestore, dan Dampak pada Backup Lama)
 
-- **Versi IndexedDB (`DB_VERSION`) sekarang:** **`5`** (`src/db/indexedDb.ts`). Masih sama dengan versi yang tercatat di `docs/LAPORAN-2-DATA-DAN-RULES.md` dengan **7 tabel (object store)** yang sama (`settings`, `products`, `transactions`, `suppliers`, `stock_movements`, `shifts`, `customers`).
+- **Versi IndexedDB (`DB_VERSION`) sekarang:** **`5`** (`src/db/indexedDb.ts` baris 307). Masih 7 tabel yang sama (`settings`, `products`, `transactions`, `suppliers`, `stock_movements`, `shifts`, `customers`).
 - **Perubahan penyimpanan lokal & kolom:**
-  - Tidak ada penambahan kolom wajib baru pada ketujuh tabel IndexedDB dibanding `LAPORAN-2`, kecuali **Mode Demo** tidak lagi memakai IndexedDB `kasir_esefha_db_demo` (pindah ke RAM sementara `demoMemoryDb` + menghapus sisa IDB demo lama lewat `deleteLegacyDemoIndexedDb()`), serta format isi field `TransactionRecord.id` yang kini memakai format baru ber-kode-perangkat (`MN<YYMMDD>-<kode-perangkat>-<seq>-<acak>`).
-  - Tambahan data baru di sisi lokal berada pada `localStorage` (seperti `mn_opex_<UID>` untuk Opex bulanan, `kasir_esefha_layout_mode_v1`, `kasir_esefha_sidebar_collapsed_v1`, serta antrean/diagnosa sinkronisasi).
-- **Subkoleksi dan field baru yang dikirim ke Firestore:**
-  1. **`users/{uid}/owner_security/config`** (baru): menyimpan `ownerId`, `pinHash`, `pinSalt`, `pinLength`, `pinUpdatedAt`, `recoveryHash`, `recoverySalt`, `recoveryUpdatedAt`, `allowPinSetup`, `createdAt`, `updatedAt`.
-  2. **`users/{uid}/device_binding/reguler`** (baru): menyimpan `ownerId`, `activeDeviceId`, `activeDeviceLabel`, `transferCount`, `boundAt`, `lastTransferAt`, `updatedAt` untuk penguncian 1 perangkat Akun Reguler.
-  3. **`users/{uid}/transactions/{transactionId}`**: field `staffId` diperketat formatnya (`isValidId`) dan kini divalidasi lebih ketat di klien (`validateTransactionPayloadForCloud`) sebelum dikirim.
-  4. Data **`shifts`**, **`customers`** (beserta `customerId`, `customerName`, `shiftId` di transaksi lokal), serta **`mn_opex_<UID>`** masih **belum** dikirim ke Firestore.
+  - Tidak ada perubahan skema kolom wajib pada ketujuh tabel IndexedDB dibanding `LAPORAN-2`.
+  - **Mode Demo** tidak lagi menulis ke IndexedDB `kasir_esefha_db_demo` (pindah ke RAM `demoMemoryDb` + pembersih `deleteLegacyDemoIndexedDb()`).
+  - Isi field `TransactionRecord.id` kini memakai format baru ber-kode-perangkat (`MN<YYMMDD>-<kode-perangkat>-<urut>-<acak>`).
+  - Data tambahan lokal (seperti `mn_opex_<UID>`, `kasir_esefha_layout_mode_v1`, `kasir_esefha_sidebar_collapsed_v1`, `kasir_esefha_pending_order_v1`, serta diagnosa sinkronisasi) disimpan di `localStorage`.
+- **Field & subkoleksi baru yang dikirim ke Firestore:**
+  1. **`users/{uid}`:** mendukung `account_tier` (`'gratis' | 'trial'` saat dibuat baru; `'reguler' | 'bisnis' | 'gratis'` saat dikelola server/admin), field baru **`regular_expires_at`** (masa aktif Akun Reguler), dan **`business_type`** (`'umum' | 'bengkel' | 'apotek' | 'fnb' | 'lainnya'`).
+  2. **`users/{uid}/store/profile`:** field baru **`jenisUsaha`** (`'umum' | 'bengkel' | 'apotek' | 'fnb' | 'lainnya'`).
+  3. **`users/{uid}/owner_security/config`** (baru): `ownerId`, `pinHash`, `pinSalt`, `pinLength`, `pinUpdatedAt`, `recoveryHash`, `recoverySalt`, `recoveryUpdatedAt`, `allowPinSetup`, `createdAt`, `updatedAt`.
+  4. **`users/{uid}/device_binding/reguler`** (baru & diperluas): `ownerId`, `activeDeviceId`, `activeDeviceLabel`, **`secondaryDeviceId`**, **`secondaryDeviceLabel`**, **`secondaryBoundAt`** (mendukung maks. 2 perangkat aktif untuk Akun Reguler), `transferCount`, `boundAt`, `lastTransferAt`, `updatedAt`.
+  5. **`users/{uid}/transactions/{transactionId}`:** format `staffId` diperketat dengan `isValidId`.
+  6. Data **`shifts`**, **`customers`** (serta relasinya di transaksi lokal), dan **`mn_opex_<UID>`** masih **belum** dikirim ke Firestore.
 - **Dampak pada file backup JSON lama:**
-  - Skema backup (`BACKUP_SCHEMA_VERSION = 1` di `src/utils/backup.ts`) **tidak berubah**, sehingga **file backup JSON versi lama tetap dapat dibaca dan dipulihkan tanpa error format**.
-  - `recalculateDailySeqFromTransactions()` di `src/db/indexedDb.ts` juga mendukung pembacaan nomor nota berformat lama (`LEGACY_NOTA_ID_REGEX`) maupun format baru (`NEW_NOTA_ID_REGEX`).
-  - **Catatan penting dampak backup:**
-    - Biaya Operasional Bulanan (`mn_opex_<UID>`), `layoutMode`, status sidebar desktop, PIN Owner, dan Kode Pemulihan **tidak** ikut masuk ke dalam file backup JSON (PIN & Kode Pemulihan Akun Bisnis kini ter-backup otomatis di cloud `owner_security/config`).
-    - Jika file backup lama memiliki nota dengan item kosong (`0` item) atau lebih dari `50` baris item, restore lokal tetap berjalan, tetapi saat disinkronkan ke cloud nota tersebut akan otomatis ditahan oleh validasi baru dengan status diagnosa `DT-KOSONG` atau `DT-BANYAK`.
+  - `BACKUP_SCHEMA_VERSION` masih **`1`** (`src/utils/backup.ts` baris 29), sehingga backup JSON lama tetap bisa dibaca dan dipulihkan secara lokal.
+  - `recalculateDailySeqFromTransactions()` mendukung nomor nota format lama maupun baru.
+  - Opex, `layoutMode`, status sidebar, PIN Owner, dan Kode Pemulihan tidak ikut dalam backup JSON.
+  - Jika backup lama memuat nota dengan `0` item atau `> 50` item, restore lokal tetap berjalan, tetapi saat dikirim ke cloud nota ditahan dengan kode diagnosa `DT-KOSONG` atau `DT-BANYAK`.
 
 ---
 
 ## 8. Security Rules (`firestore.rules`)
 
 **Apakah ada perubahan sejak versi di `LAPORAN-2-DATA-DAN-RULES.md`?**
-**Ya, ada 5 perubahan penting pada `firestore.rules` (total 660 baris saat ini):**
+**Ya, ada perubahan besar (`firestore.rules` kini 751 baris, bertambah dari 660 baris di laporan pembaruan sebelumnya):**
 
-1. **Penambahan `isRegularOnly(userId)`** (baris 59–66) untuk mengenali akun Reguler non-Bisnis aktif.
-2. **Penambahan validasi & aturan `users/{userId}/owner_security/{docId}`** (`isValidOwnerSecurity`, `isOwnerSecurityResetPayload`, baris 129–172 & 427–463): hanya `docId == 'config'` yang diizinkan. Owner Bisnis/Admin dapat menyinkronkan hash PIN & Kode Pemulihan miliknya sendiri (dengan `allowPinSetup == false`), Admin dapat menulis payload reset darurat (`allowPinSetup == true`, hash dikosongkan), dan penghapusan dokumen ini dilarang total (`allow delete: if false`).
-3. **Penambahan validasi & aturan `users/{userId}/device_binding/{docId}`** (`isValidDeviceBinding`, baris 174–197 & 465–504): hanya `docId == 'reguler'` yang diizinkan. Owner Akun Reguler hanya dapat mengikat 1 `activeDeviceId` saat awal (`transferCount == 0`) dan hanya dapat memindah perangkat ke ID berbeda jika `lastTransferAt` belum pernah terisi atau sudah melewati **30 hari penuh** di jam server (`request.time >= existing().lastTransferAt + duration.value(30, 'd')`). Hanya Admin yang boleh mereset atau menghapus dokumen ini.
-4. **Pengetatan `staffId` di `isValidTransaction`** (baris 362): `data.staffId` kini wajib memenuhi format `isValidId(data.staffId)` (hanya huruf, angka, garis bawah, atau tanda hubung, 1–128 karakter), bukan sekadar string bebas.
-5. **Pengetatan `update` di `users/{userId}/store/{docId}`** (baris 417–421): menambahkan batasan eksplisit `incoming().diff(existing()).affectedKeys().hasOnly([...])` agar pembaruan hanya boleh menyentuh daftar field profil toko yang diizinkan.
+1. **Akses cloud untuk Akun Reguler aktif:** ditambahkan fungsi `isRegularActiveData`, `isRegularActive`, `hasCloudAccess`, dan `isRegularBindingAllowed`. Subkoleksi `store/profile`, `owner_security/config`, `staff`, `products`, `transactions`, `suppliers`, dan `stock_movements` kini menggunakan `hasCloudAccess(userId)` sehingga **Akun Reguler aktif** (tidak hanya Bisnis/Admin) dapat mengakses cloud miliknya (termasuk batas `allow get`/`list` yang kini ikut memeriksa `hasCloudAccess`).
+2. **Dukungan `account_tier` `'gratis'` & `regular_expires_at`:** `isValidNewUserDoc` menerima `'gratis'` maupun `'trial'`; `isValidUserUpdateByAdmin` menambahkan `regular_expires_at`; `isRegularOnly` mengecualikan akun yang sudah masuk `isRegularActiveData`.
+3. **Batas `staff_count` per paket:** `staff_count <= 9` untuk `hasFullAccess` (Bisnis/Admin), dan **`staff_count <= 1`** untuk `isRegularActive`.
+4. **Dukungan Jenis Usaha:** `business_type` ditambahkan di `users/{userId}` (owner boleh memperbarui `business_type` + `updatedAt`) dan `jenisUsaha` ditambahkan di `store/profile`.
+5. **Penguncian maks. 2 perangkat Akun Reguler (`device_binding/reguler`):** `isValidDeviceBinding` mendukung `secondaryDeviceId`, `secondaryDeviceLabel`, dan `secondaryBoundAt` (harus berbeda dari `activeDeviceId`). Pemilik boleh mendaftarkan perangkat kedua satu kali tanpa memakan cooldown, sedangkan pergantian perangkat utama atau kedua wajib melewati cooldown **30 hari** (`duration.value(30, 'd')`).
+6. **Subkoleksi `owner_security/config`:** sinkronisasi hash+salt PIN Owner dan Kode Pemulihan, reset darurat khusus Admin (`allowPinSetup == true`), dan dilarang dihapus.
+7. **Pengetatan `isValidTransaction` & `store/profile`:** `staffId` wajib `isValidId`; `update` pada `store/profile` dibatasi `affectedKeys().hasOnly(...)`.
 
-### Isi Lengkap `firestore.rules` Saat Ini (660 Baris)
+### Isi Lengkap `firestore.rules` Saat Ini (751 Baris)
 
 ```rules
 rules_version = '2';
@@ -87,22 +92,44 @@ service cloud.firestore {
         && data.business_expires_at > request.time;
     }
 
+    function isRegularActiveData(data) {
+      return ('account_tier' in data)
+        && data.account_tier == 'reguler'
+        && ('regular_expires_at' in data)
+        && data.regular_expires_at is timestamp
+        && data.regular_expires_at > request.time;
+    }
+
     function isBusinessActive(userId) {
       let userDoc = get(/databases/$(database)/documents/users/$(userId));
       return isBusinessActiveData(userDoc.data);
+    }
+
+    function isRegularActive(userId) {
+      let userDoc = get(/databases/$(database)/documents/users/$(userId));
+      return isRegularActiveData(userDoc.data);
     }
 
     function hasFullAccess(userId) {
       return (isOwner(userId) && isAdmin()) || isBusinessActive(userId);
     }
 
+    function hasCloudAccess(userId) {
+      return (isOwner(userId) && isAdmin()) || isBusinessActive(userId) || isRegularActive(userId);
+    }
+
     function isRegularOnly(userId) {
       let data = get(/databases/$(database)/documents/users/$(userId)).data;
       return !isBusinessActiveData(data)
+        && !isRegularActiveData(data)
         && (
           (('account_tier' in data) && data.account_tier == 'reguler')
           || (('is_lifetime_licensed' in data) && data.is_lifetime_licensed == true)
         );
+    }
+
+    function isRegularBindingAllowed(userId) {
+      return isRegularActive(userId) || isRegularOnly(userId);
     }
 
     function isValidNewUserDoc(data, userId) {
@@ -112,7 +139,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'email', 'displayName', 'trial_started_at',
-          'is_lifetime_licensed', 'account_tier', 'staff_count', 'createdAt', 'updatedAt'
+          'is_lifetime_licensed', 'account_tier', 'staff_count', 'business_type', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
@@ -122,8 +149,9 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && data.displayName is string && data.displayName.size() <= 120
         && data.is_lifetime_licensed == false
-        && (!('account_tier' in data) || data.account_tier == 'trial')
+        && (!('account_tier' in data) || data.account_tier in ['gratis', 'trial'])
         && (!('staff_count' in data) || (data.staff_count is int && data.staff_count == 0))
+        && (!('business_type' in data) || data.business_type in ['umum', 'bengkel', 'apotek', 'fnb', 'lainnya'])
         && data.trial_started_at == request.time
         && data.createdAt == request.time
         && data.updatedAt == request.time;
@@ -132,9 +160,9 @@ service cloud.firestore {
     function isValidUserUpdateByAdmin(data) {
       return data.keys().hasOnly([
           'uid', 'email', 'displayName', 'trial_started_at',
-          'is_lifetime_licensed', 'account_tier', 'business_expires_at',
+          'is_lifetime_licensed', 'account_tier', 'regular_expires_at', 'business_expires_at',
           'plan_code', 'paid_at', 'last_order_id', 'license_source',
-          'activation_note', 'staff_count', 'createdAt', 'updatedAt'
+          'activation_note', 'staff_count', 'business_type', 'createdAt', 'updatedAt'
         ])
         && (!('activation_note' in data) || (data.activation_note is string && data.activation_note.size() <= 250))
         && data.updatedAt == request.time;
@@ -147,7 +175,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'namaUsaha', 'logoDataUrl', 'loginBgDataUrl', 'headerBannerDataUrl',
-          'alamat', 'whatsapp', 'themeId', 'cashierLayout',
+          'alamat', 'whatsapp', 'themeId', 'cashierLayout', 'jenisUsaha',
           'clientUpdatedAt', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
@@ -161,6 +189,7 @@ service cloud.firestore {
         && data.whatsapp is string && data.whatsapp.size() <= 30
         && data.themeId in ['zamrud', 'biru', 'merah', 'kopi', 'nila', 'oranye', 'grafit', 'malam']
         && data.cashierLayout in ['daftar', 'kotak']
+        && (!('jenisUsaha' in data) || data.jenisUsaha in ['umum', 'bengkel', 'apotek', 'fnb', 'lainnya'])
         && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -218,6 +247,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'activeDeviceId', 'activeDeviceLabel',
+          'secondaryDeviceId', 'secondaryDeviceLabel', 'secondaryBoundAt',
           'transferCount', 'boundAt', 'lastTransferAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
@@ -230,6 +260,19 @@ service cloud.firestore {
         && data.activeDeviceLabel is string
         && data.activeDeviceLabel.size() >= 1
         && data.activeDeviceLabel.size() <= 80
+        && (!('secondaryDeviceId' in data) || data.secondaryDeviceId == null || (
+          data.secondaryDeviceId is string
+          && data.secondaryDeviceId.size() >= 16
+          && data.secondaryDeviceId.size() <= 128
+          && data.secondaryDeviceId.matches('^[a-zA-Z0-9_\\-]+$')
+          && data.secondaryDeviceId != data.activeDeviceId
+        ))
+        && (!('secondaryDeviceLabel' in data) || data.secondaryDeviceLabel == null || (
+          data.secondaryDeviceLabel is string
+          && data.secondaryDeviceLabel.size() >= 1
+          && data.secondaryDeviceLabel.size() <= 80
+        ))
+        && (!('secondaryBoundAt' in data) || data.secondaryBoundAt == null || data.secondaryBoundAt is timestamp)
         && data.transferCount is int && data.transferCount >= 0
         && data.boundAt is timestamp
         && (data.lastTransferAt == null || data.lastTransferAt is timestamp)
@@ -422,9 +465,15 @@ service cloud.firestore {
             (incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
               && incoming().displayName is string && incoming().displayName.size() <= 120)
             ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['business_type', 'updatedAt'])
+              && incoming().business_type in ['umum', 'bengkel', 'apotek', 'fnb', 'lainnya'])
+            ||
             (incoming().diff(existing()).affectedKeys().hasOnly(['staff_count', 'updatedAt'])
-              && incoming().staff_count is int && incoming().staff_count >= 0 && incoming().staff_count <= 9
-              && hasFullAccess(userId))
+              && incoming().staff_count is int && incoming().staff_count >= 0
+              && (
+                (incoming().staff_count <= 9 && hasFullAccess(userId))
+                || (incoming().staff_count <= 1 && isRegularActive(userId))
+              ))
           ))
         ||
         (isAdmin()
@@ -442,13 +491,14 @@ service cloud.firestore {
       allow delete: if false;
 
       match /store/{docId} {
-        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && docId == 'profile';
+        allow get: if isValidId(userId) && docId == 'profile'
+          && ((isOwner(userId) && userExists(userId) && hasCloudAccess(userId)) || isAdmin());
         allow create: if isOwner(userId) && isValidId(userId) && docId == 'profile'
           && isValidStoreProfile(incoming(), userId)
           && incoming().createdAt is timestamp
           && incoming().updatedAt is timestamp
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && docId == 'profile'
           && isValidStoreProfile(incoming(), userId)
           && (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId)
@@ -456,16 +506,18 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'ownerId', 'namaUsaha', 'logoDataUrl', 'loginBgDataUrl', 'headerBannerDataUrl',
-            'alamat', 'whatsapp', 'themeId', 'cashierLayout', 'clientUpdatedAt',
+            'alamat', 'whatsapp', 'themeId', 'cashierLayout', 'jenisUsaha', 'clientUpdatedAt',
             'createdAt', 'updatedAt'
           ])
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow delete: if false;
       }
 
       match /owner_security/{docId} {
-        allow get: if isOwner(userId) && isValidId(userId) && docId == 'config';
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'config'
+          && userExists(userId)
+          && hasCloudAccess(userId);
         allow list: if false;
         allow create: if isValidId(userId) && docId == 'config'
           && isValidOwnerSecurity(incoming(), userId)
@@ -476,7 +528,7 @@ service cloud.firestore {
             (isOwner(userId)
               && incoming().ownerId == request.auth.uid
               && (!('allowPinSetup' in incoming()) || incoming().allowPinSetup == false)
-              && hasFullAccess(userId))
+              && hasCloudAccess(userId))
             ||
             (isAdmin() && isOwnerSecurityResetPayload(incoming()))
           );
@@ -495,7 +547,7 @@ service cloud.firestore {
             (isOwner(userId)
               && incoming().ownerId == request.auth.uid
               && (!('allowPinSetup' in incoming()) || incoming().allowPinSetup == false)
-              && hasFullAccess(userId))
+              && hasCloudAccess(userId))
             ||
             (isAdmin() && isOwnerSecurityResetPayload(incoming()))
           );
@@ -507,51 +559,87 @@ service cloud.firestore {
         allow list: if false;
         allow create: if isOwner(userId) && isValidId(userId) && docId == 'reguler'
           && isValidDeviceBinding(incoming(), userId)
+          && incoming().get('secondaryDeviceId', null) == null
           && incoming().transferCount == 0
           && incoming().lastTransferAt == null
           && incoming().boundAt == request.time
           && incoming().updatedAt == request.time
           && userExists(userId)
-          && isRegularOnly(userId);
+          && isRegularBindingAllowed(userId);
         allow update: if isValidId(userId) && docId == 'reguler' && (
           (isOwner(userId)
             && isValidDeviceBinding(incoming(), userId)
             && incoming().ownerId == existing().ownerId
             && incoming().boundAt == existing().boundAt
-            && incoming().activeDeviceId != existing().activeDeviceId
-            && incoming().transferCount == existing().transferCount + 1
-            && incoming().lastTransferAt == request.time
             && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'activeDeviceId', 'activeDeviceLabel', 'transferCount', 'lastTransferAt', 'updatedAt'
-            ])
-            && (
-              existing().lastTransferAt == null
-              || request.time >= existing().lastTransferAt + duration.value(30, 'd')
-            )
             && userExists(userId)
-            && isRegularOnly(userId))
+            && isRegularBindingAllowed(userId)
+            && (
+              (existing().get('secondaryDeviceId', null) == null
+                && ('secondaryDeviceId' in incoming()) && incoming().secondaryDeviceId is string
+                && ('secondaryDeviceLabel' in incoming()) && incoming().secondaryDeviceLabel is string
+                && ('secondaryBoundAt' in incoming()) && incoming().secondaryBoundAt == request.time
+                && incoming().activeDeviceId == existing().activeDeviceId
+                && incoming().transferCount == existing().transferCount
+                && incoming().lastTransferAt == existing().lastTransferAt
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'secondaryDeviceId', 'secondaryDeviceLabel', 'secondaryBoundAt', 'updatedAt'
+                ]))
+              ||
+              (incoming().activeDeviceId != existing().activeDeviceId
+                && incoming().activeDeviceId != existing().get('secondaryDeviceId', null)
+                && incoming().get('secondaryDeviceId', null) == existing().get('secondaryDeviceId', null)
+                && incoming().transferCount == existing().transferCount + 1
+                && incoming().lastTransferAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'activeDeviceId', 'activeDeviceLabel', 'transferCount', 'lastTransferAt', 'updatedAt'
+                ])
+                && (
+                  existing().lastTransferAt == null
+                  || request.time >= existing().lastTransferAt + duration.value(30, 'd')
+                ))
+              ||
+              (existing().get('secondaryDeviceId', null) != null
+                && ('secondaryDeviceId' in incoming()) && incoming().secondaryDeviceId is string
+                && incoming().secondaryDeviceId != existing().secondaryDeviceId
+                && incoming().secondaryDeviceId != existing().activeDeviceId
+                && incoming().activeDeviceId == existing().activeDeviceId
+                && incoming().transferCount == existing().transferCount + 1
+                && incoming().lastTransferAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'secondaryDeviceId', 'secondaryDeviceLabel', 'secondaryBoundAt',
+                  'transferCount', 'lastTransferAt', 'updatedAt'
+                ])
+                && (
+                  existing().lastTransferAt == null
+                  || request.time >= existing().lastTransferAt + duration.value(30, 'd')
+                ))
+            ))
           ||
           (isAdmin()
             && incoming().ownerId == existing().ownerId
             && incoming().boundAt == existing().boundAt
             && incoming().updatedAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'activeDeviceId', 'activeDeviceLabel', 'transferCount', 'lastTransferAt', 'updatedAt'
+              'activeDeviceId', 'activeDeviceLabel',
+              'secondaryDeviceId', 'secondaryDeviceLabel', 'secondaryBoundAt',
+              'transferCount', 'lastTransferAt', 'updatedAt'
             ]))
         );
         allow delete: if isAdmin() && isValidId(userId) && docId == 'reguler';
       }
 
       match /staff/{staffId} {
-        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(staffId);
-        allow list: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+        allow get: if isValidId(userId) && isValidId(staffId)
+          && ((isOwner(userId) && userExists(userId) && hasCloudAccess(userId)) || isAdmin());
+        allow list: if isValidId(userId)
+          && ((isOwner(userId) && userExists(userId) && hasCloudAccess(userId)) || isAdmin());
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(staffId)
           && isValidStaffMember(incoming(), userId, staffId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(staffId)
           && isValidStaffMember(incoming(), userId, staffId)
           && incoming().id == existing().id
@@ -564,21 +652,23 @@ service cloud.firestore {
             'clientUpdatedAt', 'updatedAt'
           ])
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(staffId)
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
       }
 
       match /products/{productId} {
-        allow get: if isOwner(userId) && isValidId(userId) && isValidId(productId);
-        allow list: if isOwner(userId) && isValidId(userId);
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(productId)
+          && userExists(userId) && hasCloudAccess(userId);
+        allow list: if isOwner(userId) && isValidId(userId)
+          && userExists(userId) && hasCloudAccess(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && isValidProduct(incoming(), userId, productId)
           && incoming().createdAt is timestamp
           && incoming().updatedAt is timestamp
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && isValidProduct(incoming(), userId, productId)
           && incoming().id == existing().id
@@ -600,15 +690,17 @@ service cloud.firestore {
             ])
           )
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
       }
 
       match /transactions/{transactionId} {
-        allow get: if isOwner(userId) && isValidId(userId) && isValidId(transactionId);
-        allow list: if isOwner(userId) && isValidId(userId);
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
+          && userExists(userId) && hasCloudAccess(userId);
+        allow list: if isOwner(userId) && isValidId(userId)
+          && userExists(userId) && hasCloudAccess(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
           && isValidTransaction(incoming(), userId, transactionId)
           && incoming().createdAt is timestamp
@@ -618,7 +710,7 @@ service cloud.firestore {
             (incoming().status == 'dibatalkan' && incoming().cancelReason is string)
           )
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(transactionId)
           && isValidTransaction(incoming(), userId, transactionId)
           && existing().status == 'selesai'
@@ -634,19 +726,21 @@ service cloud.firestore {
             'status', 'canceledAt', 'cancelReason', 'stockRestored', 'updatedAt'
           ])
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow delete: if false;
       }
 
       match /suppliers/{supplierId} {
-        allow get: if isOwner(userId) && isValidId(userId) && isValidId(supplierId);
-        allow list: if isOwner(userId) && isValidId(userId);
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
+          && userExists(userId) && hasCloudAccess(userId);
+        allow list: if isOwner(userId) && isValidId(userId)
+          && userExists(userId) && hasCloudAccess(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
           && isValidSupplier(incoming(), userId, supplierId)
           && incoming().createdAt is timestamp
           && incoming().updatedAt is timestamp
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
           && isValidSupplier(incoming(), userId, supplierId)
           && incoming().id == existing().id
@@ -658,24 +752,26 @@ service cloud.firestore {
             'nama', 'whatsapp', 'alamat', 'catatan', 'clientUpdatedAt', 'updatedAt'
           ])
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
       }
 
       match /stock_movements/{movementId} {
-        allow get: if isOwner(userId) && isValidId(userId) && isValidId(movementId);
-        allow list: if isOwner(userId) && isValidId(userId);
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(movementId)
+          && userExists(userId) && hasCloudAccess(userId);
+        allow list: if isOwner(userId) && isValidId(userId)
+          && userExists(userId) && hasCloudAccess(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(movementId)
           && isValidStockMovement(incoming(), userId, movementId)
           && incoming().createdAt is timestamp
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(movementId)
           && userExists(userId)
-          && hasFullAccess(userId);
+          && hasCloudAccess(userId);
       }
     }
 
@@ -703,18 +799,24 @@ service cloud.firestore {
 
 ## 9. Backend (Cloudflare Worker)
 
-- **Apakah `worker/*.ts`, `wrangler.jsonc`, atau daftar endpoint `/api/*` berubah sejak `LAPORAN-3-BACKEND-DAN-KONFIGURASI.md`?**
-  **Tidak ada perubahan** pada `worker/index.ts`, `worker/firebaseAuth.ts`, `worker/firestoreRest.ts`, `wrangler.jsonc`, maupun daftar endpoint (`/api/checkout`, `/api/webhook/mayar`, `/api/status`, `/api/admin/entitlement`, dan proxy `/__/auth/*` + `/__/firebase/init.json`). Saklar `MAYAR_CHECKOUT_ENABLED` di `src/config/lisensi.ts` juga masih `false`.
+- **Apakah `worker/*.ts`, `wrangler.jsonc`, atau daftar endpoint `/api/*` berubah?**
+  - **Ya, `worker/index.ts` berubah** untuk mendukung skema paket 3 tingkat (`gratis`/`reguler`/`bisnis`) dan **pilihan langganan bulanan vs tahunan**:
+    - `PRICING` menambah kode `regular_monthly` (`30` hari), `regular_annual` (`365` hari), `business_monthly` (`30` hari), dan `business_annual` (`365` hari).
+    - `POST /api/checkout` menerima keenam kode paket tersebut (`regular`, `business`, `regular_monthly`, `regular_annual`, `business_monthly`, `business_annual`).
+    - `POST /api/webhook/mayar` memakai `spec.tier === 'reguler'`, menulis `regular_expires_at` / `business_expires_at`, dan memanggil `computeNextBusinessExpiryIso(existingExpiryIso, nowMs, spec.durationDays ?? 365)`.
+    - `GET /api/status` dan `POST /api/admin/entitlement` mendukung tier default `'gratis'`, `regular_expires_at`, serta aksi `set_regular`, `activate_regular`, `activate_business`, `revoke_trial`, `revoke_free`.
+  - **`wrangler.jsonc` dan daftar rute endpoint `/api/*` tidak berubah:** tetap `/api/checkout`, `/api/webhook/mayar`, `/api/status`, `/api/admin/entitlement`, dan proxy `/__/auth/*` + `/__/firebase/init.json`.
+  - Saklar **`MAYAR_CHECKOUT_ENABLED`** di `src/config/lisensi.ts` baris 10 masih **`false`**.
 
 ### Daftar Nama Variabel dan Rahasia yang Dibutuhkan (Tanpa Nilai)
 
-| Nama | Jenis | Sumber | Wajib Untuk |
+| Nama | Jenis | Lokasi Konfigurasi | Dipakai Untuk |
 |---|---|---|---|
-| `FIREBASE_PROJECT_ID` | Variabel (`Vars`) | `wrangler.jsonc` | Verifikasi Token, jalur Firestore REST, proxy `/__/auth/*` |
-| `FIREBASE_DATABASE_ID` | Variabel (`Vars`) | `wrangler.jsonc` | Pemilihan database Firestore |
-| `MAYAR_BASE_URL` | Variabel (`Vars`) | `wrangler.jsonc` | Alamat API Mayar v2 (checkout & verifikasi invoice) |
-| `APP_ORIGIN` | Variabel (`Vars`, opsional) | `wrangler.jsonc` | Alamat tujuan `redirectUrl` setelah bayar Mayar |
-| `ALLOWED_ORIGINS` | Variabel (`Vars`, opsional) | `wrangler.jsonc` | Daftar asal (*origin*) CORS yang diizinkan |
+| `FIREBASE_PROJECT_ID` | Variabel (`vars`) | `wrangler.jsonc` | Verifikasi token, jalur Firestore REST, proxy `/__/auth/*` |
+| `FIREBASE_DATABASE_ID` | Variabel (`vars`) | `wrangler.jsonc` | Pemilihan database Firestore |
+| `MAYAR_BASE_URL` | Variabel (`vars`) | `wrangler.jsonc` | Alamat API Mayar v2 |
+| `APP_ORIGIN` | Variabel (`vars`, opsional) | `wrangler.jsonc` | Alamat kembali setelah bayar Mayar |
+| `ALLOWED_ORIGINS` | Variabel (`vars`, opsional) | `wrangler.jsonc` | Daftar asal (*origin*) CORS yang diizinkan |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Rahasia (`Secret`) | Cloudflare Secret | Semua endpoint `/api/*` |
 | `MAYAR_API_KEY` | Rahasia (`Secret`) | Cloudflare Secret | `/api/checkout`, `/api/webhook/mayar` |
 | `MAYAR_WEBHOOK_TOKEN` | Rahasia (`Secret`) | Cloudflare Secret | `/api/webhook/mayar` |
@@ -723,132 +825,120 @@ service cloud.firestore {
 
 ## 10. Keamanan (PIN, Pemulihan, Perangkat Kasir, & Login Staff)
 
-Perubahan sejak `LAPORAN-2-DATA-DAN-RULES.md`:
-
-- **PIN Owner (`src/utils/ownerSecurity.ts`, `OwnerSecuritySection.tsx`):**
-  - PIN baru **wajib 6 digit angka** (`isValidNewOwnerPinFormat`). PIN lama 4–6 digit tetap bisa dipakai masuk, disertai anjuran ganti ke 6 digit (`shouldUpgradeOwnerPin`).
-  - Hash tetap 1 putaran SHA-256 + salt acak 16 byte (`hashStaffPin` di `src/utils/pinCrypto.ts`).
-  - Sekarang **disinkronkan ke Firestore** (`users/{uid}/owner_security/config`) untuk Akun Bisnis/Admin agar tidak hilang saat berpindah perangkat atau browser dibersihkan.
-  - **Admin** memiliki tombol reset darurat (`resetOwnerSecurityAsAdmin` di `AdminPage.tsx`) yang mengosongkan hash PIN/Recovery di cloud dan menyalakan `allowPinSetup = true`.
-- **PIN Staff (`src/utils/pinCrypto.ts`, `BusinessMonitoringPage.tsx`, `PwaLoginPage.tsx`):**
-  - Pembuatan PIN staff otomatis (`generateRandomPin`) dan input manual kini berstandar **6 digit** (kompatibel untuk staff lama 4–6 digit).
-  - **Sekarang sudah memiliki lockout percobaan salah** per akun staff (`getStaffPinLockoutStatus`, `recordStaffPinFailure`, `resetStaffPinLockout` di `src/utils/ownerSecurity.ts` & `PwaLoginPage.tsx`), menutup kelemahan utama yang dicatat di `LAPORAN-2`.
-- **Kode Pemulihan Owner (`src/utils/ownerSecurity.ts`):**
-  - Tetap 16 karakter acak (hash SHA-256 + salt), otomatis dirotasi setelah dipakai reset PIN, dan ikut disinkronkan ke `users/{uid}/owner_security/config`.
-- **Batas Percobaan Salah & Kunci Sekarang (Berlaku Sama untuk PIN Owner, Kode Pemulihan, dan PIN Staff):**
-  - Batas percobaan sebelum terkunci: **5 kali salah** (`MAX_OWNER_PIN_ATTEMPTS = 5`).
-  - Durasi kunci **naik bertahap (`LOCKOUT_DURATIONS_MS`)**:
-    - Kunci ke-1: **5 menit** (`300.000 ms`)
-    - Kunci ke-2: **15 menit** (`900.000 ms`)
-    - Kunci ke-3 dan seterusnya: **60 menit** (`3.600.000 ms`)
-  - Status `lockLevel` tetap bertahan di `localStorage` meski waktu tunggu habis, dan baru kembali ke 0 jika berhasil masuk/verifikasi benar (`resetKeyedAttemptState`).
-- **Mode Perangkat Kasir & Login Staff:**
-  - Mode Perangkat Kasir tetap disimpan lokal per akun (`kasir_esefha_cashier_device_mode_v1_<UID>`) untuk menyembunyikan tab Owner, email Google, dan Mode Demo.
-  - Staff kasir tetap menggunakan sesi autentikasi Google milik Owner di perangkat tersebut (pembatasan menu dan akses berada di lapis aplikasi dan PIN lokal, bukan pemisahan akun Google per staff).
+- **PIN Owner (`src/utils/ownerSecurity.ts`, `OwnerSecuritySection.tsx`):** PIN baru wajib **6 digit angka** (`isValidNewOwnerPinFormat`), PIN 4–5 digit lama tetap diterima sambil menganjurkan ganti (`shouldUpgradeOwnerPin`). Disinkronkan ke `users/{uid}/owner_security/config` untuk akun dengan `hasCloudAccess` (Reguler aktif, Bisnis aktif, Admin). Admin dapat melakukan reset darurat (`resetOwnerSecurityAsAdmin`).
+- **PIN Staff (`src/utils/pinCrypto.ts`, `PwaLoginPage.tsx`):** pembuatan PIN otomatis kini **6 digit** (`generateRandomPin(length = 6)`). Sudah dilengkapi lockout bertahap per staff (`getStaffPinLockoutStatus`, `recordStaffPinFailure`, `resetStaffPinLockout`).
+- **Kode Pemulihan Owner:** 16 karakter acak (hash + salt), otomatis dirotasi setelah dipakai reset PIN, dan ikut disinkronkan ke `owner_security/config`.
+- **Metode Hash:** **masih 1 putaran SHA-256 + salt acak** (`hashStaffPin` di `src/utils/pinCrypto.ts`), belum ditingkatkan ke PBKDF2/scrypt/Argon2.
+- **Batas percobaan salah & durasi kunci (PIN Owner, Kode Pemulihan, dan PIN Staff):**
+  - Batas percobaan: **5 kali salah** (`MAX_OWNER_PIN_ATTEMPTS = 5`).
+  - Durasi kunci naik bertahap (`LOCKOUT_DURATIONS_MS`): **5 menit → 15 menit → 60 menit** (dan seterusnya). `lockLevel` bertahan di `localStorage` sampai pengguna berhasil login/verifikasi benar.
+- **Mode Perangkat Kasir & Login Staff:** Mode perangkat kasir disimpan lokal per UID (`kasir_esefha_cashier_device_mode_v1_<UID>`). Staff tetap berbagi sesi autentikasi Google milik Owner di perangkat tersebut, sehingga pemisahan hak akses dilakukan di lapis aplikasi dan PIN lokal.
 
 ---
 
 ## 11. Jawaban Jujur Berdasarkan Kode
 
-### 11a. Apakah masih ada info teknis (`Firestore`, `read`, `kuota`, `UID`, email admin) yang bisa terlihat pengguna biasa?
-- **`Perkiraan read hari ini` & `Status kuota 30 hari`:** **Tidak terlihat** oleh pengguna biasa. Di `SettingsPage.tsx` baris 2412–2424, tampilan perkiraan read dikunci dengan `isAdminUser && Boolean(firebaseUser?.emailVerified)`, sedangkan `Status kuota 30 hari` hanya ada di `AdminPage.tsx`.
-- **Email admin & UID penuh:** **Tidak ditampilkan** di antarmuka pengguna biasa (Admin UID hanya terlihat di `AdminPage.tsx`; email admin pribadi tidak pernah dicetak di UI; `hukum.ts` hanya menampilkan alamat kontak resmi layanan).
-- **Yang MASIH terlihat oleh pengguna biasa (Akun Bisnis & pengguna berlogin):**
-  1. **Kode diagnosa sinkronisasi** (`Kode: CR-IZIN`, `UP-IZIN`, `RD-IZIN`, `DL-IZIN`, `SY-IZIN`, `DT-KOSONG`, `DT-BANYAK`, `DT-INVALID`) pada kotak peringatan **Ada X data yang belum terkirim** di **Pengaturan → Akun & Cloud** (`SettingsPage.tsx` baris 2528–2532).
-  2. **Kode Akun** (6 karakter terakhir UID, misalnya ditampilkan di `LicensePage.tsx`, `PwaLoginPage.tsx`, modal hapus akun di `SettingsPage.tsx`, dan `BusinessMonitoringPage.tsx`).
-  3. Di **Developer Tools Console** browser saat mode `DEV` (`import.meta.env.DEV`), `firebase.ts` mencetak `Cloud diagnostic` (`handleFirestoreError`). Di build produksi, JSON teknis itu tidak dicetak dan pesan error disederhanakan oleh `getUserFriendlyErrorMessage`.
+### 11a. Apakah ada informasi teknis (`Firestore`, `read`, `kuota`, `UID`, email admin) yang masih bisa terlihat pengguna biasa?
+- **`Perkiraan read hari ini`:** **Tidak terlihat** oleh pengguna biasa (dikunci oleh `isAdminUser && Boolean(firebaseUser?.emailVerified)` di `src/components/SettingsPage.tsx` baris 2816–2819).
+- **`Status kuota 30 hari`:** **Tidak terlihat** oleh pengguna biasa (hanya di `src/components/AdminPage.tsx` baris 1204).
+- **Email admin & UID penuh:** **Tidak ditampilkan** di antarmuka pengguna biasa.
+- **Yang MASIH terlihat pengguna biasa:**
+  1. **Kode diagnosa sinkronisasi** (`Kode: CR-IZIN`, `UP-IZIN`, `RD-IZIN`, `DL-IZIN`, `SY-IZIN`, `DT-KOSONG`, `DT-BANYAK`, `DT-INVALID`) di `src/components/SettingsPage.tsx` baris 2934 & 2960.
+  2. **Kode Akun** (6 karakter terakhir UID) di halaman Lisensi, Login, Hapus Akun, dan Monitoring.
+  3. Sisa label `'Akun Gratis (Offline)'` (`SettingsPage.tsx` baris 2813) dan teks `'Kamu sedang offline...'` (`LicensePage.tsx` baris 371, `SettingsPage.tsx` baris 1121).
+  4. Saat mode `DEV` saja, `src/firebase.ts` mencetak `Cloud diagnostic` ke konsol browser (tidak aktif di build produksi).
 
 ### 11b. Apakah ada berkas di `public/` yang tidak seharusnya tayang ke publik?
-**Ya, ada 1 berkas lampiran screenshot yang masih berada di folder `public/`:**
-- **`public/assets/aistudio/Screenshot_2026-12-22-18-42-21-048_com.android.chrome_488e5176.jpg`** (ukuran sekitar 676 KB).
-- Penjelasan jujur: Meskipun `vite.config.ts` sudah mengecualikan `assets/aistudio/**` dari daftar pra-simpan offline PWA (`globIgnores`), Vite **tetap menyalin seluruh isi `public/` ke folder `dist/`** saat `vite build` dijalankan (terverifikasi file hasil build `dist/assets/aistudio/Screenshot_2026-12-22-18-42-21-048_com.android.chrome_488e5176.jpg` memang ikut tercipta). Jika `dist/` langsung diunggah ke domain produksi, berkas screenshot tersebut bisa dibuka siapa saja melalui URL publik.
-- Sementara berkas **`public/assets/brand/Modern_Warung_Checkout_Moment_9259a27e.webp`** memang dipakai secara sengaja sebagai foto hero di halaman awal `src/components/PwaLandingGate.tsx`.
+**Tidak ada.** Pemeriksaan langsung terhadap seluruh isi `public/` menunjukkan berkas screenshot lampiran sebelumnya sudah **tidak ada** (folder `public/assets/aistudio/` dan `dist/assets/aistudio/` keduanya kosong). Berkas yang ada di `public/` saat ini hanya:
+- `public/favicon.ico`
+- `public/logo-mejanota.png` dan `public/logo-mejanota-dark.png`
+- `public/icons/` (`icon-16x16.png`, `icon-32x32.png`, `icon-48x48.png`, `icon-64x64.png`, `icon-128x128.png`, `icon-180x180.png`, `icon-192x192.png`, `icon-256x256.png`, `icon-512x512.png`, `maskable-192x192.png`, `maskable-512x512.png`)
+- `public/assets/brand/Modern_Warung_Checkout_Moment_9259a27e.webp` (dipakai sengaja sebagai foto hero di `PwaLandingGate.tsx`).
 
 ### 11c. Apakah ada kunci API, token, atau rahasia di kode, `.env.example`, atau `vite.config.ts`?
-- **Kunci rahasia server (`MAYAR_API_KEY`, `MAYAR_WEBHOOK_TOKEN`, `FIREBASE_SERVICE_ACCOUNT_JSON`, `GEMINI_API_KEY`):** **Tidak ada** nilai rahasia apa pun yang tertanam di kode klien, `.env.example` (hanya berisi nama variabel kosong atau placeholder), `wrangler.jsonc`, maupun `vite.config.ts`. Worker membacanya hanya dari `env.*` di server Cloudflare.
-- **Konfigurasi publik Firebase Web (`firebase-applet-config.json`):** Diimpor oleh `src/firebase.ts` dan dibundel ke aplikasi web. Sesuai arsitektur Firebase Web, `apiKey` dan `projectId` ini memang konfigurasi klien publik (bukan rahasia server), keamanannya ditopang oleh `firestore.rules` dan pengaturan pembatasan domain di Google Cloud.
+- **Rahasia server:** **Tidak ada** nilai rahasia apa pun di kode klien, `.env.example`, `wrangler.jsonc`, maupun `vite.config.ts`. Di `.env.example` hanya terdapat nama variabel kosong atau teks placeholder (`MY_GEMINI_API_KEY`, `MY_APP_URL`).
+- **Konfigurasi klien Firebase Web (`firebase-applet-config.json`):** dibundel ke aplikasi web sebagaimana standar Firebase Web; isinya tidak dicantumkan di laporan ini. Keamanannya bergantung pada `firestore.rules` dan pembatasan domain di Google Cloud.
 
 ### 11d. Apakah ada paket di `package.json` yang tidak dipakai?
-**Ya, ada 6 paket di `package.json` yang tidak lagi digunakan langsung:**
-1. `@fontsource/barlow` — sudah diganti `@fontsource/archivo` & `@fontsource/space-grotesk` di `src/main.tsx`.
-2. `@fontsource/barlow-semi-condensed` — sudah diganti.
-3. `@fontsource/plus-jakarta-sans` — sudah diganti.
-4. `autoprefixer` — tidak dipakai karena Tailwind CSS v4 sudah memakai `@tailwindcss/vite`.
-5. `esbuild` — Vite 8 memakai Rolldown dan tidak ada skrip yang memanggil `esbuild` langsung.
-6. `@types/node` — tidak ada berkas TypeScript aplikasi maupun config yang mengimpor modul tipe Node secara langsung (dan `tsconfig.json` tidak terdeteksi memerlukan paket ini saat `tsc --noEmit`). *(Catatan: `eslint` dan `@firebase/eslint-plugin-security-rules` dipakai oleh `eslint.config.js` saat menjalankan `npx eslint .`.)*
+**Ya, ada 6 paket yang tidak terimpor langsung di kode aplikasi maupun konfigurasi:**
+1. `@fontsource/barlow`
+2. `@fontsource/barlow-semi-condensed`
+3. `@fontsource/plus-jakarta-sans`
+4. `autoprefixer` (Tailwind CSS v4 memakai `@tailwindcss/vite`)
+5. `esbuild` (Vite 8 memakai Rolldown)
+6. `@types/node` *(Catatan: `eslint` dan `@firebase/eslint-plugin-security-rules` dipakai oleh `eslint.config.js` saat menjalankan `npx eslint .`.)*
 
 ---
 
 ## 12. Kualitas (Lint, Build, Lockfile, Bundel, PWA, & Peringatan)
 
-Semua pemeriksaan berikut dijalankan langsung di ruang kerja pada kondisi berkas saat ini:
+Seluruh perintah berikut dijalankan langsung pada kondisi kode saat ini dan semuanya lulus (exit 0):
 
-- **`bun install --frozen-lockfile`**: **Lulus** (`Checked 557 installs across 663 packages (no changes) [36.00ms]`).
-- **Pemeriksaan tipe TypeScript (`npx tsc --noEmit` / `npm run lint`)**: **Lulus, 0 error**.
-- **Pemeriksaan keamanan Rules (`npx eslint .`)**: **Lulus, 0 error, 0 peringatan**.
-- **Build produksi (`npx vite build`)**: **Lulus dalam `1.72s`** (`1747` modul ditransformasi).
-- **Ukuran bundel utama hasil build (`dist/assets/`):**
-  - `vendor-firebase-*.js`: `584.21 kB` (gzip `174.64 kB`)
-  - `index-*.js` (inti aplikasi): `519.41 kB` (gzip `111.37 kB`)
-  - `vendor-react-*.js`: `404.00 kB` (gzip `122.76 kB`)
-  - `SettingsPage-*.js` (lazy): `229.27 kB` (gzip `38.90 kB`)
-  - `LaporanPage-*.js` (lazy): `79.74 kB` (gzip `16.92 kB`)
-  - `format-*.js`: `46.04 kB` (gzip `11.49 kB`)
-  - `vendor-icons-*.js`: `41.76 kB` (gzip `14.44 kB`)
-  - `AdminPage-*.js` (lazy): `41.58 kB` (gzip `8.20 kB`)
-  - `BusinessMonitoringPage-*.js` (lazy): `40.60 kB` (gzip `7.64 kB`)
-  - `InsightPage-*.js` (lazy): `26.67 kB` (gzip `5.40 kB`)
-  - `opexAndExport-*.js` (lazy): `2.75 kB` (gzip `1.19 kB`)
-  - `index-*.css`: `105.54 kB` (gzip `17.17 kB`)
-  - `index.html`: `1.95 kB` (gzip `0.71 kB`), `manifest.webmanifest`: `0.67 kB`.
-- **Ukuran pra-simpan PWA (`Workbox generateSW`):** **`32 entries (2187.75 KiB)`** (jauh lebih ringan dibanding `114 entries / 6702.95 KiB` pada `LAPORAN-3`).
-- **Peringatan build yang masih tersisa:**
-  - `Some chunks are larger than 500 kB after minification` karena `vendor-firebase` (`584.21 kB`) dan `index` (`519.41 kB`) sedikit di atas `500 kB`. Peringatan `__dirname` di `vite.config.ts` sudah hilang karena diganti `import.meta.dirname`.
-
----
-
-## 13. Ringkasan Status Verifikasi (Terverifikasi vs Dugaan vs Belum Diuji)
-
-### SUDAH DIVERIFIKASI (Lewat Lint & Build pada Sesi Ini)
-- Konsistensi tipe TypeScript di seluruh aplikasi dan sinkronisasi (`npx tsc --noEmit` lulus 0 error).
-- Aturan ESLint keamanan `firestore.rules` (`npx eslint .` lulus 0 error & 0 peringatan).
-- Build produksi Vite + pemecahan chunk + generasi Service Worker PWA + daftar aset `dist/` (`npx vite build` berhasil, precache `32 entries`, tetapi juga membuktikan berkas screenshot di `public/assets/aistudio/` masih tersalin ke `dist/`).
-- Kecocokan kunci lockfile (`bun install --frozen-lockfile` lulus tanpa perubahan).
-
-### DUGAAN (Berdasarkan Pembacaan Kode, Belum Terkonfirmasi Eksekusi Nyata)
-- Perbaikan bentrok nota (`createTransactionId` + retry 5x) serta penarikan delta 2 menit diduga kuat menuntaskan nota bentrok dan boros baca Firestore, tetapi efektivitas penuh di banyak perangkat aktif bersamaan tetap baru terukur setelah diuji nyata.
-- Perilaku timer kirim ulang otomatis (`1m → 5m → 15m → 1j → 3j`) saat browser PWA Android/iOS tertidur (*backgrounded*) — diduga bekerja saat PWA kembali dibuka atau online, namun jeda timer di *background* biasanya dibekukan oleh OS HP.
-- Pembaruan teks `LAPORAN-1/2/3` untuk hal-hal di luar riwayat sesi ini (seperti asal permintaan fitur pra-sesi).
-
-### BELUM DIUJI (Di Perangkat Nyata / Konsol / Emulator)
-- Deploy hasil build terbaru ke Cloudflare (`mejanota.web.id`) dan deploy `firestore.rules` terbaru (yang berisi aturan `owner_security`, `device_binding`, `isRegularOnly`, dan `isValidId(staffId)`) ke Firebase Console.
-- Uji nyata login Google + proxy `/__/auth/*`, pemulihan sesi tanpa flash Mode Demo, serta tombol Kasir bawah di HP Android & iOS (termasuk iOS Safari standalone).
-- Uji multi-perangkat Akun Bisnis (HP + Desktop bersamaan) untuk transaksi simultan, auto-retry gagal upload, pembatalan, deteksi konflik nota (`txReviewAlerts`), stok minus (`stockReviewAlerts`), serta penguncian 1 perangkat Akun Reguler + pindah perangkat 30 hari.
-- Uji keamanan lengkap `firestore.rules` di **Firebase Emulator** (khususnya blokir penulisan `trial`/`reguler`, `device_binding`, dan `owner_security` reset darurat admin).
-- Uji pembuatan **PIN Owner 6 digit**, lockout berjenjang **5 → 15 → 60 menit** pada Owner & Staff, sinkronisasi `owner_security` ke cloud, dan reset PIN darurat oleh Admin.
-- Uji alur transaksi & webhook **Mayar API v2** secara end-to-end dengan secret terpasang.
-- Uji restore file backup JSON lama vs baru di perangkat nyata, serta pemeriksaan kelengkapan halaman **Insight Bisnis**, **Opex**, **Ekspor CSV**, dan tabel virtual Desktop untuk ribuan item.
-- Uji navigasi **Shift & Laci Kasir** serta **Pelanggan & Member**.
+- **`bun install --frozen-lockfile`:** **Lulus** (`bun install v1.4.5`, `Checked 576 installs across 682 packages (no changes) [57.00ms]`).
+- **`npx tsc --noEmit`:** **Lulus** (`0 error`).
+- **`npx eslint .`:** **Lulus** (`0 error`, `0 peringatan`).
+- **`npx vite build`:** **Lulus** (`vite v8.4.4`, `1777 modules transformed`, selesai dalam **`1.96s`**).
+- **Ukuran bundel hasil build (`dist/`):**
+  - `manifest.webmanifest`: `0.67 kB`
+  - `index.html`: `2.25 kB` (gzip `0.83 kB`)
+  - `index-DaExNX79.css`: `104.83 kB` (gzip `17.43 kB`)
+  - `index-BJN5BEzc.js` (inti aplikasi): `587.13 kB` (gzip `128.82 kB`)
+  - `vendor-firebase-CmHVeCMH.js`: `585.11 kB` (gzip `174.92 kB`)
+  - `vendor-react-D3JrtNLj.js`: `404.00 kB` (gzip `122.76 kB`)
+  - `SettingsPage-D8MoT11Q.js`: `234.50 kB` (gzip `40.12 kB`)
+  - `LaporanPage-DJbOIUpq.js`: `79.67 kB` (gzip `16.60 kB`)
+  - `format-n8K5AQLS.js`: `47.49 kB` (gzip `12.01 kB`)
+  - `AdminPage-BUwf2d1Q.js`: `41.88 kB` (gzip `8.50 kB`)
+  - `vendor-icons-CR7-k44b.js`: `41.11 kB` (gzip `14.23 kB`)
+  - `BusinessMonitoringPage-BL1N8WzI.js`: `40.19 kB` (gzip `7.67 kB`)
+  - `InsightPage-B1XYBY9X.js`: `26.67 kB` (gzip `5.40 kB`)
+  - `workbox-window.prod.es5-Bd17z0YL.js`: `5.65 kB` (gzip `2.20 kB`)
+  - `opexAndExport-GSMm31f6.js`: `2.75 kB` (gzip `1.19 kB`)
+  - `rolldown-runtime-Dl_DZoUm.js`: `0.59 kB` (gzip `0.35 kB`)
+  - Plus 16 berkas font `.woff2`/`.woff` (`Archivo` & `Space Grotesk`).
+- **Ukuran pra-simpan PWA (`Workbox generateSW`):** **`32 entries (2260.09 KiB)`**, menghasilkan `dist/sw.js` dan `dist/workbox-d667eb67.js`.
+- **Peringatan yang masih tersisa:**
+  - `Some chunks are larger than 500 kB after minification` karena `vendor-firebase` (`585.11 kB`) dan `index` (`587.13 kB`) melampaui batas peringatan default `500 kB`.
 
 ---
 
-## 14. Sepuluh Risiko atau Kelemahan Terpenting Sebelum Aplikasi Dijual
+## 13. Status Verifikasi: Terverifikasi vs Dugaan vs Belum Diuji
 
-Diurutkan dari yang **paling berat/berisiko**:
+### Sudah Diverifikasi Langsung di Kode, Lint, & Build
+- `bun install --frozen-lockfile`, `npx tsc --noEmit`, `npx eslint .`, dan `npx vite build` semuanya lulus tanpa error.
+- `firestore.rules` (751 baris) lolos validasi `@firebase/eslint-plugin-security-rules`.
+- Isi `public/` bebas dari berkas screenshot lampiran.
+- Tidak ada nilai kunci rahasia di kode klien, `.env.example`, maupun `vite.config.ts`.
+- Perubahan copy gangguan koneksi, headline **"Satu Meja untuk Semua Nota"**, toggle Bulanan/Tahunan, anjuran QRIS, dan pembaruan `worker/index.ts` sudah terpasang rapi di kode.
 
-1. **Penghapusan produk/supplier antar-perangkat tidak punya penanda hapus (*tombstone*) & data `supplier`/`stock_movements` tidak ditarik di delta sync.** Jika Perangkat A menghapus produk, Perangkat B tidak tahu dan saat sinkronisasi penuh berikutnya justru bisa mengunggah ulang produk yang sudah dihapus. **Rekomendasi:** Tambahkan tanda `deletedAt` (*soft delete*) di Firestore/IndexedDB atau sinkronkan daftar ID yang dihapus secara terkontrol sebelum rilis multi-perangkat.
-2. **Keamanan PIN lokal tetap bergantung pada 1 putaran SHA-256 + sesi Google Owner masih aktif di tablet kasir.** Secara teknis di komputer/perangkat dengan akses penuh ke penyimpanan browser, hash SHA-256 cepat jauh lebih mudah dicoba secara offline dibanding PBKDF2, dan penghentian staff masuk ke tab Owner bersifat pengamanan di lapisan aplikasi. **Rekomendasi:** Tingkatkan fungsi hash ke `PBKDF2` lewat Web Crypto API (tetap mendukung verifikasi hash lama saat migrasi) serta lengkapi panduan SOP pemasangan Mode Perangkat Kasir yang aman.
-3. **Validasi `items` transaksi di `firestore.rules` hanya memeriksa 5 item pertama (`items[0]` sampai `items[4]`) dari batas maksimal 50 item.** Item ke-6 hingga ke-50 tidak divalidasi bentuknya oleh aturan server. **Rekomendasi:** Tinjau pengamanan server-side (atau batasan rules tambahan jika memungkinkan di CEL Firestore / verifikasi backend) dan uji di Firebase Emulator.
-4. **Berkas screenshot pengguna di `public/assets/aistudio/` masih ikut tersalin ke hasil build `dist/`.** Siapa pun bisa mengakses URL langsung gambar tersebut setelah deploy jika tidak dibersihkan sebelum rilis. **Rekomendasi:** Pindahkan/hapus berkas di luar `public/assets/aistudio/` sebelum build produksi, atau keluarkan dari folder `public/` setelah audit selesai.
-5. **Fitur `shifts`, `customers`, relasi pelanggan/shift pada nota, dan `opex` hanya tersimpan lokal (belum sinkron ke cloud).** Pemilik Akun Bisnis yang mengganti HP/membuka di laptop bisa mengira semua data itu ikut tersinkron, padahal tidak ada di Firestore. **Rekomendasi:** Sinkronkan ke Firestore untuk Akun Bisnis atau tampilkan peringatan yang sangat jelas di setiap halaman terkait bahwa data tersebut hanya lokal perangkat.
-6. **Integrasi pembayaran Mayar API v2 & secret produksi masih nonaktif dan belum diuji end-to-end.** Tanpa ini, penjualan masih manual via WhatsApp yang rawan tertunda di luar jam kerja. **Rekomendasi:** Pasang semua secret di Cloudflare, uji penuh di lingkungan sandbox (termasuk duplikat webhook dan perpanjangan Bisnis), barulah nyalakan `MAYAR_CHECKOUT_ENABLED`.
-7. **Dokumen Hukum (`src/config/hukum.ts`) belum diperbarui untuk mencakup pihak ketiga Mayar, pencatatan `/orders`, `owner_security`, dan `device_binding`.** Sebelum checkout otomatis dan sistem ikatan perangkat dijual luas, syarat dan kebijakan privasi harus sesuai praktik nyata agar tidak melanggar aturan perlindungan data. **Rekomendasi:** Revisi `Kebijakan Privasi` & `Ketentuan Layanan` di `hukum.ts` sebelum peluncuran komersial.
-8. **Permintaan hapus akun masih manual lewat WhatsApp & `testConnection()` ke `test/connection` berjalan setiap aplikasi dibuka saat online.** Hapus akun manual berisiko terlambat melewati janji 14 hari kalender saat pengguna ramai, sementara `testConnection()` menghabiskan tambahan read/permintaan tidak perlu saat awal buka. **Rekomendasi:** Siapkan SOP/otomatisasi hapus data akun dan pertimbangkan menyingkirkan pemanggilan `testConnection()` ke dokumen `test/connection`.
-9. **Ukuran bundel awal `vendor-firebase` (`584 kB`) dan `index` (`519 kB`) masih memicu peringatan > 500 kB, serta 6 paket tidak terpakai masih ada di `package.json`.** Bisa memperlambat pembukaan pertama di jaringan seluler lambat dan menambah beban dependensi. **Rekomendasi:** Hapus 6 paket tidak terpakai dan lanjutkan pemecahan chunk Firebase / modul berat jika perlu.
-10. **Diagnosa teknis kecil (`Kode: CR-IZIN`, `DT-INVALID`, dll.) tampil ke pengguna serta belum ada uji perangkat nyata setelah banyak perubahan beruntun.** Kode internal bisa membingungkan pemilik toko biasa, sementara perilaku PWA di Safari iOS dan Android Chrome nyata belum diuji pasca-perubahan. **Rekomendasi:** Lakukan checklist uji langsung di HP Android, iPhone, dan Desktop sebelum dipublikasikan ke pembeli pertama.
+### Masih Berupa Dugaan / Perlu Pemeriksaan Lanjutan
+- Dampak nyata penghematan kuota baca Firestore dari `syncDeltaWithCloud()` dalam pemakaian toko harian yang ramai (hanya terhitung lokal lewat `todayFirestoreReads`, belum diukur di dasbor tagihan Firebase).
+- Perilaku nyata bentrok hapus produk/supplier saat 2 perangkat aktif bersamaan dan melakukan sinkronisasi penuh setelahnya.
+- Kesesuaian isi dokumen `src/config/hukum.ts` terhadap aturan perlindungan data & langganan bulanan/Mayar saat diluncurkan resmi.
+
+### Belum Diuji di Perangkat Nyata atau Konsol Produksi
+- Alur pembayaran **Mayar API v2** dari ujung ke ujung (`/api/checkout` → bayar QRIS/VA → `/api/webhook/mayar` → aktivasi paket bulanan 30 hari & tahunan 365 hari → `/api/status`), karena API key Mayar belum selesai diverifikasi dan `MAYAR_CHECKOUT_ENABLED` masih `false`.
+- Apakah `firestore.rules` versi terbaru (751 baris) sudah benar-benar di-**deploy** ke project produksi Firebase (perlu dicek/dijalankan di konsol/CLI).
+- Pengujian lapangan **Akun Reguler 2 perangkat** (`activeDeviceId` + `secondaryDeviceId` + jeda 30 hari ganti perangkat) di dua HP fisik berbeda.
+- Pengujian **instalasi & pembaruan PWA** di Chrome Android, Safari iOS, dan Windows/macOS Desktop, termasuk cetak struk Bluetooth thermal 58/80 mm dan uji putus koneksi lalu sambung kembali.
+
+---
+
+## 14. Sepuluh Risiko / Kelemahan Terpenting Sebelum Dijual (Terberat ke Ringan)
+
+1. **Pembayaran otomatis Mayar belum aktif dan belum teruji end-to-end.** `MAYAR_CHECKOUT_ENABLED` masih `false`, sedangkan transaksi bulanan (Rp15rb/Rp45rb) akan merepotkan bila ditagih/diaktifkan manual lewat WhatsApp. *Rekomendasi:* selesaikan verifikasi Mayar, pasang secret di Cloudflare, uji di sandbox untuk paket bulanan & tahunan (termasuk QRIS & duplikasi webhook), lalu aktifkan saklar.
+2. **Tidak ada *tombstone* untuk penghapusan produk dan supplier di sinkronisasi delta.** Produk/supplier yang dihapus di Perangkat A masih bertahan di Perangkat B dan berisiko terunggah ulang. *Rekomendasi:* tambahkan penanda `deletedAt` (*soft delete*) agar penghapusan tersinkronisasi aman antarperangkat.
+3. **Naskah legal (`src/config/hukum.ts`) belum diperbarui untuk paket bulanan, Mayar, dan koleksi baru.** Masih tertulis `"Akun Reguler dan Akun Bisnis (Tahunan)"` serta belum mencantumkan pemrosesan pembayaran Mayar, koleksi `orders`, `owner_security`, dan `device_binding`. *Rekomendasi:* perbarui Kebijakan Privasi dan Syarat & Ketentuan sebelum mulai menjual.
+4. **Hash PIN Owner, Kode Pemulihan, dan PIN Staff masih 1 putaran SHA-256.** Jika hash bocor, PIN 6 digit relatif cepat ditebak secara offline. *Rekomendasi:* tingkatkan ke PBKDF2 (`crypto.subtle`) minimal 100.000 iterasi dengan salt per akun saat transisi login.
+5. **Validasi item transaksi di `firestore.rules` hanya memeriksa 5 item pertama** (`data.items[0]` sampai `data.items[4]`), padahal batasnya 50 item. *Rekomendasi:* pertimbangkan pembatasan atau validasi di sisi server bila diperlukan di skala besar, dan pastikan klien selalu memvalidasi seluruh item (`validateTransactionPayloadForCloud`).
+6. **Data `shifts`, `customers`, dan `opex` masih lokal di perangkat saja.** Bila pengguna berganti HP atau membersihkan browser, data ini hilang dari cloud. *Rekomendasi:* beri keterangan jelas di UI atau jadwalkan sinkronisasi cloud pada rilis berikutnya.
+7. **Status deploy `firestore.rules` versi 751 baris belum dipastikan di produksi.** Jika aturan lama masih aktif di Firebase, fitur Akun Reguler cloud, 2 perangkat, dan `business_type` akan ditolak server. *Rekomendasi:* deploy ulang `firestore.rules` segera sebelum uji coba pengguna.
+8. **Fungsi `testConnection()` kembali aktif di `src/firebase.ts`.** Setiap pembukaan aplikasi saat online melakukan 1 baca ekstra ke dokumen `test/connection` yang tidak ada. *Rekomendasi:* hapus kembali pemanggilan otomatis `testConnection()` agar menghemat kuota baca.
+9. **Masih ada sisa label teknis dan kata `"Offline"` di antarmuka pengguna biasa.** `Kode: {alert.detailCode}` terlihat di Pengaturan; `SettingsPage.tsx:2813` masih tertulis `'Akun Gratis (Offline)'`. *Rekomendasi:* rapikan teks agar konsisten dengan pesan *"Aman Saat Gangguan Koneksi"* dan sembunyikan kode teknis di balik tombol *"Salin Info Bantuan"*.
+10. **Peringatan bundel > 500 kB dan 6 paket tak terpakai di `package.json`.** `index` (`587.13 kB`) dan `vendor-firebase` (`585.11 kB`) sedikit berat di jaringan seluler lambat, dan 6 paket lama menambah beban instalasi. *Rekomendasi:* bersihkan 6 paket tak terpakai dan pecah modul halaman awal/pengaturan besar dengan *lazy import* tambahan.
 
 ---
 
 ## 15. Commit Terakhir
 
-**tidak yakin.** Lingkungan kerja ini tidak memiliki repositori `.git`, sehingga hash commit maupun riwayat commit Git tidak dapat diperiksa.
+**tidak yakin** — ruang kerja ini tidak memiliki folder `.git`, sehingga hash, pesan, maupun tanggal commit terakhir tidak dapat dibaca.

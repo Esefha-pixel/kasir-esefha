@@ -10,6 +10,12 @@ export const MAX_BUSINESS_STAFF = 9;
 export const MAYAR_CHECKOUT_ENABLED = false;
 
 export type AccountTier = 'gratis' | 'reguler' | 'bisnis';
+export type BillingCycle = 'bulanan' | 'tahunan';
+
+export const HARGA_REGULER_BULANAN = 15000;
+export const HARGA_REGULER_TAHUNAN = 99500;
+export const HARGA_BISNIS_BULANAN = 45000;
+export const HARGA_BISNIS_TAHUNAN = 349000;
 
 export interface PaketGratisConfig {
   nama: string;
@@ -29,13 +35,17 @@ export interface PaketDasarConfig {
   skemaBayar: string;
   hargaNormal: string;
   hargaPromo: string;
+  hargaBulanan: string;
   setaraBulanan: string;
+  hematTahunan: string;
   labelPromo: string;
   ringkasanMasaAktif: string;
+  ringkasanMasaAktifBulanan: string;
   catatanExpired: string;
   fitur: readonly string[];
   catatanDetail: string;
   teksTombol: string;
+  teksTombolBulanan: string;
   teksSudahAktif: string;
 }
 
@@ -43,13 +53,17 @@ export interface PaketTahunanConfig {
   nama: string;
   labelAkun: string;
   harga: string;
+  hargaBulanan: string;
   setaraBulanan: string;
+  hematTahunan: string;
   label: string;
   ringkasanMasaAktif: string;
+  ringkasanMasaAktifBulanan: string;
   catatanExpired: string;
   fitur: readonly string[];
   catatanDetail: string;
   teksTombol: string;
+  teksTombolBulanan: string;
   teksSudahAktif: string;
 }
 
@@ -79,10 +93,14 @@ export const PAKET_DASAR: PaketDasarConfig = {
   skemaBayar: 'Per tahun (~Rp8.300/bln)',
   hargaNormal: 'Rp199.000/thn',
   hargaPromo: 'Rp99.500',
+  hargaBulanan: 'Rp15.000',
   setaraBulanan: '~Rp8.300/bln',
+  hematTahunan: 'Hemat 45%',
   labelPromo: `Per tahun · harga perkenalan sampai ${TANGGAL_PROMO}`,
   ringkasanMasaAktif:
     'Aktif 12 bulan. Jika habis, otomatis kembali ke Akun Gratis — database cloud & akun staff tidak hilang, hanya tidak bisa diakses sementara.',
+  ringkasanMasaAktifBulanan:
+    'Aktif 30 hari (dapat diperpanjang bulanan). Jika habis, otomatis kembali ke Akun Gratis tanpa menghapus data cloud & staff.',
   catatanExpired:
     'Jika masa aktif habis, otomatis kembali ke Akun Gratis — database cloud & akun staff tidak hilang, hanya tidak bisa diakses sementara.',
   fitur: [
@@ -95,17 +113,22 @@ export const PAKET_DASAR: PaketDasarConfig = {
   catatanDetail:
     'Masa aktif 12 bulan untuk 1 entitas usaha di aplikasi PWA HP & Tablet (maksimal 2 perangkat aktif: 1 Owner + 1 Kasir/staff, tidak dapat diakses lewat browser web maupun desktop/komputer). Ganti perangkat tersedia 1 kali setiap 30 hari. Jika masa berlaku habis, akun otomatis kembali ke Akun Gratis (tetap bisa kasir lancar di HP/Tablet); database di cloud dan akun staff tidak hilang, hanya tidak bisa diakses hingga diperpanjang.',
   teksTombol: 'Pesan Akun Reguler',
+  teksTombolBulanan: 'Pesan Reguler Bulanan',
   teksSudahAktif: 'Akun Reguler aktif',
 };
 
 export const PAKET_TAHUNAN: PaketTahunanConfig = {
   nama: 'Paket Bisnis',
   labelAkun: 'Akun Bisnis',
-  harga: 'Rp349.000 per tahun',
+  harga: 'Rp349.000',
+  hargaBulanan: 'Rp45.000',
   setaraBulanan: '~Rp29.000/bln',
+  hematTahunan: 'Hemat 35%',
   label: 'Terlengkap',
   ringkasanMasaAktif:
     'Aktif 12 bulan. Jika habis, otomatis kembali ke Akun Gratis — database cloud & akun staff tidak hilang, hanya tidak bisa diakses sementara.',
+  ringkasanMasaAktifBulanan:
+    'Aktif 30 hari (dapat diperpanjang bulanan). Akses penuh Browser Web, Desktop, dan cloud.',
   catatanExpired:
     'Jika masa aktif habis, otomatis kembali ke Akun Gratis — database cloud & akun staff tidak hilang, hanya tidak bisa diakses sementara.',
   fitur: [
@@ -119,6 +142,7 @@ export const PAKET_TAHUNAN: PaketTahunanConfig = {
   catatanDetail:
     'Masa aktif 12 bulan untuk 1 entitas usaha (setara sekitar Rp29.000/bulan). Mencakup akses penuh Browser Web dan PWA Desktop maupun mobile/tablet khusus Owner, sinkronisasi cloud otomatis antar perangkat, hingga 9 akun staff dengan PIN, dashboard monitoring penjualan dan pembatalan, serta custom header banner dan background logo Login Page. Jika masa berlaku habis, akun otomatis kembali ke Akun Gratis (tetap bisa kasir lancar di HP/Tablet); database di cloud dan akun staff tidak hilang, hanya tidak bisa diakses hingga diperpanjang.',
   teksTombol: 'Pesan Akun Bisnis',
+  teksTombolBulanan: 'Pesan Bisnis Bulanan',
   teksSudahAktif: 'Akun Bisnis aktif',
 };
 
@@ -140,6 +164,10 @@ export const LANDING_FAQ = [
     a: 'Bisa. MejaNota dirancang tangguh (offline-ready): kasir tetap berjalan normal mencatat transaksi dan cetak struk saat koneksi internet terputus atau tidak stabil. Begitu perangkat tersambung internet kembali, pembaruan aplikasi otomatis berjalan.',
   },
   {
+    q: 'Bisa pilih paket bulanan atau harus langsung tahunan?',
+    a: 'Bisa keduanya. Anda dapat memilih paket Bulanan (Rp15.000/bln untuk Reguler atau Rp45.000/bln untuk Bisnis) jika ingin mencoba bertahap, atau paket Tahunan untuk penghematan maksimal hingga 45%.',
+  },
+  {
     q: 'Apa yang terjadi jika masa aktif Akun Reguler atau Akun Bisnis habis?',
     a: 'Akun Anda otomatis kembali ke Akun Gratis sehingga toko tetap bisa bertransaksi lancar di HP/Tablet. Database di cloud dan akun staff Anda TIDAK hilang, hanya tidak bisa diakses atau disinkronkan sementara sampai paket diperpanjang.',
   },
@@ -149,7 +177,7 @@ export const LANDING_FAQ = [
   },
   {
     q: 'Apa perbedaan Akun Gratis, Akun Reguler, dan Akun Bisnis?',
-    a: 'Akun Gratis (Rp0): 1 HP/Tablet lokal anti-macet tanpa staff, dengan watermark MejaNota di struk. Akun Reguler (Rp99.500/tahun): maks. 2 perangkat HP/Tablet (1 Owner + 1 Kasir) + cloud + tanpa watermark. Akun Bisnis (Rp349.000/tahun): akses penuh Browser Web & Desktop + cloud + maks. 9 akun staff + monitoring + branding penuh.',
+    a: 'Akun Gratis (Rp0): 1 HP/Tablet lokal anti-macet tanpa staff, dengan watermark MejaNota di struk. Akun Reguler: maks. 2 perangkat HP/Tablet (1 Owner + 1 Kasir) + cloud + tanpa watermark. Akun Bisnis: akses penuh Browser Web & Desktop + cloud + maks. 9 akun staff + monitoring + branding penuh.',
   },
   {
     q: 'Bisakah Akun Gratis atau Akun Reguler dibuka di komputer/laptop?',
@@ -172,6 +200,7 @@ export function buildWhatsAppOrderUrl(
   paket: 'dasar' | 'tahunan',
   namaUsaha: string,
   uid: string | null | undefined,
+  siklus: BillingCycle = 'tahunan',
 ): string {
   const digits = NOMOR_WHATSAPP.replace(/\D/g, '');
   const cleanStoreName = namaUsaha.trim() || 'MejaNota';
@@ -179,8 +208,12 @@ export function buildWhatsAppOrderUrl(
 
   const pesan =
     paket === 'dasar'
-      ? `Halo, saya ingin memesan / memperpanjang MejaNota Akun Reguler (Rp99.500/tahun). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`
-      : `Halo, saya ingin memesan / memperpanjang MejaNota Akun Bisnis (Rp349.000/tahun). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`;
+      ? siklus === 'bulanan'
+        ? `Halo, saya ingin memesan / memperpanjang MejaNota Akun Reguler Bulanan (Rp15.000/bulan). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`
+        : `Halo, saya ingin memesan / memperpanjang MejaNota Akun Reguler Tahunan (Rp99.500/tahun). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`
+      : siklus === 'bulanan'
+        ? `Halo, saya ingin memesan / memperpanjang MejaNota Akun Bisnis Bulanan (Rp45.000/bulan). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`
+        : `Halo, saya ingin memesan / memperpanjang MejaNota Akun Bisnis Tahunan (Rp349.000/tahun). Nama usaha: ${cleanStoreName}. Kode akun: ${kodeAkun}.`;
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(pesan)}`;
 }

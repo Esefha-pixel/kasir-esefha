@@ -1,6 +1,12 @@
 import {auth} from '../firebase';
 
-export type CheckoutPlanCode = 'regular' | 'business';
+export type CheckoutPlanCode =
+  | 'regular'
+  | 'business'
+  | 'regular_monthly'
+  | 'regular_annual'
+  | 'business_monthly'
+  | 'business_annual';
 
 export interface CheckoutResponse {
   orderId: string;

@@ -418,7 +418,9 @@ export const WebAccountPortalPage: React.FC<WebAccountPortalPageProps> = ({
 
             <div className="space-y-1">
               <p className="text-2xl font-extrabold text-[#0B1D39]">{PAKET_TAHUNAN.harga}</p>
-              <p className="text-xs text-slate-600">{PAKET_TAHUNAN.setaraBulanan} · Aktif 12 bulan</p>
+              <p className="text-xs text-slate-600">
+                Tahunan {PAKET_TAHUNAN.setaraBulanan} (atau Bulanan {PAKET_TAHUNAN.hargaBulanan}/bln) · Perpanjangan fleksibel
+              </p>
             </div>
 
             <ul className="space-y-2 text-sm text-slate-700">

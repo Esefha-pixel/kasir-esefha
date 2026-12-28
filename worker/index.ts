@@ -25,7 +25,13 @@ interface Env {
   ALLOWED_ORIGINS?: string;
 }
 
-type PlanCode = 'regular' | 'business';
+type PlanCode =
+  | 'regular'
+  | 'business'
+  | 'regular_monthly'
+  | 'regular_annual'
+  | 'business_monthly'
+  | 'business_annual';
 
 interface PlanSpec {
   amount: number;
@@ -41,11 +47,35 @@ const PRICING: Record<PlanCode, PlanSpec> = {
     durationDays: 365,
     label: 'MejaNota Akun Reguler (1 Tahun)',
   },
+  regular_annual: {
+    amount: 99500,
+    tier: 'reguler',
+    durationDays: 365,
+    label: 'MejaNota Akun Reguler (1 Tahun)',
+  },
+  regular_monthly: {
+    amount: 15000,
+    tier: 'reguler',
+    durationDays: 30,
+    label: 'MejaNota Akun Reguler (1 Bulan)',
+  },
   business: {
     amount: 349000,
     tier: 'bisnis',
     durationDays: 365,
     label: 'MejaNota Akun Bisnis (1 Tahun)',
+  },
+  business_annual: {
+    amount: 349000,
+    tier: 'bisnis',
+    durationDays: 365,
+    label: 'MejaNota Akun Bisnis (1 Tahun)',
+  },
+  business_monthly: {
+    amount: 45000,
+    tier: 'bisnis',
+    durationDays: 30,
+    label: 'MejaNota Akun Bisnis (1 Bulan)',
   },
 };
 
@@ -228,10 +258,14 @@ function extractVerifiedInvoiceAmount(verified: Record<string, unknown>): number
   return 0;
 }
 
-function computeNextBusinessExpiryIso(existingExpiryIso: string | null, paidAtMs: number): string {
+function computeNextBusinessExpiryIso(
+  existingExpiryIso: string | null,
+  paidAtMs: number,
+  durationDays = 365,
+): string {
   const existingMs = existingExpiryIso ? Date.parse(existingExpiryIso) : 0;
   const baseMs = Number.isFinite(existingMs) && existingMs > paidAtMs ? existingMs : paidAtMs;
-  return new Date(baseMs + 365 * ONE_DAY_MS).toISOString();
+  return new Date(baseMs + durationDays * ONE_DAY_MS).toISOString();
 }
 
 function generateOrderId(): string {
@@ -330,7 +364,14 @@ export default {
 
         const user = await verifyFirebaseIdToken(request.headers.get('Authorization'), projectId);
         const body = (await request.json().catch(() => ({}))) as {plan?: unknown};
-        if (body.plan !== 'regular' && body.plan !== 'business') {
+        if (
+          body.plan !== 'regular' &&
+          body.plan !== 'business' &&
+          body.plan !== 'regular_monthly' &&
+          body.plan !== 'regular_annual' &&
+          body.plan !== 'business_monthly' &&
+          body.plan !== 'business_annual'
+        ) {
           return jsonResponse({error: 'Pilihan paket tidak valid.'}, 400, cors);
         }
 
@@ -575,7 +616,7 @@ export default {
         const expectedAmount = readFsNumber(orderDoc, 'expectedAmount') ?? -1;
         const plan = readFsString(orderDoc, 'plan') as PlanCode | null;
         const uid = sanitizeSafeId(readFsString(orderDoc, 'uid') ?? '');
-        const spec = plan && (plan === 'regular' || plan === 'business') ? PRICING[plan] : null;
+        const spec = plan && Object.prototype.hasOwnProperty.call(PRICING, plan) ? PRICING[plan] : null;
 
         if (!spec || !uid || verifiedAmount !== expectedAmount || verifiedAmount !== spec.amount) {
           return jsonResponse({error: 'Amount or plan mismatch'}, 400, cors);
@@ -593,12 +634,16 @@ export default {
 
         const nowMs = Date.now();
         const paidAtIso = new Date(nowMs).toISOString();
-        const isRegularPlan = plan === 'regular';
+        const isRegularPlan = spec.tier === 'reguler';
         const existingExpiryIso = readFsTimestamp(
           userDoc,
           isRegularPlan ? 'regular_expires_at' : 'business_expires_at',
         );
-        const nextExpiryIso = computeNextBusinessExpiryIso(existingExpiryIso, nowMs);
+        const nextExpiryIso = computeNextBusinessExpiryIso(
+          existingExpiryIso,
+          nowMs,
+          spec.durationDays ?? 365,
+        );
 
         // Commit atomik: kunci idempotensi (exists: false), tandai order lunas, update entitlement
         const commitRes = await fsCommitWrites(
