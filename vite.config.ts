@@ -107,7 +107,9 @@ export default defineConfig(({command}) => {
               },
             },
           ],
+          clientsClaim: true,
           cleanupOutdatedCaches: true,
+          ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^_r$/],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         devOptions: {

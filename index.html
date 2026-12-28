@@ -30,6 +30,45 @@
         var RECOVERY_KEY = 'mejanota_last_asset_recovery_at';
         var shown = false;
         var recoveryInFlight = false;
+        var lastReason = '';
+
+        function withTimeout(promise, ms, fallbackValue) {
+          return new Promise(function (resolve) {
+            var settled = false;
+            var timer = window.setTimeout(function () {
+              if (!settled) {
+                settled = true;
+                resolve(fallbackValue);
+              }
+            }, ms);
+            Promise.resolve(promise).then(function (val) {
+              if (!settled) {
+                settled = true;
+                window.clearTimeout(timer);
+                resolve(val);
+              }
+            }).catch(function () {
+              if (!settled) {
+                settled = true;
+                window.clearTimeout(timer);
+                resolve(fallbackValue);
+              }
+            });
+          });
+        }
+
+        function setReason(code, detail) {
+          var safeDetail = '';
+          if (detail) {
+            safeDetail = String(detail).replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+          }
+          lastReason = safeDetail ? (code + ' · ' + safeDetail) : code;
+          var el = document.querySelector('[data-recovery-code]');
+          if (el) {
+            el.textContent = 'Kode: ' + lastReason;
+            el.style.display = 'block';
+          }
+        }
 
         function canAutoReload() {
           try {
@@ -48,6 +87,15 @@
           } catch (_) {}
         }
 
+        function hasRecoveryQuery() {
+          try {
+            var u = new URL(window.location.href);
+            return u.searchParams.has('_r');
+          } catch (_) {
+            return false;
+          }
+        }
+
         function getCleanUrl() {
           try {
             var u = new URL(window.location.href);
@@ -62,23 +110,54 @@
           if (!navigator.onLine || typeof fetch !== 'function') {
             return Promise.resolve(false);
           }
-          var controller = typeof AbortController === 'function' ? new AbortController() : null;
-          var timer = controller ? window.setTimeout(function () { controller.abort(); }, 4000) : null;
-          return fetch('/sw.js', {
-            method: 'HEAD',
-            cache: 'no-store',
-            signal: controller ? controller.signal : undefined
-          }).then(function (res) {
-            return Boolean(res && res.ok);
-          }).catch(function () {
+          var attempt = function (method) {
+            var controller = typeof AbortController === 'function' ? new AbortController() : null;
+            var timer = controller ? window.setTimeout(function () { controller.abort(); }, 3500) : null;
+            return fetch('/sw.js', {
+              method: method,
+              cache: 'no-store',
+              signal: controller ? controller.signal : undefined
+            }).then(function (res) {
+              return { ok: Boolean(res && res.ok), status: res ? res.status : 0 };
+            }).catch(function () {
+              return { ok: false, status: 0 };
+            }).finally(function () {
+              if (timer !== null) window.clearTimeout(timer);
+            });
+          };
+
+          return attempt('HEAD').then(function (headRes) {
+            if (headRes.ok) return true;
+            if (headRes.status === 405 || headRes.status === 403 || headRes.status === 0) {
+              return attempt('GET').then(function (getRes) {
+                return getRes.ok;
+              });
+            }
             return false;
-          }).finally(function () {
-            if (timer !== null) window.clearTimeout(timer);
           });
         }
 
+        function navigateFresh() {
+          var needsReplace = hasRecoveryQuery();
+          var targetUrl = getCleanUrl();
+          try {
+            if (needsReplace) {
+              window.location.replace(targetUrl);
+            } else {
+              window.location.reload();
+            }
+          } catch (_) {
+            try {
+              window.location.reload();
+            } catch (__) {}
+          }
+        }
+
         function cleanReload(force, onDone) {
-          if (recoveryInFlight) return;
+          if (recoveryInFlight) {
+            if (onDone) onDone(false);
+            return;
+          }
           if (!force && !canAutoReload()) {
             showRecoveryUI(false);
             if (onDone) onDone(false);
@@ -86,9 +165,17 @@
           }
           recoveryInFlight = true;
 
+          // Pengaman agar tombol tidak pernah macet bila navigasi tertunda browser
+          var resetTimer = window.setTimeout(function () {
+            recoveryInFlight = false;
+            if (onDone) onDone(false);
+          }, 12000);
+
           checkReachable().then(function (reachable) {
             if (!reachable) {
+              window.clearTimeout(resetTimer);
               recoveryInFlight = false;
+              setReason('NET_OFFLINE', '');
               showRecoveryUI(true);
               if (onDone) onDone(false);
               return;
@@ -97,27 +184,44 @@
             markAutoReload();
 
             var unregisterTask = ('serviceWorker' in navigator)
-              ? navigator.serviceWorker.getRegistrations().then(function (regs) {
-                  return Promise.all(regs.map(function (r) {
-                    return r.unregister().catch(function () { return false; });
-                  }));
-                }).catch(function () {})
-              : Promise.resolve();
+              ? withTimeout(
+                  navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    return Promise.all(regs.map(function (r) {
+                      return withTimeout(r.unregister(), 2500, false);
+                    }));
+                  }),
+                  3500,
+                  null
+                )
+              : Promise.resolve(null);
 
             return unregisterTask.then(function () {
-              if (!('caches' in window)) return;
-              return window.caches.keys().then(function (keys) {
-                return Promise.all(keys.map(function (k) {
-                  return window.caches.delete(k).catch(function () { return false; });
-                }));
-              }).catch(function () {});
+              if (!('caches' in window)) return null;
+              return withTimeout(
+                window.caches.keys().then(function (keys) {
+                  return Promise.all(keys.map(function (k) {
+                    return withTimeout(window.caches.delete(k), 2500, false);
+                  }));
+                }),
+                3500,
+                null
+              );
             }).then(function () {
-              try {
-                window.location.replace(getCleanUrl());
-              } catch (_) {
-                window.location.reload();
-              }
+              if (typeof fetch !== 'function') return null;
+              return withTimeout(
+                fetch(getCleanUrl(), { method: 'GET', cache: 'reload' }),
+                3500,
+                null
+              );
+            }).then(function () {
+              navigateFresh();
             });
+          }).catch(function () {
+            window.clearTimeout(resetTimer);
+            recoveryInFlight = false;
+            setReason('RECOVERY_ERR', '');
+            showRecoveryUI(false);
+            if (onDone) onDone(false);
           });
         }
 
@@ -126,11 +230,20 @@
           var root = document.getElementById('root');
           if (!root) return;
           if (shown) {
+            var existingTitle = root.querySelector('[data-recovery-title]');
             var existingNote = root.querySelector('[data-recovery-note]');
+            var existingCode = root.querySelector('[data-recovery-code]');
+            if (existingTitle) {
+              existingTitle.textContent = isOffline ? 'Koneksi Belum Stabil' : 'Memuat Versi Terbaru MejaNota';
+            }
             if (existingNote) {
               existingNote.textContent = isOffline
                 ? 'Koneksi ke server belum tersedia. Cache lokal tetap disimpan agar aman. Coba lagi saat sinyal stabil.'
                 : 'Tampilan lama masih tersimpan di perangkat atau koneksi sedang lambat. Data usaha Anda tetap aman. Tekan tombol di bawah untuk memuat ulang.';
+            }
+            if (existingCode && lastReason) {
+              existingCode.textContent = 'Kode: ' + lastReason;
+              existingCode.style.display = 'block';
             }
             return;
           }
@@ -145,6 +258,7 @@
           card.style.cssText = 'width:100%;max-width:380px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:20px;box-shadow:0 4px 16px rgba(15,23,42,0.08);box-sizing:border-box;';
 
           var title = document.createElement('h1');
+          title.setAttribute('data-recovery-title', '1');
           title.textContent = isOffline ? 'Koneksi Belum Stabil' : 'Memuat Versi Terbaru MejaNota';
           title.style.cssText = 'margin:0 0 8px;font-size:16px;font-weight:700;color:#172B4D;';
 
@@ -153,7 +267,12 @@
           desc.textContent = isOffline
             ? 'Koneksi ke server belum tersedia. Cache lokal tetap disimpan agar aman. Coba lagi saat sinyal stabil.'
             : 'Tampilan lama masih tersimpan di perangkat atau koneksi sedang lambat. Data usaha Anda tetap aman. Tekan tombol di bawah untuk memuat ulang.';
-          desc.style.cssText = 'margin:0 0 16px;font-size:13px;line-height:1.5;color:#475569;';
+          desc.style.cssText = 'margin:0 0 12px;font-size:13px;line-height:1.5;color:#475569;';
+
+          var codeEl = document.createElement('p');
+          codeEl.setAttribute('data-recovery-code', '1');
+          codeEl.textContent = lastReason ? ('Kode: ' + lastReason) : '';
+          codeEl.style.cssText = 'margin:0 0 14px;padding:8px 10px;border-radius:10px;background:#F1F5F9;font-size:11px;line-height:1.4;color:#475569;word-break:break-word;display:' + (lastReason ? 'block' : 'none') + ';';
 
           var btn = document.createElement('button');
           btn.type = 'button';
@@ -161,7 +280,7 @@
           btn.style.cssText = 'width:100%;min-height:44px;border:none;border-radius:12px;background:#1652E5;color:#FFFFFF;font-size:14px;font-weight:700;cursor:pointer;';
           btn.addEventListener('click', function () {
             btn.disabled = true;
-            btn.textContent = 'Memeriksa Koneksi...';
+            btn.textContent = 'Membersihkan & Memuat...';
             cleanReload(true, function (didReload) {
               if (!didReload) {
                 btn.disabled = false;
@@ -172,6 +291,7 @@
 
           card.appendChild(title);
           card.appendChild(desc);
+          card.appendChild(codeEl);
           card.appendChild(btn);
           wrap.appendChild(card);
           root.appendChild(wrap);
@@ -191,13 +311,28 @@
             isAppAsset =
               isBundleTag &&
               (src.indexOf('/assets/') !== -1 || src.indexOf('/src/main') !== -1);
+            if (isAppAsset) {
+              var fileName = src.split('/').pop() || '';
+              setReason('ASSET_ERR', fileName);
+            }
           }
-          var msg = String((event && event.message) || '').toLowerCase();
+          var msg = String((event && event.message) || '');
+          var lower = msg.toLowerCase();
           var isModuleErr =
-            msg.indexOf('module script') !== -1 ||
-            msg.indexOf('mime type') !== -1 ||
-            msg.indexOf('chunk') !== -1;
-          if (!isAppAsset && !isModuleErr) return;
+            lower.indexOf('module script') !== -1 ||
+            lower.indexOf('mime type') !== -1 ||
+            lower.indexOf('chunk') !== -1;
+          if (isModuleErr && !isAppAsset) {
+            setReason('MODULE_ERR', msg);
+          }
+
+          if (!isAppAsset && !isModuleErr) {
+            if (msg) {
+              setReason('JS_BOOT_ERR', msg);
+              showRecoveryUI(false);
+            }
+            return;
+          }
 
           if (navigator.onLine && canAutoReload()) {
             cleanReload(false);
@@ -206,10 +341,28 @@
           }
         }, true);
 
+        window.addEventListener('unhandledrejection', function (event) {
+          if (window.__MEJANOTA_BOOTED__) return;
+          var reason = event && event.reason;
+          var msg = reason && reason.message ? String(reason.message) : String(reason || '');
+          var lower = msg.toLowerCase();
+          if (lower.indexOf('chunk') !== -1 || lower.indexOf('module') !== -1 || lower.indexOf('mime') !== -1) {
+            setReason('MODULE_REJECT', msg);
+            if (navigator.onLine && canAutoReload()) {
+              cleanReload(false);
+            } else {
+              showRecoveryUI(!navigator.onLine);
+            }
+          }
+        });
+
         window.setTimeout(function () {
           if (window.__MEJANOTA_BOOTED__) return;
           var root = document.getElementById('root');
           if (root && root.childNodes.length === 0) {
+            if (!lastReason) {
+              setReason(navigator.onLine ? 'BOOT_TIMEOUT' : 'NET_OFFLINE', '');
+            }
             showRecoveryUI(!navigator.onLine);
           }
         }, 12000);

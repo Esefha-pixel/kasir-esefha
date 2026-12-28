@@ -150,6 +150,12 @@ export function usePWAUpdate() {
       try {
         const waiting = registrationRef.current?.waiting;
         if (waiting) {
+          waiting.addEventListener('statechange', () => {
+            if (waiting.state === 'redundant') {
+              swContainer?.removeEventListener('controllerchange', handleControllerChange);
+              triggerSingleReload();
+            }
+          });
           waiting.postMessage({type: 'SKIP_WAITING'});
         } else if (updateSWRef.current) {
           await updateSWRef.current(false);

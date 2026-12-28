@@ -346,7 +346,20 @@ export default {
     }
 
     if (!url.pathname.startsWith('/api/')) {
-      return env.ASSETS.fetch(request);
+      const assetRes = await env.ASSETS.fetch(request);
+      if (url.pathname.startsWith('/assets/')) {
+        const contentType = (assetRes.headers.get('content-type') ?? '').toLowerCase();
+        if (contentType.includes('text/html')) {
+          return new Response('Asset not found', {
+            status: 404,
+            headers: {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
+      }
+      return assetRes;
     }
 
     const cors = buildCorsHeaders(request, env);

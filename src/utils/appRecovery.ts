@@ -1,6 +1,36 @@
 const RECOVERY_TIMESTAMP_KEY = 'mejanota_last_asset_recovery_at';
 const RECOVERY_COOLDOWN_MS = 30_000;
-const REACHABILITY_TIMEOUT_MS = 4_000;
+const REACHABILITY_TIMEOUT_MS = 3_500;
+const STEP_TIMEOUT_MS = 3_000;
+
+let recoveryInFlight = false;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(fallback);
+      }
+    }, ms);
+    Promise.resolve(promise)
+      .then((value) => {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(value);
+        }
+      })
+      .catch(() => {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(fallback);
+        }
+      });
+  });
+}
 
 /**
  * Mengenali error akibat file JS/CSS lama yang sudah tidak ada di server
@@ -46,13 +76,7 @@ function markRecoveryAttempt(): void {
   }
 }
 
-async function isServerReachable(): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return false;
-  }
-  if (typeof fetch !== 'function') {
-    return false;
-  }
+async function pingSw(method: 'HEAD' | 'GET'): Promise<{ok: boolean; status: number}> {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer =
     controller !== null
@@ -60,13 +84,13 @@ async function isServerReachable(): Promise<boolean> {
       : null;
   try {
     const res = await fetch('/sw.js', {
-      method: 'HEAD',
+      method,
       cache: 'no-store',
       signal: controller?.signal,
     });
-    return res.ok;
+    return {ok: res.ok, status: res.status};
   } catch {
-    return false;
+    return {ok: false, status: 0};
   } finally {
     if (timer !== null) {
       window.clearTimeout(timer);
@@ -74,67 +98,106 @@ async function isServerReachable(): Promise<boolean> {
   }
 }
 
-function getCleanReloadUrl(): string {
+async function isServerReachable(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return false;
+  }
+  if (typeof fetch !== 'function') {
+    return false;
+  }
+  const headRes = await pingSw('HEAD');
+  if (headRes.ok) return true;
+  if (headRes.status === 405 || headRes.status === 403 || headRes.status === 0) {
+    const getRes = await pingSw('GET');
+    return getRes.ok;
+  }
+  return false;
+}
+
+function getCleanReloadInfo(): {url: string; hasLegacyParam: boolean} {
   try {
     const url = new URL(window.location.href);
+    const hasLegacyParam = url.searchParams.has('_r');
     url.searchParams.delete('_r');
-    return `${url.pathname}${url.search}${url.hash}` || '/';
+    return {
+      url: `${url.pathname}${url.search}${url.hash}` || '/',
+      hasLegacyParam,
+    };
   } catch {
-    return '/';
+    return {url: '/', hasLegacyParam: false};
   }
 }
 
 /**
- * Membersihkan Service Worker & Cache Storage dengan urutan yang aman:
+ * Membersihkan Service Worker & Cache Storage dengan urutan aman dan timeout ketat:
  * 1) Pastikan server benar-benar dapat dijangkau (jangan hapus cache saat offline).
- * 2) Unregister Service Worker LEBIH DAHULU agar tidak ada SW zombie yang
- *    mencegat navigasi ketika cache kosong (penyebab ERR_FAILED).
+ * 2) Unregister Service Worker LEBIH DAHULU (dibatasi timeout agar tidak pernah macet).
  * 3) Hapus Cache Storage (aset HTML/JS/CSS lama saja — IndexedDB & localStorage aman).
- * 4) Muat ulang ke URL bersih tanpa parameter ?_r=.
+ * 4) Segarkan cache HTTP dokumen utama, lalu muat ulang secara bersih.
  */
 export async function performCleanAssetReload(options?: {
   force?: boolean;
 }): Promise<boolean> {
+  if (recoveryInFlight) return false;
   const force = options?.force ?? false;
   if (!force && !canAttemptAutoRecovery()) {
     return false;
   }
 
-  const reachable = await isServerReachable();
-  if (!reachable) {
-    return false;
-  }
+  recoveryInFlight = true;
+  const unlockTimer = window.setTimeout(() => {
+    recoveryInFlight = false;
+  }, 12_000);
 
-  markRecoveryAttempt();
-
-  // Wajib unregister SW terlebih dahulu sebelum menghapus cache
   try {
+    const reachable = await isServerReachable();
+    if (!reachable) {
+      return false;
+    }
+
+    markRecoveryAttempt();
+
     if ('serviceWorker' in navigator) {
-      const registrations = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(
-        registrations.map((reg) => reg.unregister().catch(() => false)),
+      await withTimeout(
+        navigator.serviceWorker.getRegistrations().then((registrations) =>
+          Promise.all(
+            registrations.map((reg) => withTimeout(reg.unregister(), 2_500, false)),
+          ),
+        ),
+        STEP_TIMEOUT_MS,
+        null,
       );
     }
-  } catch {
-    // Abaikan jika browser membatasi Service Worker
-  }
 
-  try {
     if ('caches' in window) {
-      const keys = await window.caches.keys();
-      await Promise.all(keys.map((key) => window.caches.delete(key).catch(() => false)));
+      await withTimeout(
+        window.caches.keys().then((keys) =>
+          Promise.all(keys.map((key) => withTimeout(window.caches.delete(key), 2_500, false))),
+        ),
+        STEP_TIMEOUT_MS,
+        null,
+      );
     }
-  } catch {
-    // Lanjutkan walau penghapusan cache gagal
-  }
 
-  const cleanUrl = getCleanReloadUrl();
-  try {
-    window.location.replace(cleanUrl);
-  } catch {
-    window.location.reload();
+    const {url: cleanUrl, hasLegacyParam} = getCleanReloadInfo();
+    if (typeof fetch === 'function') {
+      await withTimeout(fetch(cleanUrl, {method: 'GET', cache: 'reload'}), STEP_TIMEOUT_MS, null);
+    }
+
+    if (hasLegacyParam) {
+      try {
+        window.location.replace(cleanUrl);
+      } catch {
+        window.location.reload();
+      }
+    } else {
+      window.location.reload();
+    }
+    return true;
+  } finally {
+    window.clearTimeout(unlockTimer);
+    recoveryInFlight = false;
   }
-  return true;
 }
 
 /**
