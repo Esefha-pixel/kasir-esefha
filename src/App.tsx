@@ -55,6 +55,7 @@ const LazyPageFallback = () => (
 );
 import {getKodeAkun} from './config/lisensi';
 import {consumeCheckoutOrderFromUrl} from './utils/paymentApi';
+import {useBackHandler, useMobileBackGuard} from './utils/mobileBackStack';
 import {
   checkIsAdmin,
   checkRegularDeviceBinding,
@@ -327,6 +328,9 @@ export default function App() {
   const [isFormInputFocused, setIsFormInputFocused] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [exitHintVisible, setExitHintVisible] = useState(false);
+  const lastRootBackAtRef = useRef(0);
+  const exitHintTimerRef = useRef<number | null>(null);
   const [openAddProductNonce, setOpenAddProductNonce] = useState(0);
   const [openInStockProductsNonce, setOpenInStockProductsNonce] = useState(0);
   const [editProductRequest, setEditProductRequest] = useState<{
@@ -2216,6 +2220,47 @@ export default function App() {
     setOpenAddProductNonce((prev) => prev + 1);
   };
 
+  useEffect(() => {
+    return () => {
+      if (exitHintTimerRef.current !== null) {
+        window.clearTimeout(exitHintTimerRef.current);
+      }
+    };
+  }, []);
+
+  const isMainAppActive = isLoaded && !isAdminRoute && Boolean(firebaseUser);
+
+  const handleRootBackPress = useCallback((): 'stay' | 'exit' => {
+    const now = Date.now();
+    if (now - lastRootBackAtRef.current <= 2000) {
+      if (exitHintTimerRef.current !== null) {
+        window.clearTimeout(exitHintTimerRef.current);
+        exitHintTimerRef.current = null;
+      }
+      setExitHintVisible(false);
+      return 'exit';
+    }
+
+    lastRootBackAtRef.current = now;
+    setExitHintVisible(true);
+    if (exitHintTimerRef.current !== null) {
+      window.clearTimeout(exitHintTimerRef.current);
+    }
+    exitHintTimerRef.current = window.setTimeout(() => {
+      setExitHintVisible(false);
+      exitHintTimerRef.current = null;
+    }, 2000);
+    return 'stay';
+  }, []);
+
+  useBackHandler(isMainAppActive && activeTab !== 'kasir', () => setActiveTab('kasir'));
+  useBackHandler(isMainAppActive && showOnboarding, handleOnboardingSkip);
+  useBackHandler(isMainAppActive && isHelpOpen, () => setIsHelpOpen(false));
+  useMobileBackGuard({
+    enabled: isMainAppActive,
+    onRootBack: handleRootBackPress,
+  });
+
   const handleQuickBackup = async () => {
     if (isQuickBackingUp) return;
     setIsQuickBackingUp(true);
@@ -3241,6 +3286,18 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {exitHintVisible && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 min-[1024px]:bottom-6 left-1/2 -translate-x-1/2 z-[90] px-4 py-2.5 rounded-xl bg-ink text-surface text-xs sm:text-sm font-semibold shadow-[0_12px_28px_-8px_rgba(15,23,42,0.45)] max-w-[90vw] text-center pointer-events-none animate-pop-in"
+        >
+          {hasActiveTransaction
+            ? 'Masih ada barang di keranjang. Tekan sekali lagi untuk keluar.'
+            : 'Tekan sekali lagi untuk keluar'}
+        </div>
+      )}
     </div>
   );
 }

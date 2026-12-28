@@ -31,6 +31,7 @@ import {
 import {formatDateTimeId, formatRupiah} from '../utils/format';
 import type {DisplayStylePreference} from '../utils/displayPreferences';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
+import {useBackHandler} from '../utils/mobileBackStack';
 import {ReceiptPage} from './ReceiptPage';
 
 interface HistoryPageProps {
@@ -358,6 +359,10 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     setCancelReason('');
     setCancelError(null);
   };
+
+  useBackHandler(Boolean(selectedTx), closeDetail, isCanceling);
+  useBackHandler(showCancelForm, () => setShowCancelForm(false), isCanceling);
+  useBackHandler(Boolean(receiptTx), () => setReceiptTx(null));
 
   const handleConfirmCancel = async (event: React.FormEvent) => {
     event.preventDefault();

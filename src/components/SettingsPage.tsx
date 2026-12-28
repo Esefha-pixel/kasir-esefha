@@ -99,6 +99,7 @@ import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
 import {LogoCropModal} from './LogoCropModal';
+import {useBackHandler} from '../utils/mobileBackStack';
 import {AdaptivePanel, CompactDialog} from './SurfaceLayer';
 import {PWAInstallButton} from './PWAInstallButton';
 import {ReceiptSettingsPage} from './ReceiptSettingsPage';
@@ -330,6 +331,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [isSavingLogo, setIsSavingLogo] = useState(false);
 
   const isOnline = useOnlineStatus();
+
+  useBackHandler(activeSection !== null, () => setActiveSection(null));
+  useBackHandler(Boolean(activeStockView && activeCashier?.role !== 'staff'), () => {
+    const shouldReturnBeranda = returnToBerandaOnStockBack;
+    setActiveStockView(null);
+    setReturnToBerandaOnStockBack(false);
+    setStockInPrefillProductId(null);
+    if (shouldReturnBeranda) {
+      onReturnToBeranda?.();
+    }
+  });
+  useBackHandler(showReceiptSettingsPage, () => setShowReceiptSettingsPage(false));
+  useBackHandler(showLicensePage, () => setShowLicensePage(false));
+  useBackHandler(Boolean(activeLegalDoc), () => setActiveLegalDoc(null));
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loginBgInputRef = useRef<HTMLInputElement | null>(null);

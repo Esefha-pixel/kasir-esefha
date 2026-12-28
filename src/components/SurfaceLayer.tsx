@@ -1,5 +1,6 @@
 import React, {useEffect} from 'react';
 import {ArrowLeft, X} from 'lucide-react';
+import {useBackHandler} from '../utils/mobileBackStack';
 
 interface CompactDialogProps {
   isOpen: boolean;
@@ -47,6 +48,8 @@ export const CompactDialog: React.FC<CompactDialogProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, busy, onClose]);
+
+  useBackHandler(isOpen, onClose, busy);
 
   if (!isOpen) return null;
 
@@ -143,6 +146,8 @@ export const AdaptivePanel: React.FC<AdaptivePanelProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, busy, onClose]);
+
+  useBackHandler(isOpen, onClose, busy);
 
   if (!isOpen) return null;
 

@@ -35,6 +35,7 @@ import type {DisplayStylePreference} from '../utils/displayPreferences';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {requestPersistentStorage} from '../utils/storagePersistence';
 import {BarcodeScannerPage, isBarcodeScannerSupported} from './BarcodeScannerPage';
+import {useBackHandler} from '../utils/mobileBackStack';
 import {AdaptivePanel, CompactDialog} from './SurfaceLayer';
 
 interface ProductsPageProps {
@@ -161,6 +162,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   const [itemToDelete, setItemToDelete] = useState<ProductItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  useBackHandler(isScannerOpen, () => setIsScannerOpen(false));
 
   const [feedback, setFeedback] = useState<{type: 'ok' | 'error'; text: string} | null>(null);
   const scannerSupported = useMemo(() => isBarcodeScannerSupported(), []);

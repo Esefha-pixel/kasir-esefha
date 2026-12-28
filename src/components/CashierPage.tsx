@@ -46,6 +46,7 @@ import {CustomersPage} from './CustomersPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import {ReceiptPage} from './ReceiptPage';
 import {ShiftPage} from './ShiftPage';
+import {useBackHandler} from '../utils/mobileBackStack';
 import {AdaptivePanel} from './SurfaceLayer';
 
 interface CashierPageProps {
@@ -176,6 +177,19 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [totalPulseKey, setTotalPulseKey] = useState(0);
   const [completedTx, setCompletedTx] = useState<TransactionRecord | null>(null);
+
+  useBackHandler(
+    isActive && isPaymentOpen && mobileStep === 'cart',
+    () => setIsPaymentOpen(false),
+    isSubmitting,
+  );
+  useBackHandler(
+    isActive && isPaymentOpen && mobileStep === 'payment',
+    () => setMobileStep('cart'),
+    isSubmitting,
+  );
+  useBackHandler(isActive && Boolean(completedTx), () => setCompletedTx(null));
+  useBackHandler(isActive && isScannerOpen, () => setIsScannerOpen(false));
 
   useEffect(() => {
     if (!isActive || isSubmitting || completedTx || cart.length > 0) return;
