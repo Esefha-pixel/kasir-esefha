@@ -22,6 +22,7 @@ import {THEMES, type ThemeId} from '../themes';
 import {readLogoFileAsDataUrl} from '../utils/image';
 import {BrandLogo} from './BrandLogo';
 import {LogoCropModal} from './LogoCropModal';
+import {FocusedStageDialog} from './SurfaceLayer';
 
 interface OnboardingModalProps {
   settings: StoreSettings;
@@ -100,12 +101,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   };
 
   return (
-    <div
-      className="font-kasir fixed inset-0 z-50 bg-canvas overflow-y-auto px-4 py-4 pb-20 text-ink"
-      role="region"
-      aria-labelledby="onboarding-title"
+    <FocusedStageDialog
+      isOpen={true}
+      onClose={onSkip}
+      busy={isSaving}
+      zIndexClass="z-50"
+      maxWidthClass="sm:max-w-xl"
+      labelledBy="onboarding-title"
     >
-      <div className="w-full max-w-lg mx-auto ui-stack">
+      <div className="w-full ui-stack">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <BrandLogo
@@ -422,6 +426,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           setPendingLogoSrc(null);
         }}
       />
-    </div>
+    </FocusedStageDialog>
   );
 };

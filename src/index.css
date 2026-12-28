@@ -566,6 +566,28 @@ html[data-font-size-override="sangat_besar"] {
   }
 }
 
+@keyframes kasirDrawerRight {
+  from {
+    opacity: 0.5;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes kasirBottomSheetUp {
+  from {
+    opacity: 0.6;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .animate-pop-in {
   animation: kasirPopIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -577,6 +599,14 @@ html[data-font-size-override="sangat_besar"] {
 
 .animate-sheet-up {
   animation: kasirSheetUp 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-bottom-sheet {
+  animation: kasirBottomSheetUp 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-drawer-right {
+  animation: kasirDrawerRight 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .animate-success-pop {

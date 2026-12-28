@@ -625,6 +625,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
 
   const supplierFormNode = showSupplierModal ? (
     <form
+      id="supplier-editor-form"
       onSubmit={handleSaveSupplier}
       className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-3.5 text-ink"
     >
@@ -689,23 +690,28 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           {supError}
         </p>
       )}
-      <div className="flex gap-2.5 pt-1">
-        <button
-          type="button"
-          onClick={() => setShowSupplierModal(false)}
-          className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer"
-        >
-          Batal
-        </button>
-        <button
-          type="submit"
-          disabled={isSavingSup}
-          className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
-        >
-          {isSavingSup ? 'Menyimpan...' : 'Simpan'}
-        </button>
-      </div>
     </form>
+  ) : null;
+
+  const supplierFormFooter = showSupplierModal ? (
+    <div className="flex gap-2.5">
+      <button
+        type="button"
+        onClick={() => setShowSupplierModal(false)}
+        disabled={isSavingSup}
+        className="flex-1 min-h-[46px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
+      >
+        Batal
+      </button>
+      <button
+        type="submit"
+        form="supplier-editor-form"
+        disabled={isSavingSup}
+        className="flex-1 min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+      >
+        {isSavingSup ? 'Menyimpan...' : 'Simpan'}
+      </button>
+    </div>
   ) : null;
 
   return (
@@ -1562,6 +1568,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
         subtitle={
           editingSupplierId ? 'Perbarui kontak pemasok' : 'Simpan kontak pemasok baru'
         }
+        footer={supplierFormFooter}
       >
         {supplierFormNode}
       </AdaptivePanel>

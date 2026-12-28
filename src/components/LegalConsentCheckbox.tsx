@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import type {LegalDocType} from '../config/hukum';
 import {LegalPage} from './LegalPage';
+import {FocusedStageDialog} from './SurfaceLayer';
 
 interface LegalConsentCheckboxProps {
   checked: boolean;
@@ -57,21 +58,21 @@ export const LegalConsentCheckbox: React.FC<LegalConsentCheckboxProps> = ({
         </label>
       </div>
 
-      {viewingDoc && (
-        <div
-          className="fixed inset-0 z-[60] bg-canvas overflow-y-auto px-4 py-4 pb-20"
-          role="region"
-          aria-label={viewingDoc === 'privasi' ? 'Kebijakan Privasi' : 'Ketentuan Layanan'}
-        >
-          <div className="w-full max-w-2xl mx-auto">
-            <LegalPage
-              docType={viewingDoc}
-              onChangeDocType={setViewingDoc}
-              onBack={() => setViewingDoc(null)}
-            />
-          </div>
-        </div>
-      )}
+      <FocusedStageDialog
+        isOpen={Boolean(viewingDoc)}
+        onClose={() => setViewingDoc(null)}
+        zIndexClass="z-[75]"
+        maxWidthClass="sm:max-w-2xl"
+        ariaLabel={viewingDoc === 'privasi' ? 'Kebijakan Privasi' : 'Ketentuan Layanan'}
+      >
+        {viewingDoc && (
+          <LegalPage
+            docType={viewingDoc}
+            onChangeDocType={setViewingDoc}
+            onBack={() => setViewingDoc(null)}
+          />
+        )}
+      </FocusedStageDialog>
     </>
   );
 };

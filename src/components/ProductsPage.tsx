@@ -653,6 +653,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
 
   const productFormNode = isFormOpen ? (
     <form
+      id="product-editor-form"
       onSubmit={handleSubmitForm}
       className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4 text-ink"
     >
@@ -943,24 +944,28 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             </p>
           )}
 
-          <div className="pt-2 flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={closeForm}
-              disabled={isSaving}
-              className="flex-1 min-h-[48px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="flex-1 min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
-            >
-              {isSaving ? 'Menyimpan...' : form.id ? 'Simpan Perubahan' : 'Simpan'}
-            </button>
-          </div>
         </form>
+  ) : null;
+
+  const productFormFooter = isFormOpen ? (
+    <div className="flex items-center gap-2.5">
+      <button
+        type="button"
+        onClick={closeForm}
+        disabled={isSaving}
+        className="flex-1 min-h-[48px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer disabled:opacity-50"
+      >
+        Batal
+      </button>
+      <button
+        type="submit"
+        form="product-editor-form"
+        disabled={isSaving}
+        className="flex-1 min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+      >
+        {isSaving ? 'Menyimpan...' : form.id ? 'Simpan Perubahan' : 'Simpan'}
+      </button>
+    </div>
   ) : null;
 
   return (
@@ -1464,6 +1469,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         subtitle={
           form.id ? 'Perbarui detail produk atau layanan' : 'Isi informasi produk atau jasa baru'
         }
+        footer={productFormFooter}
       >
         {productFormNode}
       </AdaptivePanel>

@@ -1241,47 +1241,59 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </p>
           )}
 
-          <div className="space-y-1.5 pt-1">
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={closeDeleteAccountModal}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
-              >
-                Batal
-              </button>
-
-              {isReadyToSend ? (
-                <a
-                  href={waDeleteUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setDeleteRequestSent(true)}
-                  className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-red-700 text-white px-3 text-sm font-bold hover:bg-red-800 transition-colors cursor-pointer"
-                >
-                  <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Kirim Permintaan</span>
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  className="flex-1 min-h-[44px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-red-700 text-white px-3 text-sm font-bold opacity-40 cursor-not-allowed"
-                >
-                  <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Kirim Permintaan</span>
-                </button>
-              )}
-            </div>
-
-            {!isOnline && (
-              <p className="text-[11px] text-right text-muted font-medium">
-                Butuh internet untuk mengirim permintaan
-              </p>
-            )}
-          </div>
         </div>
+    );
+  })() : null;
+
+  const deleteAccountFooter = showDeleteAccountModal ? (() => {
+    const isReadyToSend =
+      deleteConfirmInput.trim() === 'HAPUS' && isDeleteUnderstood && isOnline;
+    const waDeleteUrl = buildWhatsAppDeleteRequestUrl(
+      settings.namaUsaha,
+      firebaseUser?.uid,
+    );
+
+    return (
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={closeDeleteAccountModal}
+            className="flex-1 min-h-[46px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
+          >
+            Batal
+          </button>
+
+          {isReadyToSend ? (
+            <a
+              href={waDeleteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setDeleteRequestSent(true)}
+              className="flex-1 min-h-[46px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-red-700 text-white px-3 text-sm font-bold hover:bg-red-800 transition-colors cursor-pointer"
+            >
+              <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Kirim Permintaan</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="flex-1 min-h-[46px] rounded-xl inline-flex items-center justify-center gap-1.5 bg-red-700 text-white px-3 text-sm font-bold opacity-40 cursor-not-allowed"
+            >
+              <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Kirim Permintaan</span>
+            </button>
+          )}
+        </div>
+
+        {!isOnline && (
+          <p className="text-[11px] text-right text-muted font-medium">
+            Butuh internet untuk mengirim permintaan
+          </p>
+        )}
+      </div>
     );
   })() : null;
 
@@ -3395,6 +3407,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         icon={<AlertTriangle className="w-5 h-5" />}
         title="Minta Hapus Akun dan Data Cloud"
         subtitle={`Kode akun: ${deleteAccountKode}`}
+        footer={deleteAccountFooter}
       >
         {deleteAccountNode}
       </AdaptivePanel>

@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {AlertTriangle, ArrowRightLeft, LogOut, Smartphone} from 'lucide-react';
 import type {RegularDeviceSlot} from '../db/firebaseSync';
+import {FocusedStageDialog} from './SurfaceLayer';
 
 export interface RegularDeviceConflictInfo {
   ownerUid: string;
@@ -52,12 +53,15 @@ export const DeviceBindingModal: React.FC<DeviceBindingModalProps> = ({
       : 0;
 
   return (
-    <div
-      role="region"
-      aria-labelledby="device-binding-title"
-      className="font-kasir fixed inset-0 z-[70] bg-canvas overflow-y-auto px-4 py-6 pb-20 text-ink"
+    <FocusedStageDialog
+      isOpen={Boolean(conflict)}
+      dismissible={false}
+      busy={isTransferring}
+      zIndexClass="z-[70]"
+      maxWidthClass="sm:max-w-lg"
+      labelledBy="device-binding-title"
     >
-      <div className="w-full max-w-lg mx-auto ui-stack">
+      <div className="w-full ui-stack">
         <div className="flex items-center gap-3">
           <span
             className="w-10 h-10 rounded-xl bg-warn-bg border border-warn-line text-warn-fg flex items-center justify-center shrink-0"
@@ -213,6 +217,6 @@ export const DeviceBindingModal: React.FC<DeviceBindingModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </FocusedStageDialog>
   );
 };

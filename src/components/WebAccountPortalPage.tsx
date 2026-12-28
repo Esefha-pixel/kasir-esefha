@@ -387,16 +387,19 @@ export const WebAccountPortalPage: React.FC<WebAccountPortalPageProps> = ({
       {/* Modal Detail & Upgrade Akun Bisnis */}
       {showUpgradeModal && (
         <div
-          className="fixed inset-0 z-50 bg-[#0B1D39]/50 backdrop-blur-xs p-4 flex items-center justify-center"
+          className="fixed inset-0 z-50 bg-[#0B1D39]/55 p-0 sm:p-4 flex items-end sm:items-center justify-center"
           role="dialog"
           aria-modal="true"
           aria-labelledby="portal-upgrade-title"
           onClick={() => setShowUpgradeModal(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 p-6 space-y-5 shadow-xl max-h-[90dvh] overflow-y-auto"
+            className="w-full sm:max-w-lg rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white border-t sm:border border-slate-200 p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-5 shadow-xl max-h-[92dvh] sm:max-h-[90dvh] overflow-y-auto overscroll-contain animate-bottom-sheet sm:animate-pop-in"
             onClick={(e) => e.stopPropagation()}
           >
+            <div className="sm:hidden flex justify-center -mt-1.5 mb-1" aria-hidden="true">
+              <span className="w-10 h-1.5 rounded-full bg-slate-200" />
+            </div>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#1652E5]">
@@ -410,7 +413,7 @@ export const WebAccountPortalPage: React.FC<WebAccountPortalPageProps> = ({
                 type="button"
                 onClick={() => setShowUpgradeModal(false)}
                 aria-label="Tutup"
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#0B1D39] cursor-pointer"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-[#0B1D39] cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>

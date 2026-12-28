@@ -1,5 +1,6 @@
 import React from 'react';
 import {ArrowLeft, Cloud, Database} from 'lucide-react';
+import {FocusedStageDialog} from './SurfaceLayer';
 
 interface MigrateDemoDataModalProps {
   isOpen: boolean;
@@ -16,15 +17,15 @@ export const MigrateDemoDataModal: React.FC<MigrateDemoDataModalProps> = ({
   onDiscardLocal,
   onClose,
 }) => {
-  if (!isOpen) return null;
-
   return (
-    <div
-      className="font-kasir fixed inset-0 z-50 bg-canvas overflow-y-auto px-4 py-4 pb-20 text-ink"
-      role="region"
-      aria-labelledby="migrate-modal-title"
+    <FocusedStageDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      zIndexClass="z-50"
+      maxWidthClass="sm:max-w-lg"
+      labelledBy="migrate-modal-title"
     >
-      <div className="w-full max-w-lg mx-auto ui-stack">
+      <div className="w-full ui-stack">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -78,6 +79,6 @@ export const MigrateDemoDataModal: React.FC<MigrateDemoDataModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </FocusedStageDialog>
   );
 };

@@ -17,7 +17,7 @@ import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
 import {BerandaPage} from './components/BerandaPage';
 import {BrandLogo} from './components/BrandLogo';
 import {CashierPage} from './components/CashierPage';
-import {CompactDialog} from './components/SurfaceLayer';
+import {CompactDialog, FocusedStageDialog} from './components/SurfaceLayer';
 import {HelpPage} from './components/HelpPage';
 import type {LaporanSubTab} from './components/LaporanPage';
 import {MigrateDemoDataModal} from './components/MigrateDemoDataModal';
@@ -3194,17 +3194,15 @@ export default function App() {
         />
       )}
 
-      {isHelpOpen && (
-        <div
-          role="region"
-          aria-label="Pusat Bantuan"
-          className="font-kasir fixed inset-0 z-50 bg-canvas overflow-y-auto px-4 py-4 pb-20 text-ink"
-        >
-          <div className="w-full max-w-3xl mx-auto">
-            <HelpPage onBack={() => setIsHelpOpen(false)} />
-          </div>
-        </div>
-      )}
+      <FocusedStageDialog
+        isOpen={isHelpOpen}
+        onClose={() => setIsHelpOpen(false)}
+        zIndexClass="z-50"
+        maxWidthClass="sm:max-w-3xl"
+        ariaLabel="Pusat Bantuan"
+      >
+        <HelpPage onBack={() => setIsHelpOpen(false)} />
+      </FocusedStageDialog>
 
       <DeviceBindingModal
         conflict={deviceConflict}
