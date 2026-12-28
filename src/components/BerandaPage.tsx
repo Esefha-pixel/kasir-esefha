@@ -1,4 +1,4 @@
-import {ArrowRight, BookOpen, ChevronRight, Lock, Minus, Printer, Store, TrendingDown, TrendingUp} from 'lucide-react';
+import {Activity, ArrowRight, BookOpen, ChevronRight, CircleHelp, Lock, LogOut, Minus, Printer, Store, TrendingDown, TrendingUp, WifiOff} from 'lucide-react';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   computeShiftLiveStats,
@@ -39,6 +39,9 @@ interface BerandaPageProps {
   isBusinessTier?: boolean;
   hasCloudAccess?: boolean;
   dataRefreshNonce?: number;
+  isStandaloneMode?: boolean;
+  isOnline?: boolean;
+  canAccessBusinessMonitoring?: boolean;
   onGoToKasir: () => void;
   onGoToProducts: () => void;
   onOpenAddProduct: () => void;
@@ -46,6 +49,10 @@ interface BerandaPageProps {
   onOpenHistory: () => void;
   onOpenInsightTeam?: () => void;
   onOpenLicense?: () => void;
+  onOpenHelp?: () => void;
+  onSwitchCashier?: () => void;
+  onSignOut?: () => void;
+  onOpenMonitoring?: () => void;
 }
 
 const SHORT_DAYS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as const;
@@ -101,6 +108,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   isBusinessTier = false,
   hasCloudAccess = false,
   dataRefreshNonce = 0,
+  isStandaloneMode = false,
+  isOnline = true,
+  canAccessBusinessMonitoring = false,
   onGoToKasir,
   onGoToProducts,
   onOpenAddProduct,
@@ -108,6 +118,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   onOpenHistory,
   onOpenInsightTeam,
   onOpenLicense,
+  onOpenHelp,
+  onSwitchCashier,
+  onSignOut,
+  onOpenMonitoring,
 }) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
@@ -310,9 +324,21 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
         <div className="lg:col-span-6 ui-stack min-w-0">
           <section
             aria-label={isStaffSession ? 'Omzet hari ini' : 'Laba hari ini'}
-            className="bg-surface rounded-2xl overflow-hidden"
+            className="relative rounded-2xl overflow-hidden ring-1 ring-accent/10"
+            style={{
+              background:
+                'linear-gradient(135deg, var(--profile-card-bg) 0%, var(--accent-soft) 58%, var(--bg-surface) 100%)',
+            }}
           >
-            <div className="px-3 sm:px-3.5 pt-2.5 pb-2 flex items-center justify-between gap-2.5">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-10 -top-14 w-36 h-36 rounded-full border border-accent/10"
+              style={{
+                background:
+                  'radial-gradient(circle, color-mix(in srgb, var(--accent) 12%, transparent) 0%, transparent 68%)',
+              }}
+            />
+            <div className="relative px-3 sm:px-3.5 pt-2.5 pb-2 flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <div className="w-[72px] h-[72px] rounded-2xl bg-surface-subtle p-0.5 ring-1 ring-line/50 flex items-center justify-center overflow-hidden shrink-0">
                   {trimmedLogoUrl ? (
@@ -335,34 +361,101 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                   <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-ink truncate">
                     {settings.namaUsaha}
                   </h2>
-                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-kasir-num">
-                    <span className="text-sm sm:text-base font-extrabold tracking-tight text-ink leading-none">
-                      {timeText}
-                    </span>
-                    <span className="text-muted/50 text-xs" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="text-xs font-semibold text-muted truncate">
-                      {dateText}
-                    </span>
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+                    {isOnline ? (
+                      <span className="w-2 h-2 rounded-full bg-success shrink-0" aria-label="Status online" />
+                    ) : (
+                      <WifiOff className="w-3.5 h-3.5 shrink-0 text-warn-fg" aria-hidden="true" />
+                    )}
+                    <span>{isOnline ? 'Online' : 'Offline'}</span>
                   </div>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onGoToKasir}
-                className="hidden sm:inline-flex min-h-[42px] rounded-xl bg-accent text-accent-fg px-3.5 items-center gap-1.5 text-xs sm:text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <EsefhaIcon
-                  name="kasir"
-                  variant="active"
-                  size={17}
-                  colorMode="inherit"
-                  aria-hidden={true}
-                />
-                <span>Buka Kasir</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div className="hidden min-[420px]:flex flex-col items-end leading-none font-kasir-num mr-1">
+                  <time className="text-lg sm:text-xl font-black tracking-tight text-accent tabular-nums">
+                    {timeText}
+                  </time>
+                  <span className="mt-1 text-[11px] font-bold text-muted whitespace-nowrap">
+                    {dateText}
+                  </span>
+                </div>
+                {!isStaffSession && (
+                  <button
+                    type="button"
+                    onClick={onGoToKasir}
+                    className="hidden min-[420px]:inline-flex min-h-[40px] rounded-xl bg-accent text-accent-fg px-3 items-center gap-1.5 text-xs font-bold hover:bg-accent-hover active:scale-[0.98] transition-all duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <EsefhaIcon name="kasir" variant="active" size={16} colorMode="inherit" aria-hidden={true} />
+                    <span className="hidden sm:inline">Buka Kasir</span>
+                  </button>
+                )}
+                {canAccessBusinessMonitoring && onOpenMonitoring && (
+                  <button
+                    type="button"
+                    onClick={onOpenMonitoring}
+                    aria-label="Buka Dashboard Monitoring"
+                    title="Monitoring"
+                    className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-accent hover:bg-accent-soft/70 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <Activity className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+                {onOpenHelp && (
+                  <button
+                    type="button"
+                    onClick={onOpenHelp}
+                    aria-label="Buka panduan bantuan"
+                    title="Bantuan"
+                    className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-ink hover:bg-surface-subtle/80 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <CircleHelp className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+                {isStandaloneMode && onSwitchCashier ? (
+                  <button
+                    type="button"
+                    onClick={onSwitchCashier}
+                    aria-label="Ganti shift kasir"
+                    title="Ganti Shift"
+                    className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-accent-soft-fg hover:bg-accent-soft/70 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <LogOut className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                ) : onSignOut ? (
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    aria-label="Keluar akun Google"
+                    title="Keluar"
+                    className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-danger-fg hover:bg-danger-bg/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <LogOut className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="relative px-3 sm:px-3.5 pb-2 min-[420px]:hidden flex items-end justify-between gap-2">
+              <div className="flex flex-col leading-none font-kasir-num">
+                <time className="text-lg font-black tracking-tight text-accent tabular-nums">
+                  {timeText}
+                </time>
+                <span className="mt-1 text-[11px] font-bold text-muted whitespace-nowrap">
+                  {dateText}
+                </span>
+              </div>
+              {!isStaffSession && (
+                <button
+                  type="button"
+                  onClick={onGoToKasir}
+                  className="min-h-[40px] rounded-xl bg-accent text-accent-fg px-3 inline-flex items-center gap-1.5 text-xs font-bold hover:bg-accent-hover active:scale-[0.98] transition-all duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <EsefhaIcon name="kasir" variant="active" size={16} colorMode="inherit" aria-hidden={true} />
+                  <span>Buka Kasir</span>
+                </button>
+              )}
             </div>
 
             <div className="px-3 sm:px-3.5 py-2.5 border-t border-line/60 space-y-1.5">
@@ -370,20 +463,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                 <p className="text-xs font-semibold text-muted">
                   {isStaffSession ? 'Omzet Hari Ini' : 'Laba Hari Ini'}
                 </p>
-                <button
-                  type="button"
-                  onClick={onGoToKasir}
-                  className="sm:hidden min-h-[40px] rounded-xl bg-accent text-accent-fg px-3 inline-flex items-center gap-1.5 text-xs font-bold hover:bg-accent-hover active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
-                  <EsefhaIcon
-                    name="kasir"
-                    variant="active"
-                    size={16}
-                    colorMode="inherit"
-                    aria-hidden={true}
-                  />
-                  <span>Buka Kasir</span>
-                </button>
               </div>
 
               {!hasTodayTx ? (
