@@ -976,7 +976,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     const isAppendProducts = pendingRestore.importMode === 'append_products';
     return (
       <div className="space-y-4">
-          <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
+          <div className="rounded-xl bg-surface-subtle p-3.5 space-y-2 text-sm">
             {!isAppendProducts && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted">Nama Usaha</span>
@@ -1029,7 +1029,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               type="button"
               onClick={() => setPendingRestore(null)}
               disabled={isRestoring}
-              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer disabled:opacity-50"
+              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle hover:bg-accent-soft/45 text-ink text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
             >
               Batal
             </button>
@@ -1054,7 +1054,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const pendingResetNode = pendingResetMode && resetCounts ? (
     <form onSubmit={handleConfirmReset} className="space-y-4">
-          <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-sm">
+          <div className="rounded-xl bg-surface-subtle p-3.5 space-y-2 text-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted">Transaksi akan dihapus</span>
               <span className="font-kasir-num text-right font-bold text-danger-fg">
@@ -1077,12 +1077,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 {resetCounts.productCount.toLocaleString('id-ID')} item
               </span>
             </div>
-            <p className="pt-1.5 border-t border-dashed border-line text-xs text-muted">
+            <p className="pt-1.5 border-t border-line/60 text-xs text-muted">
               Pengaturan usaha, logo, dan warna tema tidak akan dihapus.
             </p>
           </div>
 
-          <div className="rounded-xl bg-surface-subtle border border-line p-3 space-y-2">
+          <div className="rounded-xl bg-surface-subtle p-3 space-y-2">
             <p className="text-xs leading-relaxed text-ink">
               Sebaiknya simpan cadangan data terlebih dahulu sebelum menghapus.
             </p>
@@ -1090,7 +1090,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               type="button"
               onClick={handleDownloadBackupBeforeReset}
               disabled={isBackingUp || isResetting}
-              className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer"
+              className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface text-ink px-3.5 py-2 text-xs sm:text-sm font-bold hover:bg-accent-soft/45 transition-colors cursor-pointer"
             >
               <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{isBackingUp ? 'Menyiapkan Backup...' : 'Unduh Backup Sekarang'}</span>
@@ -1121,7 +1121,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               type="button"
               onClick={closeResetModal}
               disabled={isResetting}
-              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer disabled:opacity-50"
+              className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle hover:bg-accent-soft/45 text-ink text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
             >
               Batal
             </button>
@@ -1138,26 +1138,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const deleteAccountKode = getKodeAkun(firebaseUser?.uid);
   const deleteAccountNode = showDeleteAccountModal ? (() => {
-    const isReadyToSend =
-      deleteConfirmInput.trim() === 'HAPUS' && isDeleteUnderstood && isOnline;
-    const waDeleteUrl = buildWhatsAppDeleteRequestUrl(
-      settings.namaUsaha,
-      firebaseUser?.uid,
-    );
-
     return (
-      <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
+      <div className="space-y-3.5">
           {!isOnline && (
             <div
               role="status"
-              className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3 py-2 text-xs font-medium flex items-center gap-2"
+              className="rounded-xl bg-warn-bg text-warn-fg px-3 py-2 text-xs font-medium flex items-center gap-2"
             >
               <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Koneksi internet terputus. Pengiriman permintaan butuh koneksi internet.</span>
             </div>
           )}
 
-          <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-2 text-xs sm:text-sm text-ink leading-relaxed">
+          <div className="rounded-xl bg-surface-subtle p-3.5 space-y-2 text-xs sm:text-sm text-ink leading-relaxed">
             <ul className="list-disc pl-4 space-y-1.5">
               <li>
                 Data cloud dan akun akan dihapus oleh pengelola maksimal{' '}
@@ -1177,12 +1170,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </ul>
           </div>
 
-          <div className="rounded-xl bg-surface-subtle border border-line p-3 space-y-2">
+          <div className="rounded-xl bg-surface-subtle p-3 space-y-2">
             <button
               type="button"
               onClick={handleDownloadBackupBeforeReset}
               disabled={isBackingUp}
-              className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line px-3.5 py-2 text-xs sm:text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer disabled:opacity-60"
+              className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface text-ink px-3.5 py-2 text-xs sm:text-sm font-bold hover:bg-accent-soft/45 transition-colors cursor-pointer disabled:opacity-60"
             >
               <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{isBackingUp ? 'Menyiapkan Backup...' : 'Unduh Backup'}</span>
@@ -1216,7 +1209,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
           <label
             htmlFor="delete-account-understood"
-            className="rounded-xl flex items-start gap-2.5 bg-surface-subtle border border-line px-3 py-2.5 cursor-pointer select-none"
+            className="rounded-xl flex items-start gap-2.5 bg-surface-subtle px-3 py-2.5 cursor-pointer select-none"
           >
             <input
               id="delete-account-understood"
@@ -1235,12 +1228,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <p
               role="status"
               aria-live="polite"
-              className="rounded-xl px-3.5 py-2.5 text-sm font-medium border bg-ok-bg text-ok-fg border-ok-line"
+              className="rounded-xl px-3.5 py-2.5 text-sm font-medium bg-ok-bg text-ok-fg"
             >
               Permintaan dibuat. Mohon tunggu konfirmasi dari kami.
             </p>
           )}
-
         </div>
     );
   })() : null;
@@ -1259,7 +1251,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="button"
             onClick={closeDeleteAccountModal}
-            className="flex-1 min-h-[46px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer"
+            className="flex-1 min-h-[46px] rounded-xl bg-surface-subtle hover:bg-accent-soft/45 text-ink text-sm font-semibold transition-colors cursor-pointer"
           >
             Batal
           </button>
@@ -1289,7 +1281,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
 
         {!isOnline && (
-          <p className="text-[11px] text-right text-muted font-medium">
+          <p className="text-xs text-right text-muted font-medium">
             Butuh internet untuk mengirim permintaan
           </p>
         )}
@@ -1397,7 +1389,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         key={item.key}
         type="button"
         onClick={item.onClick}
-        className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-surface-subtle/70 active:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-surface-subtle/70 active:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
         <div className="flex items-center gap-3 min-w-0">
           <span
@@ -1431,7 +1423,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <div className="flex items-center gap-1.5 shrink-0">
           {item.value && (
             <span
-              className={`text-xs font-medium truncate max-w-[120px] ${
+              className={`text-xs font-medium truncate max-w-[130px] ${
                 item.key === 'lisensi' && isDeveloper
                   ? 'text-accent font-semibold'
                   : 'text-muted'
@@ -1451,10 +1443,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       {activeSection === null ? (
         <>
           <div className="space-y-1.5">
-            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+            <p className="px-1 text-xs font-semibold text-muted">
               Operasional Harian
             </p>
-            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+            <div className="bg-surface rounded-2xl overflow-hidden divide-y divide-line/60">
               {renderMenuRow({
                 key: 'shift_laci',
                 label: 'Shift & Laci Kasir',
@@ -1536,10 +1528,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+            <p className="px-1 text-xs font-semibold text-muted">
               Profil &amp; Struk Toko
             </p>
-            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+            <div className="bg-surface rounded-2xl overflow-hidden divide-y divide-line/60">
               {renderMenuRow({
                 key: 'profil',
                 label: 'Profil Usaha',
@@ -1563,10 +1555,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+            <p className="px-1 text-xs font-semibold text-muted">
               Tampilan Aplikasi
             </p>
-            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+            <div className="bg-surface rounded-2xl overflow-hidden divide-y divide-line/60">
               {renderMenuRow({
                 key: 'gaya',
                 label: 'Gaya Tampilan',
@@ -1593,11 +1585,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
           {(!isStaffSession || (isAdminUser && onOpenAdmin) || onSwitchCashier || (isStaffSession && hasCloudAccess && onDeltaSyncNow)) && (
             <div className="space-y-1.5">
-              <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+              <p className="px-1 text-xs font-semibold text-muted">
                 Akun &amp; Tim
               </p>
               {(!isStaffSession || (isAdminUser && onOpenAdmin) || onSwitchCashier) && (
-                <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+                <div className="bg-surface rounded-2xl overflow-hidden divide-y divide-line/60">
                   {!isStaffSession &&
                     renderMenuRow({
                       key: 'lisensi',
@@ -1652,7 +1644,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
               )}
               {isStaffSession && hasCloudAccess && onDeltaSyncNow && (
-                <div className="bg-surface border border-line rounded-2xl p-3.5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] flex items-center justify-between gap-3">
+                <div className="bg-surface rounded-2xl p-3.5 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-ink">Terakhir diperbarui</p>
                     <p className="text-xs text-muted truncate font-kasir-num mt-0.5">
@@ -1704,10 +1696,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           )}
 
           <div className="space-y-1.5">
-            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+            <p className="px-1 text-xs font-semibold text-muted">
               Data &amp; Keamanan
             </p>
-            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+            <div className="bg-surface rounded-2xl overflow-hidden divide-y divide-line/60">
               {renderMenuRow({
                 key: 'cadangan',
                 label: 'Cadangan Data',
@@ -1744,10 +1736,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+            <p className="px-1 text-xs font-semibold text-muted">
               Informasi
             </p>
-            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+            <div className="bg-surface rounded-2xl overflow-hidden divide-y divide-line/60">
               {renderMenuRow({
                 key: 'kebijakan',
                 label: 'Kebijakan & Ketentuan',
@@ -1767,24 +1759,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <PWAInstallButton />
         </>
       ) : (
-        <div className="flex items-center gap-3 pb-1">
+        <div className="flex items-center gap-2 pb-1">
           <button
             type="button"
             onClick={() => setActiveSection(null)}
             aria-label="Kembali ke daftar Pengaturan"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            className="min-h-[44px] min-w-[44px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-5 h-5" />
           </button>
-          <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+          <h2 className="text-base sm:text-lg font-bold tracking-tight text-ink truncate">
             {activeSectionTitleMap[activeSection]}
           </h2>
         </div>
       )}
 
       {activeSection === 'profil' && (
-      <section className="bg-profile border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-2">
+      <section className="bg-profile rounded-2xl overflow-hidden">
+        <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-1.5">
           <h2 className="text-base font-bold tracking-tight text-ink">Profil Usaha</h2>
           <p className="mt-1 text-xs sm:text-sm text-muted leading-relaxed">
             {hasCloudAccess
@@ -1793,15 +1785,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="p-5 sm:p-6 pt-4 space-y-5">
-          <div className="flex flex-wrap items-center gap-4">
+        <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-5 pt-3 space-y-4">
+          <div className="flex flex-wrap items-center gap-3.5">
             <div className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => canCustomLogo && !isStaffSession && fileInputRef.current?.click()}
                 disabled={!canCustomLogo || isStaffSession}
                 aria-label={logoDataUrl ? 'Pratinjau logo usaha' : 'Logo usaha'}
-                className="w-20 h-20 rounded-full bg-surface border-2 border-accent/35 flex items-center justify-center overflow-hidden cursor-pointer disabled:cursor-not-allowed disabled:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="w-18 h-18 rounded-full bg-surface ring-2 ring-accent/25 flex items-center justify-center overflow-hidden cursor-pointer disabled:cursor-not-allowed disabled:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 {logoDataUrl ? (
                   <img
@@ -1811,7 +1803,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     className="w-full h-full object-contain p-1.5"
                   />
                 ) : (
-                  <Store className="w-8 h-8 text-accent" aria-hidden="true" />
+                  <Store className="w-7 h-7 text-accent" aria-hidden="true" />
                 )}
               </button>
 
@@ -1820,7 +1812,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   aria-label={logoDataUrl ? 'Ganti logo usaha' : 'Unggah logo usaha'}
-                  className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-accent text-accent-fg border-2 border-surface flex items-center justify-center shadow-sm hover:bg-accent-hover active:scale-95 transition-transform duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-accent text-accent-fg ring-2 ring-surface flex items-center justify-center hover:bg-accent-hover active:scale-95 transition-transform duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <Camera className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1840,8 +1832,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm font-bold text-ink">Logo Usaha</p>
                 {!canCustomLogo && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-muted">
-                    <Lock className="w-3 h-3" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted">
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Akun Reguler / Bisnis</span>
                   </span>
                 )}
@@ -1856,7 +1848,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setPendingLogoSrc(logoDataUrl)}
-                    className="ui-btn rounded-xl inline-flex items-center gap-1.5 bg-surface-subtle text-ink border border-line px-3 py-1 text-xs font-bold hover:border-accent/50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="ui-btn rounded-xl inline-flex items-center gap-1.5 bg-surface-subtle hover:bg-accent-soft/45 text-ink px-3 py-1 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     <Move className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>Atur Posisi</span>
@@ -1864,7 +1856,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={handleRemoveLogo}
-                    className="ui-btn rounded-xl inline-flex items-center gap-1.5 bg-danger-bg text-danger-fg border border-danger-line px-3 py-1 text-xs font-bold hover:opacity-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                    className="ui-btn rounded-xl inline-flex items-center gap-1.5 bg-danger-bg text-danger-fg px-3 py-1 text-xs font-bold hover:opacity-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                   >
                     <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>Hapus Logo</span>
@@ -1874,8 +1866,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
 
-          <div className="space-y-4">
-            <div className="space-y-1.5">
+          <div className="space-y-3.5">
+            <div className="space-y-1">
               <div className="relative">
                 <Store
                   className="w-4 h-4 text-muted absolute left-3.5 top-5 pointer-events-none"
@@ -1907,8 +1899,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   htmlFor="nama-usaha"
                   className={`pointer-events-none absolute left-10 right-3.5 truncate transition-all duration-100 ${
                     namaUsaha.length > 0
-                      ? 'top-2 text-[11px] font-bold text-muted'
-                      : 'top-4.5 text-sm font-medium text-muted peer-focus:top-2 peer-focus:text-[11px] peer-focus:font-bold peer-focus:text-accent'
+                      ? 'top-1.5 text-xs font-semibold text-muted'
+                      : 'top-4.5 text-sm font-medium text-muted peer-focus:top-1.5 peer-focus:text-xs peer-focus:font-semibold peer-focus:text-accent'
                   }`}
                 >
                   Nama Usaha
@@ -1921,7 +1913,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               )}
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <div className="relative">
                 <MapPin
                   className="w-4 h-4 text-muted absolute left-3.5 top-5 pointer-events-none"
@@ -1953,8 +1945,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   htmlFor="alamat-usaha"
                   className={`pointer-events-none absolute left-10 right-3.5 truncate transition-all duration-100 ${
                     alamat.length > 0
-                      ? 'top-2 text-[11px] font-bold text-muted'
-                      : 'top-4.5 text-sm font-medium text-muted peer-focus:top-2 peer-focus:text-[11px] peer-focus:font-bold peer-focus:text-accent'
+                      ? 'top-1.5 text-xs font-semibold text-muted'
+                      : 'top-4.5 text-sm font-medium text-muted peer-focus:top-1.5 peer-focus:text-xs peer-focus:font-semibold peer-focus:text-accent'
                   }`}
                 >
                   Alamat
@@ -1967,7 +1959,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               )}
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <div className="relative">
                 <Phone
                   className="w-4 h-4 text-muted absolute left-3.5 top-5 pointer-events-none"
@@ -2003,8 +1995,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   htmlFor="whatsapp-usaha"
                   className={`pointer-events-none absolute left-10 right-3.5 truncate transition-all duration-100 ${
                     whatsapp.length > 0
-                      ? 'top-2 text-[11px] font-bold text-muted'
-                      : 'top-4.5 text-sm font-medium text-muted peer-focus:top-2 peer-focus:text-[11px] peer-focus:font-bold peer-focus:text-accent'
+                      ? 'top-1.5 text-xs font-semibold text-muted'
+                      : 'top-4.5 text-sm font-medium text-muted peer-focus:top-1.5 peer-focus:text-xs peer-focus:font-semibold peer-focus:text-accent'
                   }`}
                 >
                   Nomor WhatsApp
@@ -2020,7 +2012,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="space-y-1.5">
               <label
                 htmlFor="jenis-usaha"
-                className="block text-xs font-bold text-muted px-1"
+                className="block text-xs font-semibold text-muted px-1"
               >
                 Jenis Usaha
               </label>
@@ -2033,7 +2025,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   setJenisUsaha(normalizeBusinessType(e.target.value));
                   setStatusMessage(null);
                 }}
-                className="w-full min-h-[48px] rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm font-medium text-ink focus:outline-2 focus:outline-accent transition-colors cursor-pointer"
+                className="w-full min-h-[46px] rounded-xl bg-field border border-line px-3.5 py-2 text-sm font-medium text-ink focus:outline-2 focus:outline-accent transition-colors cursor-pointer"
               >
                 {BUSINESS_TYPE_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -2047,7 +2039,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {statusMessage && statusMessage.type === 'error' && (
             <p
               role="alert"
-              className="rounded-xl px-4 py-2.5 text-sm font-medium border bg-danger-bg text-danger-fg border-danger-line"
+              className="rounded-xl px-3.5 py-2.5 text-sm font-medium bg-danger-bg text-danger-fg"
             >
               {statusMessage.text}
             </p>
@@ -2056,7 +2048,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {hasUnsavedProfileText && (
             <p
               role="status"
-              className="rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium border bg-warn-bg text-warn-fg border-warn-line"
+              className="rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium bg-warn-bg text-warn-fg"
             >
               Perubahan Nama Usaha, Alamat, atau WhatsApp belum disimpan. Ketuk tombol Simpan Pengaturan di bawah agar tidak hilang.
             </p>
@@ -2065,7 +2057,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="submit"
             disabled={isSaving || isStaffSession}
-            className="w-full min-h-[52px] ui-btn-lg rounded-xl bg-accent text-accent-fg px-5 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="w-full min-h-[50px] ui-btn-lg rounded-xl bg-accent text-accent-fg px-5 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-transform duration-100 disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {isSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
           </button>
@@ -2074,10 +2066,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       )}
 
       {activeSection === 'branding' && !isStaffSession && (
-        <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-          <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
+        <section className="bg-surface rounded-2xl overflow-hidden">
+          <div className="px-4 py-3.5 border-b border-line/60 flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+              <h2 className="text-sm font-bold text-ink">
                 Branding Header &amp; Login Page
               </h2>
               <p className="mt-0.5 text-xs text-muted">
@@ -2087,8 +2079,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <ImageIcon className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
           </div>
 
-          <div className="p-5 space-y-5">
-            {/* Custom Header Full Branding */}
+          <div className="p-4 space-y-4">
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -2098,14 +2089,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </p>
                 </div>
                 {!canCustomBusinessBranding && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-muted">
-                    <Lock className="w-3 h-3" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted">
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Khusus Akun Bisnis</span>
                   </span>
                 )}
               </div>
 
-              <div className="w-full h-24 rounded-xl border border-line bg-surface-subtle overflow-hidden flex items-center justify-center relative">
+              <div className="w-full h-24 rounded-xl bg-surface-subtle overflow-hidden flex items-center justify-center relative">
                 {headerBannerDataUrl ? (
                   <>
                     <img
@@ -2115,7 +2106,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     />
                     <div className="absolute inset-0 bg-black/35 flex items-center justify-between px-4 text-white">
                       <span className="text-xs font-bold truncate">{namaUsaha || 'Nama Toko'}</span>
-                      <span className="text-[11px] opacity-90">Pratinjau Header</span>
+                      <span className="text-xs opacity-90">Pratinjau Header</span>
                     </div>
                   </>
                 ) : (
@@ -2145,7 +2136,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleRemoveHeaderBanner()}
-                    className="min-h-[42px] px-3.5 rounded-xl bg-danger-bg border border-danger-line text-danger-fg text-xs font-bold hover:opacity-90 cursor-pointer"
+                    className="min-h-[42px] px-3.5 rounded-xl bg-danger-bg text-danger-fg text-xs font-bold hover:opacity-90 cursor-pointer"
                   >
                     Hapus Header
                   </button>
@@ -2153,7 +2144,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
             </div>
 
-            <div className="border-t border-line pt-5 space-y-2.5">
+            <div className="border-t border-line/60 pt-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-bold text-ink">Background Logo Login Page PWA</p>
@@ -2162,14 +2153,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </p>
                 </div>
                 {!canCustomBusinessBranding && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-muted">
-                    <Lock className="w-3 h-3" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted">
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Khusus Akun Bisnis</span>
                   </span>
                 )}
               </div>
 
-              <div className="w-full h-28 rounded-xl border border-line bg-surface-subtle overflow-hidden flex items-center justify-center relative">
+              <div className="w-full h-28 rounded-xl bg-surface-subtle overflow-hidden flex items-center justify-center relative">
                 {loginBgDataUrl ? (
                   <>
                     <img
@@ -2178,7 +2169,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute inset-0 bg-black/25 flex items-center justify-center">
-                      <div className="w-12 h-12 rounded-xl bg-surface/95 p-1.5 flex items-center justify-center shadow-sm">
+                      <div className="w-12 h-12 rounded-xl bg-surface/95 p-1.5 flex items-center justify-center">
                         {logoDataUrl ? (
                           <img
                             src={logoDataUrl}
@@ -2210,7 +2201,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   type="button"
                   disabled={!canCustomBusinessBranding}
                   onClick={() => loginBgInputRef.current?.click()}
-                  className="min-h-[42px] px-4 rounded-xl bg-surface-subtle border border-line text-ink text-xs font-bold hover:border-ink/40 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl bg-surface-subtle hover:bg-accent-soft/45 text-ink text-xs font-bold transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {loginBgDataUrl ? 'Ganti Background Logo' : 'Unggah Background Logo'}
                 </button>
@@ -2218,7 +2209,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleRemoveLoginBg()}
-                    className="min-h-[42px] px-3.5 rounded-xl bg-danger-bg border border-danger-line text-danger-fg text-xs font-bold hover:opacity-90 cursor-pointer"
+                    className="min-h-[42px] px-3.5 rounded-xl bg-danger-bg text-danger-fg text-xs font-bold hover:opacity-90 cursor-pointer"
                   >
                     Hapus Background
                   </button>
@@ -2228,7 +2219,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             {statusMessage && statusMessage.type === 'error' && (
               <p
                 role="alert"
-                className="rounded-xl px-4 py-2.5 text-sm font-medium border bg-danger-bg text-danger-fg border-danger-line"
+                className="rounded-xl px-3.5 py-2.5 text-sm font-medium bg-danger-bg text-danger-fg"
               >
                 {statusMessage.text}
               </p>
@@ -2238,10 +2229,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       )}
 
       {activeSection === 'gaya' && (
-      <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="ui-card-pad border-b border-line flex items-center justify-between gap-2">
+      <section className="bg-surface rounded-2xl overflow-hidden">
+        <div className="ui-card-pad border-b border-line/60 flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Gaya Tampilan</h2>
+            <h2 className="text-sm font-bold text-ink">Gaya Tampilan</h2>
             <p className="mt-0.5 text-xs text-muted">
               Atur kepadatan daftar, ukuran tombol, dan jarak antar bagian di seluruh menu. Khusus
               perangkat ini.
@@ -2283,29 +2274,28 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     onSelectDisplayStyle?.(preset.key);
                   }}
                   aria-pressed={isSelected}
-                  className={`min-h-[44px] rounded-xl border p-3 text-left flex flex-col justify-between gap-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  className={`min-h-[44px] rounded-xl p-3 text-left flex flex-col justify-between gap-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                     isSelected
-                      ? 'border-accent bg-accent-soft/45 ring-1 ring-accent'
-                      : 'border-line bg-surface-subtle/60 hover:border-ink/40'
+                      ? 'bg-accent-soft/75 ring-1 ring-accent'
+                      : 'bg-surface-subtle/80 hover:bg-accent-soft/35'
                   }`}
                 >
-                  {/* Pratinjau kecil */}
                   <div
                     aria-hidden="true"
-                    className="w-full h-22 rounded-xl bg-canvas border border-line p-2 flex flex-col justify-between overflow-hidden"
+                    className="w-full h-22 rounded-xl bg-canvas p-2 flex flex-col justify-between overflow-hidden"
                   >
                     {preset.key === 'ringkas' ? (
                       <>
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between gap-1.5 border-b border-line pb-0.5">
+                          <div className="flex items-center justify-between gap-1.5 border-b border-line/60 pb-0.5">
                             <span className="h-1.5 w-14 rounded-xs bg-ink/80" />
                             <span className="h-1.5 w-7 rounded-xs bg-ink/60" />
                           </div>
-                          <div className="flex items-center justify-between gap-1.5 border-b border-line pb-0.5">
+                          <div className="flex items-center justify-between gap-1.5 border-b border-line/60 pb-0.5">
                             <span className="h-1.5 w-12 rounded-xs bg-ink/80" />
                             <span className="h-1.5 w-6 rounded-xs bg-ink/60" />
                           </div>
-                          <div className="flex items-center justify-between gap-1.5 border-b border-line pb-0.5">
+                          <div className="flex items-center justify-between gap-1.5 border-b border-line/60 pb-0.5">
                             <span className="h-1.5 w-16 rounded-xs bg-ink/80" />
                             <span className="h-1.5 w-7 rounded-xs bg-ink/60" />
                           </div>
@@ -2319,11 +2309,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     ) : preset.key === 'nyaman' ? (
                       <>
                         <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2 border-b border-line pb-1">
+                          <div className="flex items-center justify-between gap-2 border-b border-line/60 pb-1">
                             <span className="h-2 w-14 rounded-xs bg-ink/80" />
                             <span className="h-2 w-8 rounded-xs bg-ink/60" />
                           </div>
-                          <div className="flex items-center justify-between gap-2 border-b border-line pb-1">
+                          <div className="flex items-center justify-between gap-2 border-b border-line/60 pb-1">
                             <span className="h-2 w-16 rounded-xs bg-ink/80" />
                             <span className="h-2 w-7 rounded-xs bg-ink/60" />
                           </div>
@@ -2337,7 +2327,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     ) : (
                       <>
                         <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2 border-b border-line pb-1.5">
+                          <div className="flex items-center justify-between gap-2 border-b border-line/60 pb-1.5">
                             <span className="h-2.5 w-16 rounded-sm bg-ink/85" />
                             <span className="h-2.5 w-9 rounded-sm bg-ink/70" />
                           </div>
@@ -2378,7 +2368,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 setDisplayStyleResetDone(true);
               }}
               disabled={displayStyle === 'ringkas'}
-              className="ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2 text-xs font-bold hover:border-ink/50 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface-subtle hover:bg-accent-soft/45 text-ink px-4 py-2 text-xs font-bold transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Kembalikan ke bawaan</span>
@@ -2391,10 +2381,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             )}
           </div>
 
-          <div className="border-t border-line pt-4 space-y-2.5">
+          <div className="border-t border-line/60 pt-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wide text-muted">Tata letak</p>
-              <span className="text-[11px] text-muted">
+              <p className="text-xs font-semibold text-muted">Tata letak</p>
+              <span className="text-xs text-muted">
                 {layoutMode === 'otomatis'
                   ? `Otomatis (${isDesktopPlatform() ? 'Desktop' : 'Seluler'})`
                   : layoutMode === 'desktop'
@@ -2405,7 +2395,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <p className="text-xs text-muted leading-snug">
               Pilih tampilan daftar pada menu Produk dan Riwayat di perangkat ini.
             </p>
-            <div className="grid grid-cols-3 ui-gap">
+            <div className="grid grid-cols-3 p-1 rounded-xl bg-surface-subtle gap-1">
               {(
                 [
                   {key: 'otomatis', label: 'Otomatis'},
@@ -2420,10 +2410,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     type="button"
                     onClick={() => onSelectLayoutMode?.(option.key)}
                     aria-pressed={isSelected}
-                    className={`min-h-[44px] ui-btn rounded-xl px-2 py-2 flex items-center justify-center border text-xs font-bold text-center leading-tight min-w-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    className={`min-h-[40px] rounded-lg px-2 py-1.5 flex items-center justify-center text-xs font-bold text-center leading-tight min-w-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       isSelected
-                        ? 'bg-accent text-accent-fg border-accent'
-                        : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                        ? 'bg-accent text-accent-fg'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     {option.label}
@@ -2437,9 +2427,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       )}
 
       {activeSection === 'tema' && (
-      <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="px-5 py-4 border-b border-line">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+      <section className="bg-surface rounded-2xl overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-line/60">
+          <h2 className="text-sm font-bold text-ink">
             Tema &amp; Tampilan
           </h2>
           <p className="mt-0.5 text-xs text-muted">
@@ -2447,14 +2437,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </p>
         </div>
 
-        <div className="p-5 space-y-5">
-          <div className="space-y-3.5">
+        <div className="p-4 space-y-4">
+          <div className="space-y-3">
             {(() => {
               const activeTheme = getThemeById(settings.themeId);
               return (
                 <>
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold uppercase tracking-wide text-muted">
+                    <p className="text-xs font-semibold text-muted">
                       Warna Tema
                     </p>
                     <span className="text-xs font-semibold text-ink">
@@ -2479,7 +2469,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           }`}
                         >
                           <span
-                            className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-xs transition-transform duration-150 active:scale-95 ${theme.swatchClass} ${
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-150 active:scale-95 ${theme.swatchClass} ${
                               isSelected
                                 ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface scale-105'
                                 : 'opacity-90 hover:opacity-100'
@@ -2487,11 +2477,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             aria-hidden="true"
                           >
                             {isSelected && (
-                              <Check className="w-4 h-4 text-white drop-shadow-xs" strokeWidth={3} />
+                              <Check className="w-4 h-4 text-white" strokeWidth={3} />
                             )}
                           </span>
                           <span
-                            className={`text-[11px] leading-tight text-center truncate w-full ${
+                            className={`text-xs leading-tight text-center truncate w-full ${
                               isSelected ? 'font-bold text-ink' : 'font-medium text-muted'
                             }`}
                           >
@@ -2504,24 +2494,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
                   <div
                     aria-label="Pratinjau tema aktif"
-                    className="rounded-2xl border border-line bg-canvas p-3 space-y-2.5 transition-colors duration-150"
+                    className="rounded-2xl bg-canvas p-3 space-y-2.5 transition-colors duration-150"
                   >
-                    <div className="flex items-center justify-between gap-2 rounded-xl bg-header border border-header-line px-3 py-2">
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-header px-3 py-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <span
-                          className={`w-6 h-6 rounded-lg shrink-0 shadow-xs ${activeTheme.swatchClass}`}
+                          className={`w-6 h-6 rounded-lg shrink-0 ${activeTheme.swatchClass}`}
                           aria-hidden="true"
                         />
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-header-fg truncate">
                             {settings.namaUsaha || 'MejaNota'}
                           </p>
-                          <p className="text-[11px] text-muted truncate">
+                          <p className="text-xs text-muted truncate">
                             {activeTheme.description}
                           </p>
                         </div>
                       </div>
-                      <span className="shrink-0 rounded-lg bg-accent-soft border border-header-chip-line px-2 py-0.5 text-[11px] font-semibold text-accent-soft-fg">
+                      <span className="shrink-0 rounded-lg bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-soft-fg">
                         {colorMode === 'gelap'
                           ? 'Gelap'
                           : colorMode === 'terang'
@@ -2532,12 +2522,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
                     <div className="flex items-center justify-between gap-3 px-1">
                       <div className="min-w-0">
-                        <p className="text-[11px] font-medium text-muted">Contoh Total Bayar</p>
+                        <p className="text-xs font-medium text-muted">Contoh Total Bayar</p>
                         <p className="font-kasir-num text-lg font-bold tracking-tight text-ink tabular-nums">
                           Rp 125.000
                         </p>
                       </div>
-                      <span className="shrink-0 inline-flex items-center justify-center rounded-xl bg-accent px-3.5 py-2 text-xs font-bold text-accent-fg shadow-xs">
+                      <span className="shrink-0 inline-flex items-center justify-center rounded-xl bg-accent px-3.5 py-2 text-xs font-bold text-accent-fg">
                         Bayar
                       </span>
                     </div>
@@ -2547,12 +2537,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             })()}
           </div>
 
-          <div className="border-t border-line pt-4 space-y-2.5">
+          <div className="border-t border-line/60 pt-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wide text-muted">Mode</p>
-              <span className="text-[11px] text-muted">Khusus perangkat ini</span>
+              <p className="text-xs font-semibold text-muted">Mode</p>
+              <span className="text-xs text-muted">Khusus perangkat ini</span>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 p-1 rounded-xl bg-surface-subtle gap-1">
               {(
                 [
                   {key: 'terang', label: 'Terang', icon: Sun},
@@ -2568,10 +2558,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     type="button"
                     onClick={() => onSelectColorMode?.(option.key)}
                     aria-pressed={isSelected}
-                    className={`min-h-[48px] rounded-xl px-2 py-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 border text-xs font-bold text-center leading-tight min-w-0 break-words transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    className={`min-h-[44px] rounded-lg px-2 py-1.5 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-xs font-bold text-center leading-tight min-w-0 break-words transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       isSelected
-                        ? 'bg-accent text-accent-fg border-accent'
-                        : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                        ? 'bg-accent text-accent-fg'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -2582,13 +2572,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
 
-          <div className="border-t border-line pt-4 space-y-2.5">
+          <div className="border-t border-line/60 pt-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wide text-muted flex items-center gap-1.5">
+              <p className="text-xs font-semibold text-muted flex items-center gap-1.5">
                 <Type className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Ukuran huruf</span>
               </p>
-              <div className="flex items-center gap-2 text-[11px] text-muted">
+              <div className="flex items-center gap-2 text-xs text-muted">
                 <span>
                   {isFontSizeManual
                     ? 'Skala huruf manual (jarak tetap ringkas)'
@@ -2605,7 +2595,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 )}
               </div>
             </div>
-            <div className="grid grid-cols-3 ui-gap">
+            <div className="grid grid-cols-3 p-1 rounded-xl bg-surface-subtle gap-1">
               {(
                 [
                   {key: 'normal', label: 'Normal'},
@@ -2624,10 +2614,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     type="button"
                     onClick={() => onSelectFontSize?.(option.key)}
                     aria-pressed={isSelected}
-                    className={`ui-btn rounded-xl px-2 py-2 flex items-center justify-center border text-xs font-bold text-center leading-tight min-w-0 break-words transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    className={`min-h-[42px] rounded-lg px-2 py-1.5 flex items-center justify-center text-xs font-bold text-center leading-tight min-w-0 break-words transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       isSelected
-                        ? 'bg-accent text-accent-fg border-accent'
-                        : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                        ? 'bg-accent text-accent-fg'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     {option.label}
@@ -2641,15 +2631,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       )}
 
       {activeSection === 'kasir' && (
-      <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="px-5 py-4 border-b border-line">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Tampilan Kasir</h2>
+      <section className="bg-surface rounded-2xl overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-line/60">
+          <h2 className="text-sm font-bold text-ink">Tampilan Kasir</h2>
           <p className="mt-0.5 text-xs text-muted">
             Pilih bentuk daftar produk di menu Kasir. Daftar Padat memuat lebih banyak barang di layar HP.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line">
+        <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line/60">
           {(
             [
               {
@@ -2676,13 +2666,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="button"
                 onClick={() => onSelectCashierLayout(option.key)}
                 aria-pressed={isSelected}
-                className={`min-h-[60px] flex items-center gap-3 px-5 py-3.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
+                className={`min-h-[58px] flex items-center gap-3 px-4 py-3 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
                   isSelected
                     ? 'bg-accent-soft text-accent-soft-fg'
                     : 'bg-surface text-ink hover:bg-surface-subtle/60'
                 }`}
               >
-                <span className="w-9 h-9 rounded-xl bg-surface border border-line flex items-center justify-center shrink-0 text-ink">
+                <span className="w-9 h-9 rounded-xl bg-surface-subtle flex items-center justify-center shrink-0 text-ink">
                   <Icon className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0">
@@ -2697,9 +2687,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       )}
 
       {activeSection === 'cadangan' && (
-      <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="px-5 py-4 border-b border-line">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Cadangan Data</h2>
+      <section className="bg-surface rounded-2xl overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-line/60">
+          <h2 className="text-sm font-bold text-ink">Cadangan Data</h2>
           <p className="mt-0.5 text-xs text-muted">
             Simpan seluruh data usaha (pengaturan, logo, tema, produk, dan transaksi) ke satu file
             JSON atau pulihkan dari file sebelumnya.
@@ -2715,7 +2705,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           aria-label="Pilih file backup JSON untuk dipulihkan"
         />
 
-        <div className="p-5 space-y-3">
+        <div className="p-4 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
@@ -2731,7 +2721,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               type="button"
               onClick={() => restoreInputRef.current?.click()}
               disabled={isBackingUp || isRestoring}
-              className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle hover:bg-accent-soft/45 text-ink px-4 py-2.5 text-sm font-bold transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Pulihkan Data</span>
@@ -2742,10 +2732,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <p
               role="status"
               aria-live="polite"
-              className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
+              className={`rounded-xl px-3.5 py-2.5 text-sm font-medium ${
                 backupStatus.type === 'ok'
-                  ? 'bg-ok-bg text-ok-fg border-ok-line'
-                  : 'bg-danger-bg text-danger-fg border-danger-line'
+                  ? 'bg-ok-bg text-ok-fg'
+                  : 'bg-danger-bg text-danger-fg'
               }`}
             >
               {backupStatus.text}
@@ -2756,10 +2746,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       )}
 
       {activeSection === 'akun' && !isStaffSession && (
-        <section id="cloud-login-section" ref={loginSectionRef} className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-          <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
+        <section id="cloud-login-section" ref={loginSectionRef} className="bg-surface rounded-2xl overflow-hidden">
+          <div className="px-4 py-3.5 border-b border-line/60 flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+              <h2 className="text-sm font-bold text-ink">
                 Sinkronisasi Cloud &amp; Akun
               </h2>
               <p className="mt-0.5 text-xs text-muted">
@@ -2770,13 +2760,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <Cloud className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
           </div>
 
-          <div className="p-5 space-y-3">
+          <div className="p-4 space-y-3">
             {!authReady ? (
               <p className="text-xs text-muted">Memeriksa status akun Google...</p>
             ) : !firebaseUser ? (
               <div className="space-y-3">
                 {isDesktopPlatform() && (
-                  <p className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 text-xs text-muted leading-relaxed">
+                  <p className="rounded-xl bg-surface-subtle px-3.5 py-2.5 text-xs text-muted leading-relaxed">
                     Semua akun dapat masuk dengan Google. Akses kasir di komputer/laptop terbuka penuh untuk <strong className="text-ink">Akun Bisnis</strong>; akun Gratis dan Reguler dapat melanjutkan transaksi melalui aplikasi PWA di HP atau Tablet.
                   </p>
                 )}
@@ -2816,7 +2806,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   const tierCloudAccess = tierFullAccess || tierActiveRegular;
                   const tierExpiredFrom = !tierDeveloper ? trialStatus.expiredFromTier : null;
                   return (
-                    <div className="rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 space-y-1">
+                    <div className="rounded-xl bg-surface-subtle px-3.5 py-2.5 space-y-1">
                       <p className="text-sm font-bold text-ink truncate">
                         {firebaseUser.displayName || firebaseUser.email || 'Akun Google'}
                       </p>
@@ -2855,7 +2845,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               : 'Terhubung'}
                         </p>
                       </div>
-                      <div className="pt-2 mt-1 border-t border-line flex items-center justify-between text-xs">
+                      <div className="pt-2 mt-1 border-t border-line/60 flex items-center justify-between text-xs">
                         <span className="text-muted font-medium">Status Paket</span>
                         <span
                           className={`font-bold ${
@@ -2882,14 +2872,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         </span>
                       </div>
                       {!isStaffSession && Boolean(firebaseUser?.emailVerified) && isAdminUser && (
-                        <div className="pt-2 mt-1 border-t border-line space-y-0.5">
+                        <div className="pt-2 mt-1 border-t border-line/60 space-y-0.5">
                           <div className="flex items-center justify-between text-xs gap-2">
                             <span className="text-muted font-medium">Perkiraan read hari ini</span>
                             <span className="font-kasir-num font-bold text-ink">
                               {Math.max(0, Math.floor(todayFirestoreReads)).toLocaleString('id-ID')} read
                             </span>
                           </div>
-                          <p className="text-[11px] text-muted leading-snug">
+                          <p className="text-xs text-muted leading-snug">
                             Dihitung lokal di perangkat ini, reset tiap pergantian hari.
                           </p>
                         </div>
@@ -2901,7 +2891,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 {!isStaffSession && hasCloudAccess && txReviewAlerts.length > 0 && (
                   <div
                     role="alert"
-                    className="rounded-xl bg-warn-bg border border-warn-line p-3.5 space-y-2.5"
+                    className="rounded-xl bg-warn-bg p-3.5 space-y-2.5"
                   >
                     <p className="text-xs font-bold text-warn-fg">
                       Ada {txReviewAlerts.length} nota yang perlu dicek
@@ -2910,7 +2900,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       {txReviewAlerts.map((alert) => (
                         <li
                           key={alert.txId}
-                          className="rounded-lg bg-surface border border-warn-line/60 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                          className="rounded-lg bg-surface px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                         >
                           <div className="min-w-0 space-y-0.5">
                             <p className="font-kasir-num text-xs font-bold text-ink break-all">
@@ -2919,7 +2909,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             <p className="text-xs text-muted leading-snug">
                               {alert.reason}
                             </p>
-                            <p className="font-kasir-num text-[11px] text-muted">
+                            <p className="font-kasir-num text-xs text-muted">
                               Perangkat ini: {formatRupiah(alert.localTotal)} · Tersimpan: {formatRupiah(alert.cloudTotal)}
                             </p>
                           </div>
@@ -2929,7 +2919,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               dismissTransactionReviewAlert(alert.txId, firebaseUser?.uid ?? null);
                               setTxReviewAlerts(loadTransactionReviewAlerts(firebaseUser?.uid ?? null));
                             }}
-                            className="min-h-[44px] px-3 rounded-lg bg-surface-subtle border border-line text-xs font-bold text-ink hover:bg-surface transition-colors shrink-0 cursor-pointer"
+                            className="min-h-[44px] px-3 rounded-lg bg-surface-subtle hover:bg-accent-soft/45 text-xs font-bold text-ink transition-colors shrink-0 cursor-pointer"
                           >
                             Tandai selesai
                           </button>
@@ -2942,7 +2932,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 {!isStaffSession && hasCloudAccess && syncIssueAlerts.length > 0 && (
                   <div
                     role="alert"
-                    className="rounded-xl bg-warn-bg border border-warn-line p-3.5 space-y-2.5"
+                    className="rounded-xl bg-warn-bg p-3.5 space-y-2.5"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <p className="text-xs font-bold text-warn-fg">
@@ -2990,7 +2980,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         return (
                           <li
                             key={alert.key}
-                            className="rounded-lg bg-surface border border-warn-line/60 px-3 py-2.5 flex flex-col gap-2"
+                            className="rounded-lg bg-surface px-3 py-2.5 flex flex-col gap-2"
                           >
                             <div className="min-w-0 space-y-1">
                               <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -2999,7 +2989,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 </p>
                               </div>
                               {alert.txMeta && (
-                                <p className="font-kasir-num text-[11px] text-ink/80">
+                                <p className="font-kasir-num text-xs text-ink/80">
                                   {alert.txMeta.createdAt > 0
                                     ? formatDateTimeId(alert.txMeta.createdAt)
                                     : 'Waktu tidak diketahui'}{' '}
@@ -3010,7 +3000,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               <p className="text-xs text-muted leading-snug">
                                 {alert.reason}
                               </p>
-                              <p className="font-kasir-num text-[11px] font-medium text-warn-fg/90 leading-snug">
+                              <p className="font-kasir-num text-xs font-medium text-warn-fg/90 leading-snug">
                                 {retryNote}
                               </p>
                             </div>
@@ -3038,7 +3028,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                     setCopiedIssueKey((prev) => (prev === alert.key ? null : prev));
                                   }, 2000);
                                 }}
-                                className="min-h-[40px] px-3 rounded-lg bg-surface-subtle border border-line text-xs font-bold text-ink hover:bg-surface inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                className="min-h-[40px] px-3 rounded-lg bg-surface-subtle hover:bg-accent-soft/45 text-xs font-bold text-ink inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                               >
                                 {isCopied ? (
                                   <>
@@ -3058,7 +3048,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                   dismissSyncIssueAlert(alert.key, firebaseUser?.uid ?? null);
                                   setSyncIssueAlerts(loadSyncIssueAlerts(firebaseUser?.uid ?? null));
                                 }}
-                                className="flex-1 min-h-[40px] px-3 rounded-lg bg-surface-subtle border border-line text-xs font-bold text-ink hover:bg-surface transition-colors cursor-pointer"
+                                className="flex-1 min-h-[40px] px-3 rounded-lg bg-surface-subtle hover:bg-accent-soft/45 text-xs font-bold text-ink transition-colors cursor-pointer"
                               >
                                 Tutup
                               </button>
@@ -3067,7 +3057,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         );
                       })}
                     </ul>
-                    <p className="text-[11px] text-warn-fg/90 leading-snug">
+                    <p className="text-xs text-warn-fg/90 leading-snug">
                       Menutup pemberitahuan tidak menghapus data dari perangkat ini. Data yang belum terkirim ke cloud belum tampil di perangkat lain sampai berhasil dikirim.
                     </p>
                   </div>
@@ -3093,7 +3083,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     type="button"
                     onClick={onGoogleSignOut}
                     disabled={isSyncingCloud}
-                    className={`${hasCloudAccess ? '' : 'sm:col-span-2'} min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
+                    className={`${hasCloudAccess ? '' : 'sm:col-span-2'} min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle hover:bg-accent-soft/45 text-ink px-4 py-2.5 text-sm font-bold transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
                   >
                     <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Keluar Akun</span>
@@ -3101,11 +3091,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
 
                 {isAdminUser && onOpenAdmin && (
-                  <div className="pt-2 border-t border-line">
+                  <div className="pt-2 border-t border-line/60">
                     <button
                       type="button"
                       onClick={onOpenAdmin}
-                      className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line text-xs font-bold hover:border-ink/50 transition-colors cursor-pointer"
+                      className="w-full ui-btn rounded-xl inline-flex items-center justify-center gap-2 bg-surface-subtle hover:bg-accent-soft/45 text-ink text-xs font-bold transition-colors cursor-pointer"
                     >
                       <ShieldCheck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
                       <span>Buka Dashboard Admin</span>
@@ -3119,10 +3109,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <p
                 role="status"
                 aria-live="polite"
-                className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
+                className={`rounded-xl px-3.5 py-2.5 text-sm font-medium ${
                   cloudSyncStatus.type === 'ok'
-                    ? 'bg-ok-bg text-ok-fg border-ok-line'
-                    : 'bg-danger-bg text-danger-fg border-danger-line'
+                    ? 'bg-ok-bg text-ok-fg'
+                    : 'bg-danger-bg text-danger-fg'
                 }`}
               >
                 {cloudSyncStatus.text}
@@ -3133,9 +3123,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       )}
 
       {activeSection === 'operasional' && canUseBisnisOpex && (
-        <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-          <div className="px-5 py-4 border-b border-line">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+        <section className="bg-surface rounded-2xl overflow-hidden">
+          <div className="px-4 py-3.5 border-b border-line/60">
+            <h2 className="text-sm font-bold text-ink">
               Biaya Operasional Bulanan
             </h2>
             <p className="mt-0.5 text-xs text-muted">
@@ -3143,7 +3133,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </p>
           </div>
           <form
-            className="p-5 space-y-4"
+            className="p-4 space-y-3.5"
             onSubmit={(e) => {
               e.preventDefault();
               const saved = saveOpex(firebaseUser?.uid ?? null, {
@@ -3157,7 +3147,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               setOpexFeedback('Biaya operasional berhasil disimpan di perangkat ini.');
             }}
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {(
                 [
                   {key: 'sewa', label: 'Sewa'},
@@ -3170,7 +3160,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <div key={field.key} className="space-y-1">
                   <label
                     htmlFor={`opex-${field.key}`}
-                    className="block text-xs font-bold text-ink"
+                    className="block text-xs font-semibold text-muted"
                   >
                     {field.label} (Rp)
                   </label>
@@ -3186,13 +3176,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       setOpexValues((prev) => ({...prev, [field.key]: num}));
                       setOpexFeedback(null);
                     }}
-                    className="w-full min-h-[44px] rounded-xl bg-surface border border-line px-3.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-accent"
+                    className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-accent"
                   />
                 </div>
               ))}
             </div>
 
-            <div className="rounded-xl bg-surface-subtle border border-line px-4 py-3 flex items-center justify-between gap-2 text-sm">
+            <div className="rounded-xl bg-surface-subtle px-4 py-3 flex items-center justify-between gap-2 text-sm">
               <span className="font-semibold text-muted">Total per bulan</span>
               <span className="font-kasir-num font-bold text-ink">
                 {formatRupiah(currentOpexTotal)}
@@ -3200,7 +3190,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
 
             {opexFeedback && (
-              <div className="rounded-xl bg-ok-bg border border-ok-line px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-ok-fg">
+              <div className="rounded-xl bg-ok-bg px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-ok-fg">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden={true} />
                 <span>{opexFeedback}</span>
               </div>
@@ -3217,20 +3207,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       )}
 
       {activeSection === 'kebijakan' && (
-      <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-        <div className="px-5 py-4 border-b border-line">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+      <section className="bg-surface rounded-2xl overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-line/60">
+          <h2 className="text-sm font-bold text-ink">
             Kebijakan &amp; Ketentuan
           </h2>
           <p className="mt-0.5 text-xs text-muted">
             Dapat dibaca kapan saja termasuk saat aplikasi offline.
           </p>
         </div>
-        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => setActiveLegalDoc('privasi')}
-            className="min-h-[46px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            className="min-h-[46px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle hover:bg-accent-soft/45 text-ink px-4 py-2 text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             <Shield className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Kebijakan Privasi</span>
@@ -3238,7 +3228,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="button"
             onClick={() => setActiveLegalDoc('ketentuan')}
-            className="min-h-[46px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle border border-line text-ink px-4 py-2 text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            className="min-h-[46px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle hover:bg-accent-soft/45 text-ink px-4 py-2 text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
             <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Ketentuan Layanan</span>
@@ -3262,22 +3252,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               />
             )}
           {activeSection === 'reset' && (
-          <section className="bg-surface border border-danger-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-            <div className="px-5 py-4 border-b border-danger-line">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-danger-fg">Reset Data</h2>
+          <section className="bg-surface rounded-2xl overflow-hidden">
+            <div className="px-4 py-3.5 border-b border-line/60">
+              <h2 className="text-sm font-bold text-danger-fg">Reset Data</h2>
               <p className="mt-0.5 text-xs text-muted">
                 Kosongkan riwayat transaksi atau hapus bersama daftar produk. Pengaturan usaha, logo,
                 dan warna tema tidak akan dihapus.
               </p>
             </div>
 
-            <div className="p-5 space-y-3">
+            <div className="p-4 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => openResetModal('transactions_only')}
                   disabled={isPreparingReset || isResetting}
-                  className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
+                  className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle hover:bg-danger-bg text-ink hover:text-danger-fg px-4 py-2.5 text-sm font-bold transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Hapus Transaksi Saja</span>
@@ -3287,7 +3277,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   type="button"
                   onClick={() => openResetModal('transactions_and_products')}
                   disabled={isPreparingReset || isResetting}
-                  className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-danger-bg text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
+                  className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-danger-bg text-danger-fg px-4 py-2.5 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Hapus Transaksi &amp; Produk</span>
@@ -3298,10 +3288,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <p
                   role="status"
                   aria-live="polite"
-                  className={`rounded-xl px-3.5 py-2.5 text-sm font-medium border ${
+                  className={`rounded-xl px-3.5 py-2.5 text-sm font-medium ${
                     resetStatus.type === 'ok'
-                      ? 'bg-ok-bg text-ok-fg border-ok-line'
-                      : 'bg-danger-bg text-danger-fg border-danger-line'
+                      ? 'bg-ok-bg text-ok-fg'
+                      : 'bg-danger-bg text-danger-fg'
                   }`}
                 >
                   {resetStatus.text}
@@ -3312,9 +3302,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           )}
 
           {activeSection === 'hapus_akun' && (
-          <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-            <div className="px-5 py-4 border-b border-line">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+          <section className="bg-surface rounded-2xl overflow-hidden">
+            <div className="px-4 py-3.5 border-b border-line/60">
+              <h2 className="text-sm font-bold text-ink">
                 Minta Hapus Akun dan Data Cloud
               </h2>
               <p className="mt-0.5 text-xs text-muted">
@@ -3323,11 +3313,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </p>
             </div>
 
-            <div className="p-5 space-y-3">
+            <div className="p-4 space-y-3">
               <button
                 type="button"
                 onClick={openDeleteAccountModal}
-                className="w-full min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-danger-fg border border-danger-line px-4 py-2.5 text-sm font-bold hover:bg-danger-bg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className="w-full min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-danger-bg text-danger-fg px-4 py-2.5 text-sm font-bold hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Minta Hapus Akun dan Data Cloud</span>
@@ -3337,7 +3327,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <p
                   role="status"
                   aria-live="polite"
-                  className="rounded-xl px-3.5 py-2.5 text-sm font-medium border bg-ok-bg text-ok-fg border-ok-line"
+                  className="rounded-xl px-3.5 py-2.5 text-sm font-medium bg-ok-bg text-ok-fg"
                 >
                   Permintaan dibuat. Mohon tunggu konfirmasi dari kami.
                 </p>

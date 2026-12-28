@@ -140,28 +140,28 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
   return (
     <div className="font-kasir ui-stack">
       {/* Header */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5 pb-2 border-b border-line/60">
         <button
           type="button"
           onClick={onBack}
           aria-label="Kembali"
-          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+          className="min-h-[44px] min-w-[44px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         <span
-          className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+          className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
           aria-hidden="true"
         >
           <EsefhaIcon
             name="shift"
             variant="active"
-            size={20}
+            size={18}
             secondaryColor="var(--color-accent-secondary)"
           />
         </span>
         <div className="min-w-0">
-          <h2 className="text-lg font-bold tracking-tight text-ink truncate">Manajemen Shift Kasir</h2>
+          <h2 className="text-base sm:text-lg font-bold tracking-tight text-ink truncate">Manajemen Shift Kasir</h2>
           <p className="text-xs text-muted truncate">Kasir aktif: {openedByLabel}</p>
         </div>
       </div>
@@ -170,7 +170,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
       <div
         role="tablist"
         aria-label="Bagian shift kasir"
-        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-subtle border border-line"
+        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-subtle"
       >
         {(
           [
@@ -188,7 +188,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
               onClick={() => setActiveTab(tab.key)}
               className={`min-h-[40px] rounded-lg px-3 text-xs font-bold transition-colors cursor-pointer ${
                 selected
-                  ? 'bg-surface text-ink border border-line shadow-[0_1px_2px_rgba(23,43,77,0.06)]'
+                  ? 'bg-surface text-ink shadow-xs'
                   : 'text-muted hover:text-ink'
               }`}
             >
@@ -198,29 +198,29 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
         })}
       </div>
 
-      {/* Main Content Card */}
-      <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
+      {/* Main Content */}
+      <div className="space-y-3">
         {errorMsg && (
           <div
             role="alert"
-            className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2.5 text-xs sm:text-sm font-semibold"
+            className="rounded-xl bg-danger-bg text-danger-fg px-3.5 py-2.5 text-xs sm:text-sm font-semibold"
           >
             {errorMsg}
           </div>
         )}
 
         {isLoading ? (
-          <p className="py-12 text-center text-sm text-muted">Memuat data shift...</p>
+          <p className="py-10 text-center text-sm text-muted">Memuat data shift...</p>
         ) : activeTab === 'riwayat' ? (
           closedShifts.length === 0 ? (
-            <div className="py-12 text-center space-y-1.5">
+            <div className="rounded-2xl bg-surface py-10 px-4 text-center space-y-1.5">
               <p className="text-sm font-bold text-ink">Belum ada riwayat tutup shift</p>
               <p className="text-xs text-muted max-w-xs mx-auto">
                 Setiap kali shift ditutup, ringkasan uang tunai laci dan selisihnya tercatat di sini.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-line border border-line rounded-2xl overflow-hidden">
+            <div className="divide-y divide-line/60 bg-surface rounded-2xl overflow-hidden">
               {closedShifts.map((s) => {
                 const diff = s.difference ?? 0;
                 const diffText =
@@ -232,7 +232,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
                 const diffClass =
                   diff === 0 ? 'text-ok-fg' : diff > 0 ? 'text-accent' : 'text-danger-fg';
                 return (
-                  <div key={s.id} className="p-4 space-y-2.5 bg-surface">
+                  <div key={s.id} className="p-3.5 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-ink truncate">{s.openedBy}</p>
@@ -246,21 +246,21 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 pt-2 text-xs border-t border-dashed border-line">
+                    <div className="grid grid-cols-3 gap-2 pt-2 text-xs border-t border-line/60">
                       <div>
-                        <p className="text-[11px] text-muted">Modal Awal</p>
+                        <p className="text-xs text-muted">Modal Awal</p>
                         <p className="font-kasir-num font-bold text-ink">
                           {formatRupiah(s.openingCash)}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[11px] text-muted">Omzet ({s.transactionCount} tx)</p>
+                        <p className="text-xs text-muted">Omzet ({s.transactionCount} tx)</p>
                         <p className="font-kasir-num font-bold text-ink">
                           {formatRupiah(s.totalSales)}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[11px] text-muted">Tunai Laci</p>
+                        <p className="text-xs text-muted">Tunai Laci</p>
                         <p className="font-kasir-num font-bold text-ink">
                           {formatRupiah(s.countedCash ?? 0)}
                         </p>
@@ -274,13 +274,13 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
             </div>
           )
         ) : closedSummary ? (
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-ok-line bg-ok-bg/60 p-4 space-y-2">
+          <div className="space-y-3">
+            <div className="rounded-2xl bg-ok-bg/75 p-4 space-y-2">
               <p className="text-sm font-bold text-ok-fg">Shift Kasir Ditutup</p>
               <p className="text-xs text-ink">
                 Rekapitulasi shift {closedSummary.openedBy} telah tersimpan.
               </p>
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-ok-line/60 text-xs">
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-ok-line/50 text-xs">
                 <div>
                   <p className="text-muted">Seharusnya di Laci</p>
                   <p className="font-kasir-num text-sm font-bold text-ink">
@@ -325,15 +325,15 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
             </button>
           </div>
         ) : activeShift && liveStats ? (
-          <form onSubmit={handleCloseShift} className="space-y-4">
-            <div className="rounded-2xl border border-line bg-surface-subtle/60 p-4 space-y-3">
+          <form onSubmit={handleCloseShift} className="bg-surface rounded-2xl p-3.5 sm:p-4 space-y-3">
+            <div className="rounded-xl bg-surface-subtle/75 p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-muted">Dibuka</span>
                 <span className="font-kasir-num font-bold text-ink">
                   {formatDateTimeId(activeShift.openedAt)} · {activeShift.openedBy}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-dashed border-line text-xs">
+              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-line/60 text-xs">
                 <div>
                   <p className="text-muted">Modal Awal Laci</p>
                   <p className="font-kasir-num text-sm font-bold text-ink">
@@ -359,7 +359,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="pt-2 border-t border-dashed border-line flex items-center justify-between">
+              <div className="pt-2 border-t border-line/60 flex items-center justify-between">
                 <span className="text-xs font-bold text-ink">Estimasi Uang Tunai di Laci</span>
                 <span className="font-kasir-num text-base font-bold text-accent">
                   {formatRupiah(liveStats.expectedCash)}
@@ -367,7 +367,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <label htmlFor="shift-counted-cash" className="block text-xs font-bold text-ink">
                 Uang Tunai Fisik di Laci Sekarang
               </label>
@@ -385,7 +385,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
                     setErrorMsg(null);
                   }}
                   placeholder="Hitung total uang tunai laci..."
-                  className="w-full min-h-[48px] rounded-xl bg-field border border-line pl-10 pr-3.5 font-kasir-num text-right text-base font-bold text-ink focus:outline-2 focus:outline-accent"
+                  className="w-full min-h-[46px] rounded-xl bg-field border border-line/80 pl-10 pr-3.5 font-kasir-num text-right text-base font-bold text-ink focus:outline-2 focus:outline-accent"
                 />
               </div>
               <button
@@ -399,12 +399,12 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
 
             {liveDifference !== null && (
               <div
-                className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between text-xs sm:text-sm font-bold ${
+                className={`rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs sm:text-sm font-bold ${
                   liveDifference === 0
-                    ? 'bg-ok-bg border-ok-line text-ok-fg'
+                    ? 'bg-ok-bg text-ok-fg'
                     : liveDifference > 0
-                      ? 'bg-accent-soft border-line text-accent-soft-fg'
-                      : 'bg-danger-bg border-danger-line text-danger-fg'
+                      ? 'bg-accent-soft text-accent-soft-fg'
+                      : 'bg-danger-bg text-danger-fg'
                 }`}
               >
                 <span>
@@ -421,7 +421,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
               </div>
             )}
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <label htmlFor="shift-close-note" className="block text-xs font-bold text-ink">
                 Catatan Tutup Shift (Opsional)
               </label>
@@ -432,7 +432,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
                 onChange={(e) => setNoteInput(e.target.value)}
                 placeholder="Misal: Uang kecil habis atau setor ke owner"
                 maxLength={200}
-                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm text-ink focus:outline-2 focus:outline-accent"
+                className="w-full min-h-[44px] rounded-xl bg-field border border-line/80 px-3 text-sm text-ink focus:outline-2 focus:outline-accent"
               />
             </div>
 
@@ -445,7 +445,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
             </button>
           </form>
         ) : (
-          <form onSubmit={handleOpenShift} className="space-y-4">
+          <form onSubmit={handleOpenShift} className="bg-surface rounded-2xl p-3.5 sm:p-4 space-y-3">
             <p className="text-xs sm:text-sm text-muted leading-relaxed">
               Catat modal awal di laci kasir sebelum mulai melayani transaksi agar perhitungan uang fisik saat tutup kasir akurat.
             </p>
@@ -468,7 +468,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
                     setErrorMsg(null);
                   }}
                   placeholder="0"
-                  className="w-full min-h-[48px] rounded-xl bg-field border border-line pl-10 pr-3.5 font-kasir-num text-right text-base font-bold text-ink focus:outline-2 focus:outline-accent"
+                  className="w-full min-h-[46px] rounded-xl bg-field border border-line/80 pl-10 pr-3.5 font-kasir-num text-right text-base font-bold text-ink focus:outline-2 focus:outline-accent"
                 />
               </div>
               <div className="grid grid-cols-4 gap-1.5">
@@ -477,7 +477,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
                     key={val}
                     type="button"
                     onClick={() => setOpeningCashInput(String(val))}
-                    className="min-h-[40px] rounded-xl border border-line bg-surface-subtle text-xs font-bold font-kasir-num text-ink hover:border-accent/50 cursor-pointer"
+                    className="min-h-[40px] rounded-xl bg-surface-subtle text-xs font-bold font-kasir-num text-ink hover:bg-accent-soft/50 hover:text-accent cursor-pointer transition-colors"
                   >
                     {val / 1000}rb
                   </button>
@@ -485,7 +485,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <label htmlFor="shift-open-note" className="block text-xs font-bold text-ink">
                 Catatan (Opsional)
               </label>
@@ -496,7 +496,7 @@ export const ShiftPage: React.FC<ShiftPageProps> = ({
                 onChange={(e) => setNoteInput(e.target.value)}
                 placeholder="Misal: Shift Pagi"
                 maxLength={200}
-                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm text-ink focus:outline-2 focus:outline-accent"
+                className="w-full min-h-[44px] rounded-xl bg-field border border-line/80 px-3 text-sm text-ink focus:outline-2 focus:outline-accent"
               />
             </div>
 

@@ -439,9 +439,9 @@ html[data-display-style="ringkas"] {
   --ui-font-scale: 1;
   --ui-btn-h: 42px;
   --ui-btn-lg-h: 46px;
-  --ui-space-stack: 0.625rem;
+  --ui-space-stack: 0.5625rem;
   --ui-gap: 0.5rem;
-  --ui-card-pad-y: 0.75rem;
+  --ui-card-pad-y: 0.6875rem;
   --ui-card-pad-x: 0.875rem;
   --ui-row-pad-y: 0.375rem;
   --ui-row-pad-x: 0.625rem;

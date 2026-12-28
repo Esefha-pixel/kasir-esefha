@@ -25,7 +25,7 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={handleClick}
-        className="font-kasir w-full min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface border border-line text-ink px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink shadow-[0_1px_2px_rgba(23,43,77,0.03)]"
+        className="font-kasir w-full min-h-[44px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle text-ink px-4 py-2 text-sm font-bold hover:bg-surface transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         {isIOS ? (
           <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -36,8 +36,8 @@ export const PWAInstallButton: React.FC = () => {
       </button>
 
       {showManualGuide && (
-        <div className="font-kasir mt-3 w-full bg-surface border border-line rounded-2xl text-ink p-4 space-y-3 shadow-[0_1px_3px_rgba(23,43,77,0.04)] text-left">
-          <div className="flex items-center justify-between gap-3 border-b border-line pb-2.5">
+        <div className="font-kasir mt-3 w-full bg-surface-subtle rounded-2xl text-ink p-4 space-y-3 text-left">
+          <div className="flex items-center justify-between gap-3 border-b border-line/60 pb-2.5">
             <h3 id="install-guide-title" className="text-sm font-bold text-ink">
               {isIOS
                 ? 'Cara Pasang di iPhone / iPad'
@@ -98,7 +98,7 @@ export const PWAInstallButton: React.FC = () => {
                   <strong className="text-ink">Tambahkan ke layar utama</strong>.
                 </p>
               </div>
-              <div className="pt-2 border-t border-dashed border-line">
+              <div className="pt-2 border-t border-dashed border-line/60">
                 <p className="font-bold text-ink">iPhone / iPad (Safari):</p>
                 <p className="mt-0.5">
                   Ketuk tombol <strong className="text-ink">Bagikan (Share)</strong>, geser ke

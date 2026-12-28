@@ -29,7 +29,7 @@ import {
   type TransactionRecord,
 } from '../db/indexedDb';
 import {formatDateTimeId, formatRupiah} from '../utils/format';
-import type {DisplayStylePreference} from '../utils/displayPreferences';
+import type {DisplayStylePreference, FontSizePreference} from '../utils/displayPreferences';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {useBackHandler} from '../utils/mobileBackStack';
 import {ReceiptPage} from './ReceiptPage';
@@ -37,6 +37,7 @@ import {ReceiptPage} from './ReceiptPage';
 interface HistoryPageProps {
   settings: StoreSettings;
   displayStyle?: DisplayStylePreference;
+  fontSize?: FontSizePreference;
   isDesktopView?: boolean;
   activeCashier?: ActiveCashierSession;
   dataRefreshNonce?: number;
@@ -60,27 +61,76 @@ type SortDirection = 'asc' | 'desc';
 const ID_COLLATOR = new Intl.Collator('id-ID', {sensitivity: 'base', numeric: true});
 const DESKTOP_TABLE_HEADER_HEIGHT = 44;
 
+interface HistoryRowMetric {
+  height: number;
+  rowClass: string;
+  titleClass: string;
+  metaClass: string;
+}
+
 const HISTORY_ROW_METRICS: Record<
   DisplayStylePreference,
-  {height: number; rowClass: string; titleClass: string; metaClass: string}
+  Record<FontSizePreference, HistoryRowMetric>
 > = {
   ringkas: {
-    height: 58,
-    rowClass: 'min-h-[58px] px-2.5 py-1.5',
-    titleClass: 'font-kasir-num text-[12px] font-bold text-ink break-all leading-tight',
-    metaClass: 'mt-0.5 text-[11px] text-muted truncate leading-tight',
+    normal: {
+      height: 58,
+      rowClass: 'min-h-[58px] px-2.5 py-1.5',
+      titleClass: 'font-kasir-num text-xs font-bold text-ink break-all leading-tight',
+      metaClass: 'mt-0.5 text-xs text-muted truncate leading-tight',
+    },
+    besar: {
+      height: 64,
+      rowClass: 'min-h-[64px] px-2.5 py-2',
+      titleClass: 'font-kasir-num text-xs font-bold text-ink break-all leading-tight',
+      metaClass: 'mt-0.5 text-xs text-muted truncate leading-tight',
+    },
+    sangat_besar: {
+      height: 70,
+      rowClass: 'min-h-[70px] px-2.5 py-2',
+      titleClass: 'font-kasir-num text-xs font-bold text-ink break-all leading-tight',
+      metaClass: 'mt-0.5 text-xs text-muted truncate leading-tight',
+    },
   },
   nyaman: {
-    height: 68,
-    rowClass: 'min-h-[68px] px-3 py-2',
-    titleClass: 'font-kasir-num text-[13px] font-bold text-ink break-all leading-tight',
-    metaClass: 'mt-1 text-[11px] text-muted truncate leading-tight',
+    normal: {
+      height: 68,
+      rowClass: 'min-h-[68px] px-3 py-2',
+      titleClass: 'font-kasir-num text-sm font-bold text-ink break-all leading-tight',
+      metaClass: 'mt-1 text-xs text-muted truncate leading-tight',
+    },
+    besar: {
+      height: 74,
+      rowClass: 'min-h-[74px] px-3 py-2',
+      titleClass: 'font-kasir-num text-sm font-bold text-ink break-all leading-tight',
+      metaClass: 'mt-1 text-xs text-muted truncate leading-tight',
+    },
+    sangat_besar: {
+      height: 80,
+      rowClass: 'min-h-[80px] px-3 py-2.5',
+      titleClass: 'font-kasir-num text-sm font-bold text-ink break-all leading-tight',
+      metaClass: 'mt-1 text-xs text-muted truncate leading-tight',
+    },
   },
   besar: {
-    height: 82,
-    rowClass: 'min-h-[82px] px-3.5 py-2.5',
-    titleClass: 'font-kasir-num text-sm font-bold text-ink break-all leading-tight',
-    metaClass: 'mt-1.5 text-xs text-muted truncate leading-tight',
+    normal: {
+      height: 82,
+      rowClass: 'min-h-[82px] px-3.5 py-2.5',
+      titleClass: 'font-kasir-num text-sm font-bold text-ink break-all leading-tight',
+      metaClass: 'mt-1.5 text-xs text-muted truncate leading-tight',
+    },
+    besar: {
+      height: 88,
+      rowClass: 'min-h-[88px] px-3.5 py-2.5',
+      titleClass: 'font-kasir-num text-sm font-bold text-ink break-all leading-tight',
+      metaClass: 'mt-1.5 text-xs text-muted truncate leading-tight',
+    },
+    sangat_besar: {
+      height: 94,
+      rowClass: 'min-h-[94px] px-3.5 py-3',
+      titleClass: 'font-kasir-num text-sm font-bold text-ink break-all leading-tight',
+      metaClass: 'mt-1.5 text-xs text-muted truncate leading-tight',
+    },
   },
 };
 
@@ -113,7 +163,8 @@ function paymentMethodLabel(method: PaymentMethod): string {
 
 export const HistoryPage: React.FC<HistoryPageProps> = ({
   settings,
-  displayStyle = 'nyaman',
+  displayStyle = 'ringkas',
+  fontSize = 'normal',
   isDesktopView = false,
   activeCashier,
   dataRefreshNonce = 0,
@@ -309,7 +360,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     setScrollTop(0);
   }, [searchId, dateMode, selectedDate, sortField, sortDir, isDesktopView]);
 
-  const rowMetrics = HISTORY_ROW_METRICS[displayStyle];
+  const rowMetrics = HISTORY_ROW_METRICS[displayStyle][fontSize];
   const rowHeight = rowMetrics.height;
   const activeHeaderHeight = isDesktopView ? DESKTOP_TABLE_HEADER_HEIGHT : 0;
   const totalCount = sortedTransactions.length;
@@ -421,25 +472,25 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     const isCanceled = (selectedTx.status ?? 'selesai') === 'dibatalkan';
     return (
       <div className="font-kasir animate-module-transition ui-stack">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={closeDetail}
             aria-label="Kembali"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <span
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
               isCanceled ? 'bg-danger-bg text-danger-fg' : 'bg-accent-soft text-accent'
             }`}
             aria-hidden="true"
           >
-            <ReceiptText className="w-5 h-5" />
+            <ReceiptText className="w-4 h-4" />
           </span>
           <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-ink truncate">
+            <h2 className="text-base sm:text-lg font-bold tracking-tight text-ink truncate">
               Detail Transaksi
             </h2>
             <p className="font-kasir-num text-xs text-muted truncate">
@@ -448,9 +499,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           </div>
         </div>
 
-        <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4 text-ink">
+        <div className="bg-surface rounded-2xl p-3.5 sm:p-4 space-y-3.5 text-ink">
           {isCanceled && (
-            <div className="rounded-xl bg-danger-bg border border-danger-line p-3.5 space-y-1">
+            <div className="rounded-xl bg-danger-bg p-3 space-y-1">
               <p className="text-sm font-bold text-danger-fg">Transaksi Dibatalkan</p>
               {selectedTx.canceledAt && (
                 <p className="text-xs text-danger-fg/90">
@@ -466,12 +517,12 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           )}
 
           <div>
-            <h3 className="text-xs font-bold uppercase text-muted mb-2">Daftar Item</h3>
-            <ul className="rounded-xl bg-surface-subtle border border-line divide-y divide-dashed divide-line px-3.5">
+            <h3 className="text-xs font-semibold text-muted mb-1.5">Daftar Item</h3>
+            <ul className="rounded-xl bg-surface-subtle divide-y divide-line/60 px-3">
               {selectedTx.items.map((line, index) => (
                 <li
                   key={`${line.productId}-${index}`}
-                  className="py-2.5 flex items-start justify-between gap-3 text-sm"
+                  className="py-2 flex items-start justify-between gap-3 text-sm"
                 >
                   <div className="min-w-0">
                     <p className="font-semibold text-ink">{line.namaSaatDijual}</p>
@@ -488,7 +539,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             </ul>
           </div>
 
-          <div className="rounded-xl bg-surface-subtle border border-line p-3.5 space-y-1.5 text-sm">
+          <div className="rounded-xl bg-surface-subtle p-3 space-y-1.5 text-sm">
             <div className="flex items-center justify-between text-muted">
               <span>Status</span>
               <span className={`font-bold ${isCanceled ? 'text-danger-fg' : 'text-ok-fg'}`}>
@@ -509,7 +560,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                 </span>
               </div>
             )}
-            <div className="pt-1.5 border-t border-dashed border-line flex items-center justify-between text-base font-bold text-ink">
+            <div className="pt-1.5 border-t border-line/60 flex items-center justify-between text-base font-bold text-ink">
               <span>Total</span>
               <span className="font-kasir-num text-right text-lg">
                 {formatRupiah(selectedTx.total)}
@@ -532,11 +583,11 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           </div>
 
           {!showCancelForm && (
-            <div className="pt-1 space-y-2.5">
+            <div className="pt-1 space-y-2">
               <button
                 type="button"
                 onClick={() => setReceiptTx(selectedTx)}
-                className="w-full min-h-[48px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+                className="w-full min-h-[46px] rounded-xl inline-flex items-center justify-center gap-2 bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
               >
                 <ReceiptText className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Lihat Struk</span>
@@ -549,7 +600,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                     setShowCancelForm(true);
                     setCancelError(null);
                   }}
-                  className="w-full min-h-[48px] rounded-xl bg-danger-bg text-danger-fg border border-danger-line text-sm font-bold hover:opacity-90 transition-opacity cursor-pointer"
+                  className="w-full min-h-[46px] rounded-xl bg-danger-bg text-danger-fg text-sm font-bold hover:opacity-90 transition-opacity cursor-pointer"
                 >
                   Batalkan Transaksi
                 </button>
@@ -560,7 +611,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           {!isCanceled && showCancelForm && (
             <form
               onSubmit={handleConfirmCancel}
-              className="rounded-xl bg-surface-subtle border border-danger-line p-4 space-y-3"
+              className="rounded-xl bg-surface-subtle p-3.5 space-y-3"
             >
               <div className="flex items-start gap-2.5">
                 <AlertTriangle
@@ -579,7 +630,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
               <div>
                 <label
                   htmlFor="alasan-batal"
-                  className="block text-xs font-semibold text-ink mb-1.5"
+                  className="block text-xs font-semibold text-ink mb-1"
                 >
                   Alasan Pembatalan
                 </label>
@@ -594,14 +645,14 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                   placeholder="Contoh: Salah input produk atau pembeli membatalkan pesanan"
                   maxLength={200}
                   autoFocus
-                  className="w-full rounded-xl bg-field border border-line px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent resize-y"
+                  className="w-full rounded-xl bg-field border border-line/80 px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent resize-y"
                 />
               </div>
 
               {cancelError && (
                 <p
                   role="alert"
-                  className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3 py-2 text-xs font-medium"
+                  className="rounded-xl bg-danger-bg text-danger-fg px-3 py-2 text-xs font-medium"
                 >
                   {cancelError}
                 </p>
@@ -615,7 +666,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                     setCancelError(null);
                   }}
                   disabled={isCanceling}
-                  className="flex-1 min-h-[44px] rounded-xl bg-surface text-ink border border-line text-sm font-semibold cursor-pointer"
+                  className="flex-1 min-h-[44px] rounded-xl bg-surface text-ink text-sm font-semibold hover:bg-accent-soft/45 cursor-pointer"
                 >
                   Kembali
                 </button>
@@ -647,7 +698,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           onChange={(e) => setSearchId(e.target.value)}
           placeholder="Cari nomor nota (misal: 4PQ9, 001, atau MN261222)"
           aria-label="Cari nomor transaksi"
-          className="w-full ui-btn rounded-xl bg-surface border border-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] pl-10 pr-11 py-2 text-sm text-ink placeholder:text-muted/75 focus:outline-2 focus:outline-accent transition-colors"
+          className="w-full ui-btn rounded-xl bg-surface border border-line/80 pl-10 pr-11 py-2 text-sm text-ink placeholder:text-muted/75 focus:outline-2 focus:outline-accent transition-colors"
         />
         {searchId && (
           <button
@@ -734,7 +785,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="rounded-xl flex items-center justify-between gap-3 bg-ok-bg text-ok-fg border border-ok-line px-3.5 py-2 text-xs sm:text-sm font-medium"
+          className="rounded-xl flex items-center justify-between gap-3 bg-ok-bg text-ok-fg px-3.5 py-2 text-xs sm:text-sm font-medium"
         >
           <span>{feedback}</span>
           <button
@@ -749,12 +800,12 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
       )}
 
       {transactions.length === 0 ? (
-        <section className="flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-          <div className="w-20 h-20 rounded-2xl bg-accent-soft/75 flex items-center justify-center mb-4">
+        <section className="flex flex-col items-center justify-center text-center py-12 px-5 bg-surface rounded-2xl">
+          <div className="w-18 h-18 rounded-2xl bg-accent-soft/75 flex items-center justify-center mb-3.5">
             <svg
               viewBox="0 0 64 64"
-              width="52"
-              height="52"
+              width="48"
+              height="48"
               fill="none"
               aria-hidden="true"
               className="text-accent"
@@ -774,14 +825,14 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             </svg>
           </div>
           <h2 className="text-base font-bold text-ink">Belum ada transaksi</h2>
-          <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted">
+          <p className="mt-1 max-w-xs text-sm leading-relaxed text-muted">
             Semua transaksi yang selesai di menu Kasir akan muncul di sini.
           </p>
         </section>
       ) : filteredTransactions.length === 0 ? (
-        <section className="flex flex-col items-center justify-center text-center py-12 px-6 bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+        <section className="flex flex-col items-center justify-center text-center py-10 px-5 bg-surface rounded-2xl">
           <h2 className="text-base font-bold text-ink">Transaksi tidak ditemukan</h2>
-          <p className="mt-1.5 max-w-xs text-sm text-muted">
+          <p className="mt-1 max-w-xs text-sm text-muted">
             Tidak ada transaksi yang cocok dengan filter tanggal atau nomor yang dicari.
           </p>
           <button
@@ -790,13 +841,13 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
               setSearchId('');
               setDateMode('semua');
             }}
-            className="mt-4 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line px-4 py-2 text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
+            className="mt-4 min-h-[44px] rounded-xl bg-surface-subtle text-ink px-4 py-2 text-sm font-semibold hover:bg-accent-soft/45 transition-colors cursor-pointer"
           >
             Tampilkan Semua
           </button>
         </section>
       ) : isDesktopView ? (
-        <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] overflow-hidden">
+        <div className="bg-surface rounded-2xl overflow-hidden">
           <div
             ref={scrollContainerRef}
             role="table"
@@ -808,7 +859,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             <div className={canViewCashier ? 'min-w-[1040px]' : 'min-w-[920px]'}>
               <div
                 role="rowgroup"
-                className="sticky top-0 z-10 bg-surface-subtle border-b border-line"
+                className="sticky top-0 z-10 bg-surface-subtle border-b border-line/60"
               >
                 <div
                   role="row"
@@ -816,7 +867,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                     canViewCashier
                       ? 'grid-cols-[minmax(205px,1.5fr)_minmax(155px,1.25fr)_minmax(105px,0.9fr)_minmax(105px,0.85fr)_minmax(96px,0.8fr)_minmax(120px,0.95fr)_minmax(118px,0.95fr)_104px]'
                       : 'grid-cols-[minmax(210px,1.55fr)_minmax(170px,1.35fr)_minmax(110px,0.9fr)_minmax(100px,0.85fr)_minmax(125px,1fr)_minmax(120px,1fr)_104px]'
-                  } h-[44px] items-center text-xs font-bold uppercase tracking-wider text-muted`}
+                  } h-[44px] items-center text-xs font-semibold text-muted`}
                 >
                   {(
                     [
@@ -867,7 +918,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                 </div>
               </div>
 
-              <div role="rowgroup" className="divide-y divide-line">
+              <div role="rowgroup" className="divide-y divide-line/60">
                 <div ref={topSpacerRef} aria-hidden="true" />
                 {visibleTransactions.map((tx, offset) => {
                   const rowIndex = startIndex + offset;
@@ -944,12 +995,12 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
 
                       <div role="cell" className="px-3 min-w-0 flex items-center">
                         {isCanceled ? (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-danger-bg border border-danger-line px-2 py-0.5 text-xs font-bold text-danger-fg whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-danger-bg px-2 py-0.5 text-xs font-bold text-danger-fg whitespace-nowrap">
                             <XCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                             <span>Dibatalkan</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-ok-bg border border-ok-line px-2 py-0.5 text-xs font-bold text-ok-fg whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-ok-bg px-2 py-0.5 text-xs font-bold text-ok-fg whitespace-nowrap">
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                             <span>Selesai</span>
                           </span>
@@ -991,14 +1042,14 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           </div>
         </div>
       ) : (
-        <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] overflow-hidden">
+        <div className="bg-surface rounded-2xl overflow-hidden">
           <div
             ref={scrollContainerRef}
             onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
             className="h-[calc(100dvh-16rem)] min-h-[360px] overflow-y-auto overscroll-contain"
           >
             <div ref={topSpacerRef} aria-hidden="true" />
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-line/60">
               {visibleTransactions.map((tx) => {
                 const isCanceled = (tx.status ?? 'selesai') === 'dibatalkan';
                 const totalItems = tx.items.reduce((sum, item) => sum + item.qty, 0);
@@ -1008,7 +1059,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                     <button
                       type="button"
                       onClick={() => openDetail(tx)}
-                      className={`w-full ${rowMetrics.rowClass} flex items-center justify-between gap-3 text-left hover:bg-surface-subtle/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent`}
+                      className={`w-full ${rowMetrics.rowClass} flex items-center justify-between gap-2.5 text-left hover:bg-surface-subtle/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent`}
                     >
                       <div className="min-w-0 flex-1">
                         <p className={rowMetrics.titleClass}>
@@ -1027,9 +1078,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span
-                          className={`font-kasir-num text-right text-[15px] font-bold whitespace-nowrap ${
+                          className={`font-kasir-num text-right text-sm sm:text-base font-bold whitespace-nowrap ${
                             isCanceled ? 'line-through text-muted' : 'text-ink'
                           }`}
                         >
@@ -1053,7 +1104,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             type="button"
             onClick={() => void handleLoadOlder()}
             disabled={isLoadingOlder}
-            className="min-h-[44px] px-4 rounded-xl border border-line bg-surface text-xs sm:text-sm font-semibold text-muted hover:text-ink hover:border-accent/45 disabled:opacity-55 transition-colors cursor-pointer"
+            className="min-h-[44px] px-4 rounded-xl bg-surface text-xs sm:text-sm font-semibold text-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-55 transition-colors cursor-pointer"
           >
             {isLoadingOlder
               ? 'Memuat transaksi lama...'

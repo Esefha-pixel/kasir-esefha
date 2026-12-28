@@ -138,10 +138,10 @@ interface CompactDialogProps {
 }
 
 const ICON_TONE_MAP: Record<NonNullable<CompactDialogProps['iconTone']>, string> = {
-  default: 'bg-accent-soft text-accent border-accent/15',
-  danger: 'bg-danger-bg text-danger-fg border-danger-line',
-  warn: 'bg-warn-bg text-warn-fg border-warn-line',
-  ok: 'bg-ok-bg text-ok-fg border-ok-line',
+  default: 'bg-accent-soft text-accent',
+  danger: 'bg-danger-bg text-danger-fg',
+  warn: 'bg-warn-bg text-warn-fg',
+  ok: 'bg-ok-bg text-ok-fg',
 };
 
 /**
@@ -199,7 +199,7 @@ export const CompactDialog: React.FC<CompactDialogProps> = ({
           isShortViewport
             ? 'max-h-[calc(var(--app-vv-height,100dvh)-0.5rem)]'
             : 'max-h-[calc(var(--app-vv-height,100dvh)-1rem)] sm:max-h-[min(90dvh,calc(var(--app-vv-height,100dvh)-2rem))]'
-        } flex flex-col overflow-hidden rounded-t-3xl rounded-b-none sm:rounded-2xl bg-surface border-t sm:border border-line text-ink shadow-[0_-12px_32px_rgba(15,23,42,0.22)] sm:shadow-[0_24px_48px_-12px_rgba(15,23,42,0.3)] animate-bottom-sheet sm:animate-pop-in`}
+        } flex flex-col overflow-hidden rounded-t-3xl rounded-b-none sm:rounded-2xl bg-surface sm:border sm:border-line/70 text-ink shadow-[0_-12px_32px_rgba(15,23,42,0.2)] sm:shadow-[0_24px_48px_-12px_rgba(15,23,42,0.28)] animate-bottom-sheet sm:animate-pop-in`}
       >
         <div
           className={`sm:hidden flex justify-center shrink-0 ${
@@ -207,18 +207,18 @@ export const CompactDialog: React.FC<CompactDialogProps> = ({
           }`}
           aria-hidden="true"
         >
-          <span className="w-10 h-1.5 rounded-full bg-line" />
+          <span className="w-9 h-1 rounded-full bg-line" />
         </div>
 
         <div
-          className={`shrink-0 flex items-start justify-between gap-3 px-5 border-b border-line/80 ${
-            isShortViewport ? 'pt-2 pb-2.5 sm:pt-3.5 sm:pb-3' : 'pt-3 sm:pt-5 pb-3.5'
+          className={`shrink-0 flex items-start justify-between gap-2.5 px-4 border-b border-line/60 ${
+            isShortViewport ? 'pt-2 pb-2.5 sm:pt-3 sm:pb-2.5' : 'pt-2.5 sm:pt-4 pb-3'
           }`}
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             {icon && (
               <span
-                className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${ICON_TONE_MAP[iconTone]}`}
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${ICON_TONE_MAP[iconTone]}`}
                 aria-hidden="true"
               >
                 {icon}
@@ -249,10 +249,10 @@ export const CompactDialog: React.FC<CompactDialogProps> = ({
 
         <div
           ref={scrollBodyRef}
-          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 ${
-            isShortViewport ? 'py-3 space-y-3' : 'py-4 space-y-4'
+          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 ${
+            isShortViewport ? 'py-2.5 space-y-2.5' : 'py-3.5 space-y-3'
           } ${
-            footer ? '' : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5'
+            footer ? '' : 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4'
           }`}
         >
           {children}
@@ -260,10 +260,10 @@ export const CompactDialog: React.FC<CompactDialogProps> = ({
 
         {footer && (
           <div
-            className={`shrink-0 border-t border-line bg-surface px-5 ${
+            className={`shrink-0 border-t border-line/60 bg-surface px-4 ${
               isShortViewport
-                ? 'py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))]'
-                : 'py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-4'
+                ? 'py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]'
+                : 'py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-3.5'
             }`}
           >
             {footer}
@@ -345,12 +345,12 @@ export const AdaptivePanel: React.FC<AdaptivePanelProps> = ({
         aria-label={ariaLabel ?? title}
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => e.stopPropagation()}
-        className={`font-kasir fixed left-0 right-0 top-[var(--app-vv-offset-top,0px)] h-[var(--app-vv-height,100dvh)] min-[1024px]:top-0 min-[1024px]:h-dvh z-[70] bg-canvas text-ink flex flex-col overflow-hidden min-[1024px]:left-auto min-[1024px]:right-0 min-[1024px]:w-full ${widthClass} min-[1024px]:border-l min-[1024px]:border-line min-[1024px]:shadow-[-18px_0_44px_-12px_rgba(15,23,42,0.24)] animate-module-transition min-[1024px]:animate-drawer-right`}
+        className={`font-kasir fixed left-0 right-0 top-[var(--app-vv-offset-top,0px)] h-[var(--app-vv-height,100dvh)] min-[1024px]:top-0 min-[1024px]:h-dvh z-[70] bg-canvas text-ink flex flex-col overflow-hidden min-[1024px]:left-auto min-[1024px]:right-0 min-[1024px]:w-full ${widthClass} min-[1024px]:border-l min-[1024px]:border-line/70 min-[1024px]:shadow-[-18px_0_44px_-12px_rgba(15,23,42,0.22)] animate-module-transition min-[1024px]:animate-drawer-right`}
       >
         {!hideHeader && (
           <div
-            className={`shrink-0 bg-surface border-b border-line px-4 min-[1024px]:px-6 ${
-              isShortViewport ? 'py-2 min-[1024px]:py-3' : 'py-2.5 min-[1024px]:py-3.5'
+            className={`shrink-0 bg-surface border-b border-line/60 px-3.5 min-[1024px]:px-5 ${
+              isShortViewport ? 'py-2 min-[1024px]:py-2.5' : 'py-2.5 min-[1024px]:py-3'
             }`}
           >
             <div className="w-full max-w-3xl mx-auto min-[1024px]:max-w-none flex items-center justify-between gap-2.5">
@@ -366,7 +366,7 @@ export const AdaptivePanel: React.FC<AdaptivePanelProps> = ({
                 </button>
                 {icon && (
                   <span
-                    className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${ICON_TONE_MAP[iconTone]}`}
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${ICON_TONE_MAP[iconTone]}`}
                     aria-hidden="true"
                   >
                     {icon}
@@ -401,12 +401,12 @@ export const AdaptivePanel: React.FC<AdaptivePanelProps> = ({
 
         <div
           ref={scrollBodyRef}
-          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 min-[1024px]:px-6 ${
-            isShortViewport ? 'py-3' : 'py-4 min-[1024px]:py-5'
+          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 min-[1024px]:px-5 ${
+            isShortViewport ? 'py-2.5' : 'py-3 min-[1024px]:py-4'
           } ${
             footer
-              ? 'pb-5'
-              : 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] min-[1024px]:pb-10'
+              ? 'pb-4'
+              : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] min-[1024px]:pb-8'
           }`}
         >
           <div className="w-full max-w-3xl mx-auto min-[1024px]:max-w-none ui-stack">
@@ -416,10 +416,10 @@ export const AdaptivePanel: React.FC<AdaptivePanelProps> = ({
 
         {footer && (
           <div
-            className={`shrink-0 border-t border-line bg-surface px-4 min-[1024px]:px-6 ${
+            className={`shrink-0 border-t border-line/60 bg-surface px-3.5 min-[1024px]:px-5 ${
               isShortViewport
-                ? 'py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))]'
-                : 'py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] min-[1024px]:py-4'
+                ? 'py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]'
+                : 'py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] min-[1024px]:py-3.5'
             }`}
           >
             <div className="w-full max-w-3xl mx-auto min-[1024px]:max-w-none">

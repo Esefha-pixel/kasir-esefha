@@ -136,14 +136,14 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       <div className="flex items-center justify-between gap-3 pb-1">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
             aria-label="Kembali ke Pengaturan"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink shrink-0"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface-subtle text-ink hover:bg-surface transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -158,15 +158,15 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className="lg:col-span-7 space-y-3.5">
           {/* Logo */}
-          <section className="bg-surface border border-line rounded-xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-            <div className="px-5 py-4 border-b border-line flex items-center gap-2">
+          <section className="bg-surface rounded-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-line/60 flex items-center gap-2">
               <ImageIcon className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-bold uppercase tracking-wide text-ink">Logo Struk</h3>
+              <h3 className="text-sm font-bold text-ink">Logo Struk</h3>
             </div>
-            <div className="p-5 space-y-4">
+            <div className="p-4 space-y-3.5">
               <ToggleRow
                 id="receipt-show-logo"
                 label="Tampilkan logo usaha"
@@ -175,9 +175,9 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
                 onChange={(val) => updateSettings({showLogo: val})}
               />
 
-              <div className="border-t border-line pt-3.5 space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wide text-muted">Ukuran logo</p>
-                <div className="grid grid-cols-2 gap-2">
+              <div className="border-t border-line/60 pt-3 space-y-2">
+                <p className="text-xs font-semibold text-muted">Ukuran logo</p>
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-subtle p-1">
                   {(
                     [
                       {key: 'kecil', label: 'Kecil'},
@@ -192,10 +192,10 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
                         disabled={!receiptSettings.showLogo}
                         aria-pressed={isSelected}
                         onClick={() => updateSettings({logoSize: option.key})}
-                        className={`min-h-[44px] rounded-2xl px-3 py-2 text-xs font-bold border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                        className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                           isSelected
-                            ? 'bg-accent text-accent-fg border-accent'
-                            : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                            ? 'bg-surface text-ink shadow-xs'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         {option.label}
@@ -208,12 +208,12 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
           </section>
 
           {/* Kop Struk */}
-          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-line flex items-center gap-2">
+          <section className="bg-surface rounded-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-line/60 flex items-center gap-2">
               <Store className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-bold uppercase tracking-wide text-ink">Kop Struk</h3>
+              <h3 className="text-sm font-bold text-ink">Kop Struk</h3>
             </div>
-            <div className="p-5 divide-y divide-line">
+            <div className="px-4 py-1.5 divide-y divide-line/60">
               <ToggleRow
                 id="receipt-show-store-name"
                 label="Tampilkan nama usaha"
@@ -236,12 +236,12 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
           </section>
 
           {/* Info Transaksi */}
-          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-line flex items-center gap-2">
+          <section className="bg-surface rounded-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-line/60 flex items-center gap-2">
               <Eye className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-bold uppercase tracking-wide text-ink">Info Transaksi</h3>
+              <h3 className="text-sm font-bold text-ink">Info Transaksi</h3>
             </div>
-            <div className="p-5 divide-y divide-line">
+            <div className="px-4 py-1.5 divide-y divide-line/60">
               <ToggleRow
                 id="receipt-show-trx-number"
                 label="Tampilkan nomor transaksi"
@@ -265,17 +265,17 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
           </section>
 
           {/* Kertas & Huruf */}
-          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-line flex items-center gap-2">
+          <section className="bg-surface rounded-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-line/60 flex items-center gap-2">
               <Printer className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-              <h3 className="text-sm font-bold uppercase tracking-wide text-ink">
+              <h3 className="text-sm font-bold text-ink">
                 Kertas &amp; Ukuran Huruf
               </h3>
             </div>
-            <div className="p-5 space-y-4">
+            <div className="p-4 space-y-3.5">
               <div className="space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wide text-muted">Lebar kertas</p>
-                <div className="grid grid-cols-2 gap-2">
+                <p className="text-xs font-semibold text-muted">Lebar kertas</p>
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-subtle p-1">
                   {(
                     [
                       {key: '58mm', label: '58 mm (Kecil)'},
@@ -289,10 +289,10 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
                         type="button"
                         aria-pressed={isSelected}
                         onClick={() => updateSettings({paperWidth: option.key})}
-                        className={`min-h-[44px] rounded-2xl px-3 py-2 text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                        className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                           isSelected
-                            ? 'bg-accent text-accent-fg border-accent'
-                            : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                            ? 'bg-surface text-ink shadow-xs'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         {option.label}
@@ -302,12 +302,12 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
                 </div>
               </div>
 
-              <div className="border-t border-line pt-3.5 space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wide text-muted flex items-center gap-1.5">
+              <div className="border-t border-line/60 pt-3 space-y-2">
+                <p className="text-xs font-semibold text-muted flex items-center gap-1.5">
                   <Type className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Ukuran huruf struk</span>
                 </p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-subtle p-1">
                   {(
                     [
                       {key: 'normal', label: 'Normal'},
@@ -321,10 +321,10 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
                         type="button"
                         aria-pressed={isSelected}
                         onClick={() => updateSettings({fontSize: option.key})}
-                        className={`min-h-[44px] rounded-2xl px-3 py-2 text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                        className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                           isSelected
-                            ? 'bg-accent text-accent-fg border-accent'
-                            : 'bg-surface-subtle text-ink border-line hover:border-ink/40'
+                            ? 'bg-surface text-ink shadow-xs'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         {option.label}
@@ -337,17 +337,17 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
           </section>
 
           {/* Kaki Struk */}
-          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-line">
-              <h3 className="text-sm font-bold uppercase tracking-wide text-ink">Kaki Struk</h3>
+          <section className="bg-surface rounded-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-line/60">
+              <h3 className="text-sm font-bold text-ink">Kaki Struk</h3>
             </div>
-            <div className="p-5 space-y-4">
+            <div className="p-4 space-y-3.5">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <label htmlFor="receipt-footer-note" className="text-xs font-bold text-ink">
                     Catatan kaki bebas
                   </label>
-                  <span className="font-kasir-num text-[11px] text-muted">
+                  <span className="font-kasir-num text-xs text-muted">
                     {receiptSettings.footerNote.length}/{MAX_RECEIPT_FOOTER_LENGTH}
                   </span>
                 </div>
@@ -362,11 +362,11 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
                     })
                   }
                   placeholder="Contoh: Terima kasih atau info rekening BCA 1234567890"
-                  className="w-full rounded-2xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent resize-y"
+                  className="w-full rounded-xl bg-field border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:outline-2 focus:outline-accent resize-y"
                 />
               </div>
 
-              <div className="border-t border-line pt-2">
+              <div className="border-t border-line/60 pt-2">
                 <ToggleRow
                   id="receipt-show-brand"
                   label={
@@ -391,7 +391,7 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
             <button
               type="button"
               onClick={handleResetDefaults}
-              className="w-full min-h-[48px] rounded-2xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink border border-line px-4 py-2.5 text-sm font-bold hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              className="w-full min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 bg-surface-subtle text-ink px-4 py-2 text-sm font-bold hover:bg-surface transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Kembalikan ke bawaan</span>
@@ -401,7 +401,7 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
               <p
                 role="status"
                 aria-live="polite"
-                className="rounded-2xl px-3.5 py-2.5 text-xs font-semibold border bg-ok-bg text-ok-fg border-ok-line text-center"
+                className="rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-ok-bg text-ok-fg text-center"
               >
                 Tampilan struk dikembalikan ke pengaturan bawaan.
               </p>
@@ -411,22 +411,22 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
 
         {/* Live Sample Preview on same page */}
         <aside className="lg:col-span-5 lg:sticky lg:top-4 space-y-3">
-          <section className="bg-surface border border-line rounded-3xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
+          <section className="bg-surface rounded-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-line/60 flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold uppercase tracking-wide text-ink">
+                <h3 className="text-sm font-bold text-ink">
                   Pratinjau Struk
                 </h3>
                 <p className="mt-0.5 text-xs text-muted">
                   Berubah langsung memakai data contoh ({receiptSettings.paperWidth}).
                 </p>
               </div>
-              <span className="font-kasir-num text-xs font-bold px-2.5 py-1 rounded-xl bg-surface-subtle border border-line text-ink">
+              <span className="font-kasir-num text-xs font-bold px-2.5 py-1 rounded-lg bg-surface-subtle text-ink">
                 {receiptSettings.paperWidth}
               </span>
             </div>
 
-            <div className="p-4 sm:p-5 bg-surface-subtle/60">
+            <div className="p-3.5 sm:p-4 bg-surface-subtle/60">
               <ReceiptPaperPreview
                 transaction={sampleTransaction}
                 settings={settings}

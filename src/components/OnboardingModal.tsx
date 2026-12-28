@@ -130,16 +130,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             onClick={onSkip}
             disabled={isSaving}
             aria-label="Lewati pengaturan awal"
-            className="min-h-[44px] px-3 rounded-xl bg-surface border border-line inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink hover:border-ink/40 cursor-pointer shrink-0"
+            className="min-h-[44px] px-3 rounded-xl bg-surface-subtle inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink hover:bg-surface cursor-pointer shrink-0"
           >
             <span>Lewati</span>
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] overflow-hidden">
+        <div className="bg-surface rounded-2xl overflow-hidden">
           {step === 'profil' ? (
-            <form onSubmit={handleNextStep} className="p-5 space-y-4">
+            <form onSubmit={handleNextStep} className="p-4 space-y-3.5">
               {/* Nama Usaha */}
               <div>
                 <label htmlFor="onb-nama-usaha" className="block text-sm font-semibold text-ink mb-1.5">
@@ -172,10 +172,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         role="radio"
                         aria-checked={isSelected}
                         onClick={() => setJenisUsaha(opt.id)}
-                        className={`min-h-[44px] rounded-xl px-3 py-2.5 text-left border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                        className={`min-h-[44px] rounded-xl px-3 py-2 text-left transition-colors cursor-pointer flex items-start justify-between gap-2 ${
                           isSelected
-                            ? 'bg-accent-soft/60 border-accent text-ink'
-                            : 'bg-surface-subtle border-line text-ink hover:border-ink/40'
+                            ? 'bg-accent-soft text-accent-soft-fg'
+                            : 'bg-surface-subtle text-ink hover:bg-surface'
                         }`}
                       >
                         <div className="min-w-0">
@@ -184,8 +184,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           </p>
                         </div>
                         <span
-                          className={`w-4 h-4 rounded-full border shrink-0 mt-0.5 flex items-center justify-center ${
-                            isSelected ? 'bg-accent border-accent' : 'bg-surface border-line'
+                          className={`w-4 h-4 rounded-full shrink-0 mt-0.5 flex items-center justify-center ${
+                            isSelected ? 'bg-accent' : 'bg-surface ring-1 ring-line/70'
                           }`}
                           aria-hidden="true"
                         >
@@ -195,7 +195,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     );
                   })}
                 </div>
-                <p className="mt-1.5 text-[11px] text-muted leading-relaxed">
+                <p className="mt-1.5 text-xs text-muted leading-relaxed">
                   Membantu kami menyiapkan fitur yang paling pas untuk jenis usaha Anda (bisa diubah kapan saja di Pengaturan).
                 </p>
               </div>
@@ -221,7 +221,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     className="w-full min-h-[44px] rounded-xl bg-field border border-line pl-10 pr-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-2 focus:outline-accent font-kasir-num"
                   />
                 </div>
-                <p className="mt-1 text-[11px] text-muted">
+                <p className="mt-1 text-xs text-muted">
                   Tercetak di struk dan nota WhatsApp pelanggan.
                 </p>
               </div>
@@ -254,7 +254,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   Logo Usaha <span className="font-normal text-muted">(opsional)</span>
                 </span>
                 <div className="flex items-center gap-3">
-                  <div className="w-14 h-14 rounded-xl bg-surface-subtle border border-line flex items-center justify-center overflow-hidden shrink-0">
+                  <div className="w-14 h-14 rounded-xl bg-surface-subtle flex items-center justify-center overflow-hidden shrink-0">
                     {logoDataUrl ? (
                       <img
                         src={logoDataUrl}
@@ -280,7 +280,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="min-h-[42px] rounded-xl inline-flex items-center gap-1.5 bg-surface-subtle border border-line text-ink px-3.5 py-2 text-xs sm:text-sm font-semibold hover:border-accent/50 cursor-pointer"
+                      className="min-h-[42px] rounded-xl inline-flex items-center gap-1.5 bg-surface-subtle text-ink px-3.5 py-2 text-xs sm:text-sm font-semibold hover:text-accent cursor-pointer"
                     >
                       <ImagePlus className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>{logoDataUrl ? 'Ganti Logo' : 'Pilih Logo'}</span>
@@ -290,7 +290,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setPendingLogoSrc(logoDataUrl)}
-                          className="min-h-[42px] rounded-xl inline-flex items-center gap-1 bg-surface-subtle border border-line text-ink px-3 py-2 text-xs font-semibold hover:border-accent/50 cursor-pointer"
+                          className="min-h-[42px] rounded-xl inline-flex items-center gap-1 bg-surface-subtle text-ink px-3 py-2 text-xs font-semibold hover:text-accent cursor-pointer"
                         >
                           <Move className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Atur</span>
@@ -298,7 +298,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setLogoDataUrl(null)}
-                          className="min-h-[42px] rounded-xl inline-flex items-center gap-1 bg-danger-bg border border-danger-line text-danger-fg px-3 py-2 text-xs font-semibold cursor-pointer"
+                          className="min-h-[42px] rounded-xl inline-flex items-center gap-1 bg-danger-bg text-danger-fg px-3 py-2 text-xs font-semibold hover:opacity-90 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Hapus</span>
@@ -308,7 +308,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   </div>
                 </div>
                 {isFreeTier && (
-                  <p className="mt-1.5 text-[11px] text-muted leading-relaxed">
+                  <p className="mt-1.5 text-xs text-muted leading-relaxed">
                     Catatan: pada Akun Gratis, struk tetap menampilkan watermark &ldquo;Dicetak dengan MejaNota&rdquo;. Upgrade ke Akun Reguler/Bisnis untuk menghapus watermark dan menampilkan logo sendiri di struk.
                   </p>
                 )}
@@ -331,10 +331,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         type="button"
                         onClick={() => void onSelectTheme(theme.id)}
                         aria-pressed={isSelected}
-                        className={`min-h-[44px] rounded-xl flex items-center gap-2 px-2.5 py-2 text-left border transition-colors cursor-pointer ${
+                        className={`min-h-[44px] rounded-xl flex items-center gap-2 px-2.5 py-2 text-left transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-accent-soft border-accent text-accent-soft-fg font-bold'
-                            : 'bg-surface-subtle border-line text-ink hover:border-ink/40 font-medium'
+                            ? 'bg-accent-soft text-accent-soft-fg font-bold'
+                            : 'bg-surface-subtle text-ink hover:bg-surface font-medium'
                         }`}
                       >
                         <span
@@ -355,22 +355,22 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   type="button"
                   onClick={onSkip}
                   disabled={isSaving}
-                  className="flex-1 min-h-[46px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 cursor-pointer"
+                  className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink text-sm font-semibold hover:bg-surface cursor-pointer"
                 >
                   Lewati
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="flex-1 min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+                  className="flex-1 min-h-[44px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   {isSaving ? 'Menyimpan...' : 'Lanjut'}
                 </button>
               </div>
             </form>
           ) : (
-            <div className="p-5 sm:p-6 space-y-5 text-center">
-              <div className="w-16 h-16 mx-auto rounded-xl bg-surface-subtle border border-line flex items-center justify-center overflow-hidden">
+            <div className="p-5 space-y-4 text-center">
+              <div className="w-16 h-16 mx-auto rounded-xl bg-surface-subtle flex items-center justify-center overflow-hidden">
                 {logoDataUrl ? (
                   <img
                     src={logoDataUrl}
@@ -407,7 +407,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <button
                   type="button"
                   onClick={onSkip}
-                  className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 cursor-pointer"
+                  className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-ink text-sm font-semibold hover:bg-surface cursor-pointer"
                 >
                   Masuk ke Kasir
                 </button>

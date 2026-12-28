@@ -238,7 +238,7 @@ export const LogoCropModal: React.FC<LogoCropModalProps> = ({
               </div>
             )}
           </div>
-          <p className="text-[11px] text-muted text-center leading-relaxed">
+          <p className="text-xs text-muted text-center leading-relaxed">
             Garis putus-putus menandakan area logo bulat di Pengaturan.
           </p>
         </div>
@@ -257,7 +257,7 @@ export const LogoCropModal: React.FC<LogoCropModalProps> = ({
               onClick={() => applyZoom(zoom - ZOOM_BUTTON_STEP)}
               disabled={isBusy || !imgSize || zoom <= LOGO_ZOOM_MIN}
               aria-label="Perkecil logo"
-              className="min-h-[38px] min-w-[38px] rounded-xl border border-line bg-surface-subtle text-ink flex items-center justify-center hover:border-accent/50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed shrink-0"
+              className="min-h-[38px] min-w-[38px] rounded-xl bg-surface-subtle text-ink flex items-center justify-center hover:text-accent disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed shrink-0"
             >
               <ZoomOut className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -277,7 +277,7 @@ export const LogoCropModal: React.FC<LogoCropModalProps> = ({
               onClick={() => applyZoom(zoom + ZOOM_BUTTON_STEP)}
               disabled={isBusy || !imgSize || zoom >= LOGO_ZOOM_MAX}
               aria-label="Perbesar logo"
-              className="min-h-[38px] min-w-[38px] rounded-xl border border-line bg-surface-subtle text-ink flex items-center justify-center hover:border-accent/50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed shrink-0"
+              className="min-h-[38px] min-w-[38px] rounded-xl bg-surface-subtle text-ink flex items-center justify-center hover:text-accent disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed shrink-0"
             >
               <ZoomIn className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -285,19 +285,19 @@ export const LogoCropModal: React.FC<LogoCropModalProps> = ({
         </div>
 
         {/* Pratinjau mini bulat & kotak */}
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-subtle border border-line px-3 py-2.5">
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-subtle px-3 py-2.5">
           <div className="flex items-center gap-3">
             <div className="flex flex-col items-center gap-1">
-              <div className="w-11 h-11 rounded-full bg-surface border border-line overflow-hidden flex items-center justify-center p-0.5">
+              <div className="w-11 h-11 rounded-full bg-surface ring-1 ring-line/60 overflow-hidden flex items-center justify-center p-0.5">
                 <canvas ref={circlePreviewRef} className="w-full h-full block" />
               </div>
-              <span className="text-[10px] font-medium text-muted">Bulat</span>
+              <span className="text-xs font-medium text-muted">Bulat</span>
             </div>
             <div className="flex flex-col items-center gap-1">
-              <div className="w-11 h-11 rounded-xl bg-surface border border-line overflow-hidden flex items-center justify-center p-0.5">
+              <div className="w-11 h-11 rounded-xl bg-surface ring-1 ring-line/60 overflow-hidden flex items-center justify-center p-0.5">
                 <canvas ref={squarePreviewRef} className="w-full h-full block" />
               </div>
-              <span className="text-[10px] font-medium text-muted">Kotak</span>
+              <span className="text-xs font-medium text-muted">Kotak</span>
             </div>
           </div>
 
@@ -305,7 +305,7 @@ export const LogoCropModal: React.FC<LogoCropModalProps> = ({
             type="button"
             onClick={handleReset}
             disabled={isBusy || !imgSize}
-            className="min-h-[38px] rounded-xl inline-flex items-center gap-1.5 border border-line bg-surface text-ink px-3 text-xs font-semibold hover:border-accent/50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed shrink-0"
+            className="min-h-[38px] rounded-xl inline-flex items-center gap-1.5 bg-surface text-ink px-3 text-xs font-semibold hover:text-accent disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed shrink-0"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Pusatkan</span>
@@ -324,7 +324,7 @@ export const LogoCropModal: React.FC<LogoCropModalProps> = ({
             type="button"
             onClick={onCancel}
             disabled={isBusy}
-            className="min-h-[42px] rounded-xl border border-line bg-surface text-ink px-4 text-xs sm:text-sm font-semibold hover:bg-surface-subtle disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            className="min-h-[42px] rounded-xl bg-surface-subtle text-ink px-4 text-xs sm:text-sm font-semibold hover:bg-surface disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
             Batal
           </button>

@@ -2496,6 +2496,12 @@ export default function App() {
     );
   }
 
+  const effectiveFontSize = isFontSizeManual
+    ? fontSize
+    : displayStyle === 'besar'
+      ? 'besar'
+      : 'normal';
+
   return (
     <div className="font-kasir min-h-dvh flex flex-col min-[1024px]:flex-row bg-canvas text-ink">
       <aside
@@ -2505,13 +2511,13 @@ export default function App() {
         }`}
       >
         <div
-          className={`h-[68px] border-b border-line flex items-center shrink-0 ${
+          className={`h-[64px] border-b border-line/60 flex items-center shrink-0 ${
             isSidebarCollapsed ? 'justify-center px-2' : 'px-4 gap-2.5'
           }`}
         >
           {isSidebarCollapsed ? (
             <div
-              className="w-10 h-10 rounded-xl bg-header-chip border border-header-chip-line text-accent flex items-center justify-center shrink-0 font-extrabold text-base select-none"
+              className="w-9 h-9 rounded-xl bg-header-chip text-accent flex items-center justify-center shrink-0 font-extrabold text-base select-none"
               aria-hidden="true"
             >
               M
@@ -2564,7 +2570,7 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-2.5 border-t border-line shrink-0 space-y-2">
+        <div className="p-2.5 border-t border-line/60 shrink-0 space-y-1.5">
           <button
             type="button"
             onClick={toggleSidebarCollapsed}
@@ -2587,7 +2593,7 @@ export default function App() {
             )}
           </button>
           {!isSidebarCollapsed && (
-            <p className="px-3.5 pb-1 text-[11px] text-muted truncate">
+            <p className="px-3.5 pb-1 text-xs text-muted truncate">
               MejaNota &middot; Esefha Labs
             </p>
           )}
@@ -2596,10 +2602,10 @@ export default function App() {
 
       <div className="flex-1 min-w-0 flex flex-col min-h-dvh">
       <header
-        className={`relative border-b shadow-[0_1px_2px_rgba(23,43,77,0.03)] transition-colors duration-150 overflow-hidden ${
+        className={`relative border-b transition-colors duration-150 overflow-hidden ${
           hasCustomHeaderBanner
             ? 'border-black/20 text-white bg-neutral-900'
-            : 'bg-header text-header-fg border-header-line'
+            : 'bg-header text-header-fg border-header-line/70'
         }`}
       >
         {hasCustomHeaderBanner && settings.headerBannerDataUrl && (
@@ -2618,13 +2624,13 @@ export default function App() {
         )}
 
         <div
-          className={`relative z-10 ${containerWidthClass} mx-auto px-3 sm:px-5 h-14 sm:h-[58px] flex items-center justify-between gap-2`}
+          className={`relative z-10 ${containerWidthClass} mx-auto px-3 sm:px-5 h-14 sm:h-[56px] flex items-center justify-between gap-2`}
         >
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div
-              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center overflow-hidden shrink-0 ${
+              className={`w-9 h-9 rounded-xl flex items-center justify-center overflow-hidden shrink-0 ${
                 settings.logoDataUrl
-                  ? 'bg-surface border border-line p-1 shadow-[0_1px_2px_rgba(23,43,77,0.05)]'
+                  ? 'bg-surface p-1'
                   : hasCustomHeaderBanner
                     ? 'bg-white/15 text-white'
                     : 'bg-header-chip text-accent'
@@ -2638,12 +2644,12 @@ export default function App() {
                   className="w-full h-full object-contain"
                 />
               ) : (
-                <Store className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true" />
+                <Store className="w-5 h-5 sm:w-5 sm:h-5" aria-hidden="true" />
               )}
             </div>
             <div className="min-w-0 flex-1">
               <h1
-                className={`text-[15px] sm:text-[17px] font-bold tracking-tight truncate leading-tight ${
+                className={`text-base font-bold tracking-tight truncate leading-tight ${
                   hasCustomHeaderBanner ? 'text-white' : 'text-header-fg'
                 }`}
               >
@@ -2651,7 +2657,7 @@ export default function App() {
               </h1>
               {(firebaseUser || isFreeMode) && (
                 <p
-                  className={`text-[11px] font-semibold truncate ${
+                  className={`text-xs font-medium truncate ${
                     hasCustomHeaderBanner ? 'text-white/85' : 'text-muted'
                   }`}
                 >
@@ -2782,7 +2788,7 @@ export default function App() {
         className={`flex-1 w-full ${containerWidthClass} mx-auto px-3 sm:px-5 ui-stack ${
           activeTab === 'kasir'
             ? 'pt-2 pb-20 min-[1024px]:pt-4 min-[1024px]:pb-5'
-            : 'pt-3.5 pb-24 min-[1024px]:pt-5 min-[1024px]:pb-24'
+            : 'pt-2.5 pb-20 min-[1024px]:pt-4 min-[1024px]:pb-6'
         }`}
       >
         {needRefresh && (
@@ -2794,7 +2800,7 @@ export default function App() {
         )}
 
         {!isOnline && (
-          <p className="rounded-xl text-xs font-medium text-warn-fg bg-warn-bg border border-warn-line px-3.5 py-2.5">
+          <p className="rounded-xl text-xs font-medium text-warn-fg bg-warn-bg px-3.5 py-2.5">
             Mode offline aktif. Semua transaksi tetap berjalan dan tersimpan di perangkatmu.
           </p>
         )}
@@ -2803,10 +2809,10 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="rounded-2xl bg-accent-soft/45 border border-accent/25 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="rounded-2xl bg-accent-soft/45 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
           >
             <div className="flex items-start gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-surface border border-accent/20 text-accent flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-8 h-8 rounded-xl bg-surface text-accent flex items-center justify-center shrink-0 mt-0.5">
                 <Cloud className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0 space-y-0.5">
@@ -2978,13 +2984,7 @@ export default function App() {
               dataRefreshNonce={dataRefreshNonce}
               settings={settings}
               displayStyle={displayStyle}
-              fontSize={
-                isFontSizeManual
-                  ? fontSize
-                  : displayStyle === 'besar'
-                    ? 'besar'
-                    : 'normal'
-              }
+              fontSize={effectiveFontSize}
               onGoToProducts={() => setActiveTab('produk')}
               onTransactionStateChange={handleTransactionStateChange}
               onCartSummaryChange={handleCartSummaryChange}
@@ -2998,12 +2998,13 @@ export default function App() {
           </div>
 
           {activeTab !== 'kasir' && (
-          <div key={activeTab} className="flex-1 pb-24 min-[1024px]:pb-0 animate-module-transition">
+          <div key={activeTab} className="flex-1 min-w-0 animate-module-transition">
             {activeTab === 'beranda' && (
               <BerandaPage
                 key={`beranda-${cloudSyncRevision}`}
                 settings={settings}
                 displayStyle={displayStyle}
+                fontSize={effectiveFontSize}
                 activeCashier={activeCashier}
                 isBusinessTier={canAccessInsight}
                 hasCloudAccess={trialStatus.hasCloudAccess || isAdminUser}
@@ -3044,6 +3045,7 @@ export default function App() {
               <ProductsPage
                 key={`produk-${cloudSyncRevision}`}
                 displayStyle={displayStyle}
+                fontSize={effectiveFontSize}
                 isDesktopView={isDesktopView}
                 activeCashier={activeCashier}
                 initialOpenAddNonce={openAddProductNonce}
@@ -3065,6 +3067,7 @@ export default function App() {
                   key={`laporan-${cloudSyncRevision}`}
                   settings={settings}
                   displayStyle={displayStyle}
+                  fontSize={effectiveFontSize}
                   isDesktopView={isDesktopView}
                   activeCashier={activeCashier}
                   isBusinessTier={canAccessInsight}
@@ -3264,7 +3267,7 @@ export default function App() {
             type="button"
             disabled={isFlushingBeforeSignOut}
             onClick={() => void handleGoogleSignOut(true)}
-            className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink text-sm font-bold hover:border-danger-line hover:text-danger-fg transition-colors disabled:opacity-60 cursor-pointer"
+            className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-ink text-sm font-bold hover:text-danger-fg hover:bg-danger-bg/60 transition-colors disabled:opacity-60 cursor-pointer"
           >
             Tetap Keluar (Simpan Antrean)
           </button>
@@ -3295,7 +3298,7 @@ export default function App() {
           tabIndex={isFloatingKasirVisible ? 0 : -1}
           onClick={() => setActiveTab('kasir')}
           aria-label="Kembali ke Kasir"
-          className="min-h-[48px] min-w-[48px] ui-btn-lg rounded-2xl bg-accent text-accent-fg hover:bg-accent-hover active:scale-[0.98] motion-reduce:active:scale-100 border border-accent-fg/15 px-4 py-2.5 flex items-center gap-2.5 shadow-[0_10px_24px_-6px_color-mix(in_srgb,var(--color-accent)_55%,rgba(15,23,42,0.45))] transition-[background-color,transform] duration-[120ms] motion-reduce:transition-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-w-[calc(100vw-2rem)]"
+          className="min-h-[48px] min-w-[48px] ui-btn-lg rounded-2xl bg-accent text-accent-fg hover:bg-accent-hover active:scale-[0.98] motion-reduce:active:scale-100 px-4 py-2.5 flex items-center gap-2.5 shadow-[0_10px_24px_-6px_color-mix(in_srgb,var(--color-accent)_55%,rgba(15,23,42,0.45))] transition-[background-color,transform] duration-[120ms] motion-reduce:transition-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-w-[calc(100vw-2rem)]"
         >
           <EsefhaIcon
             name="kasir"
@@ -3320,7 +3323,7 @@ export default function App() {
 
       <nav
         aria-label={`Menu utama (${activeNav.label})`}
-        className="min-[1024px]:hidden fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line shadow-[0_-4px_16px_rgba(15,23,42,0.05)] pb-safe transition-colors duration-150"
+        className="min-[1024px]:hidden fixed bottom-0 left-0 right-0 z-40 bg-tabbar border-t border-line/70 pb-safe transition-colors duration-150"
       >
         <div className="max-w-4xl mx-auto grid grid-cols-5 h-16 items-stretch">
           {visibleNavItems.map((item) => {
@@ -3351,7 +3354,7 @@ export default function App() {
                   className={`flex items-center justify-center w-11 h-7 rounded-xl transition-colors duration-150 ${
                     isKasir
                       ? isActive
-                        ? 'bg-accent text-accent-fg shadow-[0_4px_12px_-4px_color-mix(in_srgb,var(--color-accent)_60%,transparent)]'
+                        ? 'bg-accent text-accent-fg'
                         : 'bg-accent-soft text-accent'
                       : isActive
                         ? 'bg-accent-soft text-accent'
@@ -3369,7 +3372,7 @@ export default function App() {
                     aria-hidden={true}
                   />
                 </span>
-                <span className="text-[11px] leading-none whitespace-nowrap truncate max-w-full">
+                <span className="text-xs leading-none whitespace-nowrap truncate max-w-full">
                   {item.label}
                 </span>
               </button>

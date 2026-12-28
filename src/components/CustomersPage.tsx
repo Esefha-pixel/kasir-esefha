@@ -148,7 +148,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
 
   return (
     <div className="font-kasir ui-stack">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5 pb-2 border-b border-line/60">
         <button
           type="button"
           onClick={() => {
@@ -159,239 +159,237 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
             }
           }}
           aria-label="Kembali"
-          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+          className="min-h-[44px] min-w-[44px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
         <span
-          className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+          className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
           aria-hidden="true"
         >
           <EsefhaIcon
             name="pelanggan"
             variant="active"
-            size={20}
+            size={18}
             secondaryColor="var(--color-accent-secondary)"
           />
         </span>
         <div className="min-w-0">
-          <h2 className="text-lg font-bold tracking-tight text-ink truncate">{headerTitle}</h2>
+          <h2 className="text-base sm:text-lg font-bold tracking-tight text-ink truncate">{headerTitle}</h2>
           <p className="text-xs text-muted truncate">{headerSubtitle}</p>
         </div>
       </div>
 
-      <div className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4">
-        {isFormOpen ? (
-          <form onSubmit={handleSave} className="space-y-4">
-            {formError && (
-              <div
-                role="alert"
-                className="rounded-xl bg-danger-bg border border-danger-line px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-danger-fg"
-              >
-                {formError}
-              </div>
-            )}
+      {isFormOpen ? (
+        <form onSubmit={handleSave} className="bg-surface rounded-2xl p-3.5 sm:p-4 space-y-3">
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-xl bg-danger-bg px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-danger-fg"
+            >
+              {formError}
+            </div>
+          )}
 
-            <div className="space-y-1.5">
-              <label htmlFor="cust-nama" className="block text-xs font-bold text-ink">
-                Nama Pelanggan / Member
+          <div className="space-y-1">
+            <label htmlFor="cust-nama" className="block text-xs font-bold text-ink">
+              Nama Pelanggan / Member
+            </label>
+            <input
+              id="cust-nama"
+              type="text"
+              value={nama}
+              onChange={(e) => setNama(e.target.value)}
+              placeholder="Contoh: Ibu Sari / Member Silver"
+              maxLength={100}
+              autoFocus
+              className="w-full min-h-[44px] rounded-xl bg-field border border-line/80 px-3 text-sm text-ink focus:outline-2 focus:outline-accent"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="cust-wa" className="block text-xs font-bold text-ink">
+                No. HP / WhatsApp
               </label>
               <input
-                id="cust-nama"
-                type="text"
-                value={nama}
-                onChange={(e) => setNama(e.target.value)}
-                placeholder="Contoh: Ibu Sari / Member Silver"
-                maxLength={100}
-                autoFocus
-                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm text-ink focus:outline-2 focus:outline-accent"
+                id="cust-wa"
+                type="tel"
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                placeholder="0812..."
+                maxLength={30}
+                className="w-full min-h-[44px] rounded-xl bg-field border border-line/80 px-3 text-sm font-kasir-num text-ink focus:outline-2 focus:outline-accent"
               />
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label htmlFor="cust-wa" className="block text-xs font-bold text-ink">
-                  No. HP / WhatsApp
-                </label>
-                <input
-                  id="cust-wa"
-                  type="tel"
-                  value={whatsapp}
-                  onChange={(e) => setWhatsapp(e.target.value)}
-                  placeholder="0812..."
-                  maxLength={30}
-                  className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm font-kasir-num text-ink focus:outline-2 focus:outline-accent"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="cust-diskon" className="block text-xs font-bold text-ink">
-                  Diskon Member Otomatis (%)
-                </label>
-                <input
-                  id="cust-diskon"
-                  type="text"
-                  inputMode="numeric"
-                  value={diskonInput}
-                  onChange={(e) => {
-                    const d = parseDigitsInput(e.target.value);
-                    setDiskonInput(d === '' ? '' : String(Math.min(100, Number(d))));
-                  }}
-                  placeholder="0"
-                  className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm font-kasir-num text-right font-bold text-ink focus:outline-2 focus:outline-accent"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="cust-note" className="block text-xs font-bold text-ink">
-                Catatan (Opsional)
+            <div className="space-y-1">
+              <label htmlFor="cust-diskon" className="block text-xs font-bold text-ink">
+                Diskon Member Otomatis (%)
               </label>
               <input
-                id="cust-note"
+                id="cust-diskon"
                 type="text"
-                value={catatan}
-                onChange={(e) => setCatatan(e.target.value)}
-                placeholder="Misal: Langganan gula pasir tiap minggu"
-                maxLength={250}
-                className="w-full min-h-[44px] rounded-xl bg-field border border-line px-3.5 text-sm text-ink focus:outline-2 focus:outline-accent"
-              />
-            </div>
-
-            <div className="flex items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setIsFormOpen(false)}
-                disabled={isSaving}
-                className="flex-1 min-h-[48px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/40 transition-colors cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={isSaving}
-                className="flex-1 min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
-              >
-                {isSaving ? 'Menyimpan...' : 'Simpan Pelanggan'}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <>
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 min-w-0">
-                <Search
-                  className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari nama atau no. HP..."
-                  className="w-full min-h-[44px] rounded-xl bg-field border border-line pl-10 pr-3 text-sm text-ink focus:outline-2 focus:outline-accent"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={openNewForm}
-                className="min-h-[44px] rounded-xl bg-accent text-accent-fg px-3.5 inline-flex items-center gap-1.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Tambah</span>
-              </button>
-            </div>
-
-            {mode === 'pick' && onSelectCustomer && (
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectCustomer(null);
-                  onBack();
+                inputMode="numeric"
+                value={diskonInput}
+                onChange={(e) => {
+                  const d = parseDigitsInput(e.target.value);
+                  setDiskonInput(d === '' ? '' : String(Math.min(100, Number(d))));
                 }}
-                className={`w-full min-h-[48px] rounded-xl border px-3.5 py-2.5 flex items-center justify-between text-left transition-colors cursor-pointer ${
-                  selectedCustomerId === null
-                    ? 'border-accent bg-accent-soft/50 text-ink font-bold'
-                    : 'border-line bg-surface-subtle/50 text-ink hover:border-accent/40 font-semibold'
-                }`}
-              >
-                <span className="text-sm">Pelanggan Umum (Tanpa Member)</span>
-                <span className="text-xs text-muted">Default</span>
-              </button>
-            )}
+                placeholder="0"
+                className="w-full min-h-[44px] rounded-xl bg-field border border-line/80 px-3 text-sm font-kasir-num text-right font-bold text-ink focus:outline-2 focus:outline-accent"
+              />
+            </div>
+          </div>
 
-            {isLoading ? (
-              <p className="py-10 text-center text-sm text-muted">Memuat daftar pelanggan...</p>
-            ) : filteredCustomers.length === 0 ? (
-              <div className="py-10 text-center space-y-2">
-                <p className="text-sm font-bold text-ink">
-                  {searchQuery ? 'Pelanggan tidak ditemukan' : 'Belum ada data pelanggan'}
-                </p>
-                <p className="text-xs text-muted max-w-xs mx-auto">
-                  Simpan pelanggan tetap beserta diskon member otomatis agar muncul di struk kasir.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-line border border-line rounded-2xl overflow-hidden">
-                {filteredCustomers.map((cust) => {
-                  const stats = customerStats.get(cust.id);
-                  const isPicked = mode === 'pick' && selectedCustomerId === cust.id;
-                  const metaParts: string[] = [];
-                  if (cust.whatsapp) metaParts.push(cust.whatsapp);
-                  if (cust.diskonPersen > 0) metaParts.push(`Diskon ${cust.diskonPersen}%`);
-                  if (stats && stats.count > 0) {
-                    metaParts.push(`${stats.count}x belanja · ${formatRupiah(stats.total)}`);
-                  }
+          <div className="space-y-1">
+            <label htmlFor="cust-note" className="block text-xs font-bold text-ink">
+              Catatan (Opsional)
+            </label>
+            <input
+              id="cust-note"
+              type="text"
+              value={catatan}
+              onChange={(e) => setCatatan(e.target.value)}
+              placeholder="Misal: Langganan gula pasir tiap minggu"
+              maxLength={250}
+              className="w-full min-h-[44px] rounded-xl bg-field border border-line/80 px-3 text-sm text-ink focus:outline-2 focus:outline-accent"
+            />
+          </div>
 
-                  return (
-                    <div
-                      key={cust.id}
-                      className={`p-3.5 flex items-center justify-between gap-2 ${
-                        isPicked ? 'bg-accent-soft/50' : 'bg-surface hover:bg-surface-subtle/50'
-                      }`}
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setIsFormOpen(false)}
+              disabled={isSaving}
+              className="flex-1 min-h-[46px] rounded-xl bg-surface-subtle text-ink text-sm font-semibold hover:bg-accent-soft/40 transition-colors cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="flex-1 min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              {isSaving ? 'Menyimpan...' : 'Simpan Pelanggan'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search
+                className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama atau no. HP..."
+                className="w-full min-h-[44px] rounded-xl bg-surface border border-line/80 pl-9 pr-3 text-sm text-ink focus:outline-2 focus:outline-accent"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={openNewForm}
+              className="min-h-[44px] rounded-xl bg-accent text-accent-fg px-3.5 inline-flex items-center gap-1.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Tambah</span>
+            </button>
+          </div>
+
+          {mode === 'pick' && onSelectCustomer && (
+            <button
+              type="button"
+              onClick={() => {
+                onSelectCustomer(null);
+                onBack();
+              }}
+              className={`w-full min-h-[46px] rounded-xl px-3.5 py-2 flex items-center justify-between text-left transition-colors cursor-pointer ${
+                selectedCustomerId === null
+                  ? 'bg-accent-soft text-accent-soft-fg font-bold'
+                  : 'bg-surface text-ink hover:bg-surface-subtle font-semibold'
+              }`}
+            >
+              <span className="text-sm">Pelanggan Umum (Tanpa Member)</span>
+              <span className="text-xs text-muted">Default</span>
+            </button>
+          )}
+
+          {isLoading ? (
+            <p className="py-10 text-center text-sm text-muted">Memuat daftar pelanggan...</p>
+          ) : filteredCustomers.length === 0 ? (
+            <div className="rounded-2xl bg-surface py-10 px-4 text-center space-y-1.5">
+              <p className="text-sm font-bold text-ink">
+                {searchQuery ? 'Pelanggan tidak ditemukan' : 'Belum ada data pelanggan'}
+              </p>
+              <p className="text-xs text-muted max-w-xs mx-auto">
+                Simpan pelanggan tetap beserta diskon member otomatis agar muncul di struk kasir.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-line/60 bg-surface rounded-2xl overflow-hidden">
+              {filteredCustomers.map((cust) => {
+                const stats = customerStats.get(cust.id);
+                const isPicked = mode === 'pick' && selectedCustomerId === cust.id;
+                const metaParts: string[] = [];
+                if (cust.whatsapp) metaParts.push(cust.whatsapp);
+                if (cust.diskonPersen > 0) metaParts.push(`Diskon ${cust.diskonPersen}%`);
+                if (stats && stats.count > 0) {
+                  metaParts.push(`${stats.count}x belanja · ${formatRupiah(stats.total)}`);
+                }
+
+                return (
+                  <div
+                    key={cust.id}
+                    className={`px-3.5 py-2.5 flex items-center justify-between gap-2 ${
+                      isPicked ? 'bg-accent-soft/50' : 'hover:bg-surface-subtle/50'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (mode === 'pick' && onSelectCustomer) {
+                          onSelectCustomer(cust);
+                          onBack();
+                        } else {
+                          openEditForm(cust);
+                        }
+                      }}
+                      className="flex-1 min-w-0 text-left cursor-pointer"
                     >
+                      <p className="text-sm font-bold text-ink truncate">{cust.nama}</p>
+                      <p className="text-xs text-muted truncate font-kasir-num">
+                        {metaParts.length > 0 ? metaParts.join(' · ') : cust.catatan || 'Tanpa nomor HP'}
+                      </p>
+                    </button>
+                    <div className="flex items-center gap-0.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => {
-                          if (mode === 'pick' && onSelectCustomer) {
-                            onSelectCustomer(cust);
-                            onBack();
-                          } else {
-                            openEditForm(cust);
-                          }
-                        }}
-                        className="flex-1 min-w-0 text-left cursor-pointer"
+                        onClick={() => openEditForm(cust)}
+                        aria-label={`Ubah ${cust.nama}`}
+                        className="min-h-[44px] min-w-[40px] rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
                       >
-                        <p className="text-sm font-bold text-ink truncate">{cust.nama}</p>
-                        <p className="text-[11px] text-muted truncate font-kasir-num">
-                          {metaParts.length > 0 ? metaParts.join(' · ') : cust.catatan || 'Tanpa nomor HP'}
-                        </p>
+                        <Pencil className="w-4 h-4" />
                       </button>
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => openEditForm(cust)}
-                          aria-label={`Ubah ${cust.nama}`}
-                          className="min-h-[44px] min-w-[40px] rounded-xl flex items-center justify-center text-muted hover:text-ink cursor-pointer"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDelete(cust)}
-                          aria-label={`Hapus ${cust.nama}`}
-                          className="min-h-[44px] min-w-[40px] rounded-xl flex items-center justify-center text-muted hover:text-danger-fg cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(cust)}
+                        aria-label={`Hapus ${cust.nama}`}
+                        className="min-h-[44px] min-w-[40px] rounded-xl flex items-center justify-center text-muted hover:text-danger-fg hover:bg-danger-bg cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        )}
-      </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

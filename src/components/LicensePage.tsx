@@ -200,7 +200,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           type="button"
           onClick={onBack}
           aria-label="Kembali ke Pengaturan"
-          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface-subtle text-ink hover:bg-surface transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
@@ -213,14 +213,14 @@ export const LicensePage: React.FC<LicensePageProps> = ({
       {/* Status Lisensi di Bagian Atas */}
       <section
         aria-label="Status lisensi saat ini"
-        className={`rounded-2xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-[0_1px_3px_rgba(23,43,77,0.04)] ${
+        className={`rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
           isDeveloper
-            ? 'bg-accent-soft border-accent/40 text-accent-soft-fg'
+            ? 'bg-accent-soft text-accent-soft-fg'
             : isBusinessActive || isRegularActive
-              ? 'bg-ok-bg border-ok-line text-ok-fg'
+              ? 'bg-ok-bg text-ok-fg'
               : isBusinessExpired || isRegularExpired
-                ? 'bg-warn-bg border-warn-line text-warn-fg'
-                : 'bg-surface border-line text-ink'
+                ? 'bg-warn-bg text-warn-fg'
+                : 'bg-surface text-ink'
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
@@ -230,7 +230,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
             <Clock className="w-5 h-5 shrink-0" aria-hidden="true" />
           )}
           <div className="min-w-0">
-            <p className="text-[11px] uppercase tracking-wide font-semibold opacity-80">
+            <p className="text-xs font-semibold opacity-80">
               Status Saat Ini
             </p>
             <p className="text-base font-bold leading-snug">{statusLabel}</p>
@@ -269,7 +269,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
               type="button"
               onClick={() => void handleRefreshLicenseStatus()}
               disabled={isCheckingStatus}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-surface border border-line text-ink text-xs font-bold inline-flex items-center gap-1.5 hover:border-ink/50 transition-colors disabled:opacity-60 cursor-pointer"
+              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-surface text-ink text-xs font-bold inline-flex items-center gap-1.5 hover:text-accent transition-colors disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isCheckingStatus ? 'animate-spin' : ''}`}
@@ -290,7 +290,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
       {!canUseMayarApi && !isDeveloper && (
         <div
           role="status"
-          className="rounded-xl bg-surface-subtle border border-line text-ink px-3.5 py-2.5 text-xs leading-relaxed flex items-start gap-2"
+          className="rounded-xl bg-surface-subtle text-ink px-3.5 py-2.5 text-xs leading-relaxed flex items-start gap-2"
         >
           <MessageCircle className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
           <span>
@@ -305,7 +305,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
         <section
           role="status"
           aria-label="Pembayaran menunggu konfirmasi"
-          className="rounded-2xl bg-warn-bg border border-warn-line text-warn-fg px-4 py-3.5 space-y-2.5"
+          className="rounded-2xl bg-warn-bg text-warn-fg px-4 py-3.5 space-y-2.5"
         >
           <div className="flex items-start gap-2.5">
             <Clock className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
@@ -333,7 +333,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
             <button
               type="button"
               onClick={handleDismissPendingOrder}
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-surface border border-warn-line text-ink text-xs font-semibold hover:border-ink/40 transition-colors cursor-pointer"
+              className="min-h-[42px] px-3 py-2 rounded-xl bg-surface text-ink text-xs font-semibold hover:bg-surface-subtle transition-colors cursor-pointer"
             >
               Tutup pengingat
             </button>
@@ -344,12 +344,12 @@ export const LicensePage: React.FC<LicensePageProps> = ({
       {paymentNotice && (
         <div
           role={paymentNotice.type === 'error' ? 'alert' : 'status'}
-          className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${
+          className={`rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${
             paymentNotice.type === 'ok'
-              ? 'bg-ok-bg border-ok-line text-ok-fg'
+              ? 'bg-ok-bg text-ok-fg'
               : paymentNotice.type === 'error'
-                ? 'bg-danger-bg border-danger-line text-danger-fg'
-                : 'bg-warn-bg border-warn-line text-warn-fg'
+                ? 'bg-danger-bg text-danger-fg'
+                : 'bg-warn-bg text-warn-fg'
           }`}
         >
           {paymentNotice.type === 'ok' ? (
@@ -364,7 +364,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
       {!isOnline && (
         <div
           role="status"
-          className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3.5 py-2.5 text-xs font-medium flex items-center gap-2"
+          className="rounded-xl bg-warn-bg text-warn-fg px-3.5 py-2.5 text-xs font-medium flex items-center gap-2"
         >
           <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
@@ -375,13 +375,13 @@ export const LicensePage: React.FC<LicensePageProps> = ({
 
       {/* Toggle Siklus Pembayaran: Bulanan vs Tahunan */}
       <div className="flex items-center justify-start sm:justify-center">
-        <div className="inline-flex p-1 rounded-2xl bg-surface-subtle border border-line shrink-0">
+        <div className="inline-flex p-1 rounded-xl bg-surface-subtle shrink-0">
           <button
             type="button"
             onClick={() => setBillingCycle('bulanan')}
-            className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               billingCycle === 'bulanan'
-                ? 'bg-surface text-ink shadow-sm'
+                ? 'bg-surface text-ink shadow-xs'
                 : 'text-muted hover:text-ink'
             }`}
           >
@@ -390,15 +390,15 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           <button
             type="button"
             onClick={() => setBillingCycle('tahunan')}
-            className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               billingCycle === 'tahunan'
-                ? 'bg-accent text-accent-fg shadow-sm'
+                ? 'bg-accent text-accent-fg shadow-xs'
                 : 'text-muted hover:text-ink'
             }`}
           >
             <span>Tahunan</span>
             <span
-              className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-full leading-none ${
+              className={`text-xs font-bold px-1.5 py-0.5 rounded-md leading-none ${
                 billingCycle === 'tahunan'
                   ? 'bg-white/25 text-accent-fg'
                   : 'bg-ok-bg text-ok-fg'
@@ -411,11 +411,11 @@ export const LicensePage: React.FC<LicensePageProps> = ({
       </div>
 
       {/* Tiga Kartu Paket */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
         {/* Kartu 1: Akun Gratis */}
-        <section className="rounded-2xl bg-surface border border-line flex flex-col justify-between overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+        <section className="rounded-2xl bg-surface flex flex-col justify-between overflow-hidden">
           <div>
-            <div className="px-4 py-3.5 border-b border-line bg-surface-subtle space-y-1">
+            <div className="px-4 py-3.5 border-b border-line/60 bg-surface-subtle/60 space-y-1">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-base font-bold text-ink">{PAKET_GRATIS.labelAkun}</h3>
                 <span className="text-xs font-semibold text-muted">{PAKET_GRATIS.label}</span>
@@ -433,7 +433,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
             </div>
 
             <div className="p-4">
-              <ul className="space-y-2.5 text-sm text-ink">
+              <ul className="space-y-2 text-sm text-ink">
                 {PAKET_GRATIS.fitur.map((item) => (
                   <li key={item} className="flex items-start gap-2.5">
                     <Check className="w-4 h-4 text-ok-fg shrink-0 mt-0.5" aria-hidden="true" />
@@ -445,7 +445,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           </div>
 
           <div className="p-4 pt-0">
-            <div className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold text-center">
+            <div className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-muted px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold text-center">
               {!isBusinessActive && !isRegularActive && !isDeveloper ? (
                 <>
                   <CheckCircle2 className="w-4 h-4 text-ok-fg shrink-0" aria-hidden="true" />
@@ -459,9 +459,9 @@ export const LicensePage: React.FC<LicensePageProps> = ({
         </section>
 
         {/* Kartu 2: Akun Reguler */}
-        <section className="rounded-2xl bg-surface border border-line flex flex-col justify-between overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+        <section className="rounded-2xl bg-surface flex flex-col justify-between overflow-hidden">
           <div>
-            <div className="px-4 py-3.5 border-b border-line bg-surface-subtle space-y-1">
+            <div className="px-4 py-3.5 border-b border-line/60 bg-surface-subtle/60 space-y-1">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-base font-bold text-ink">{PAKET_DASAR.labelAkun}</h3>
                 <span className="text-xs font-semibold text-muted">{PAKET_DASAR.label}</span>
@@ -479,7 +479,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                     : `/ thn (${PAKET_DASAR.setaraBulanan})`}
                 </span>
                 {billingCycle === 'tahunan' && (
-                  <span className="text-[11px] font-bold text-ok-fg bg-ok-bg px-1.5 py-0.5 rounded">
+                  <span className="text-xs font-bold text-ok-fg bg-ok-bg px-1.5 py-0.5 rounded-md">
                     {PAKET_DASAR.hematTahunan}
                   </span>
                 )}
@@ -492,7 +492,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
             </div>
 
             <div className="p-4 space-y-3">
-              <ul className="space-y-2.5 text-sm text-ink">
+              <ul className="space-y-2 text-sm text-ink">
                 {PAKET_DASAR.fitur.map((item) => (
                   <li key={item} className="flex items-start gap-2.5">
                     <Check className="w-4 h-4 text-ok-fg shrink-0 mt-0.5" aria-hidden="true" />
@@ -500,7 +500,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                   </li>
                 ))}
               </ul>
-              <p className="text-[11px] text-muted leading-relaxed border-t border-line pt-2.5">
+              <p className="text-xs text-muted leading-relaxed border-t border-line/60 pt-2.5">
                 {PAKET_DASAR.catatanExpired}
               </p>
             </div>
@@ -509,7 +509,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           <div className="p-4 pt-0 space-y-2">
             {isRegularActive ? (
               <>
-                <div className="w-full min-h-[44px] rounded-xl bg-ok-bg border border-ok-line text-ok-fg px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold text-center">
+                <div className="w-full min-h-[44px] rounded-xl bg-ok-bg text-ok-fg px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold text-center">
                   <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{PAKET_DASAR.teksSudahAktif}</span>
                 </div>
@@ -523,7 +523,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                         )
                       }
                       disabled={checkoutLoadingPlan !== null}
-                      className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors disabled:opacity-60 cursor-pointer"
+                      className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:text-accent transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>
@@ -541,7 +541,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                       href={waUrlDasar}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors"
+                      className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:text-accent transition-colors"
                     >
                       <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>Perpanjang Akun Reguler</span>
@@ -550,7 +550,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                   ))}
               </>
             ) : isBusinessActive ? (
-              <div className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold text-center">
+              <div className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-muted px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold text-center">
                 <span>Termasuk dalam Akun Bisnis aktif</span>
               </div>
             ) : !isOnline ? (
@@ -558,7 +558,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 <button
                   type="button"
                   disabled
-                  className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
+                  className="w-full min-h-[46px] rounded-xl bg-surface-subtle text-muted px-4 py-2 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
                 >
                   {canUseMayarApi ? (
                     <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -573,7 +573,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                         : PAKET_DASAR.teksTombol}
                   </span>
                 </button>
-                <p className="text-[11px] text-center text-muted">Butuh internet</p>
+                <p className="text-xs text-center text-muted">Butuh internet</p>
               </div>
             ) : canUseMayarApi ? (
               <>
@@ -585,7 +585,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                     )
                   }
                   disabled={checkoutLoadingPlan !== null}
-                  className="w-full min-h-[48px] rounded-xl bg-ink text-white px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="w-full min-h-[46px] rounded-xl bg-ink text-white px-4 py-2 flex items-center justify-center gap-2 text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
@@ -614,7 +614,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 href={waUrlDasar}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:border-ink/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className="w-full min-h-[46px] rounded-xl bg-surface-subtle text-ink px-4 py-2 flex items-center justify-center gap-2 text-sm font-bold hover:text-accent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>
@@ -631,9 +631,9 @@ export const LicensePage: React.FC<LicensePageProps> = ({
         </section>
 
         {/* Kartu 3: Akun Bisnis */}
-        <section className="rounded-2xl bg-surface border border-accent/60 flex flex-col justify-between overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.06)]">
+        <section className="rounded-2xl bg-surface ring-1 ring-accent/30 flex flex-col justify-between overflow-hidden">
           <div>
-            <div className="px-4 py-3.5 border-b border-line bg-accent-soft/35 space-y-1">
+            <div className="px-4 py-3.5 border-b border-line/60 bg-accent-soft/40 space-y-1">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-base font-bold text-ink">{PAKET_TAHUNAN.labelAkun}</h3>
                 <span className="text-xs font-semibold text-accent">{PAKET_TAHUNAN.label}</span>
@@ -651,7 +651,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                     : `/ thn (${PAKET_TAHUNAN.setaraBulanan})`}
                 </span>
                 {billingCycle === 'tahunan' && (
-                  <span className="text-[11px] font-bold text-ok-fg bg-ok-bg px-1.5 py-0.5 rounded">
+                  <span className="text-xs font-bold text-ok-fg bg-ok-bg px-1.5 py-0.5 rounded-md">
                     {PAKET_TAHUNAN.hematTahunan}
                   </span>
                 )}
@@ -664,7 +664,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
             </div>
 
             <div className="p-4 space-y-3">
-              <ul className="space-y-2.5 text-sm text-ink">
+              <ul className="space-y-2 text-sm text-ink">
                 {PAKET_TAHUNAN.fitur.map((item) => (
                   <li key={item} className="flex items-start gap-2.5">
                     <Check className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
@@ -672,7 +672,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                   </li>
                 ))}
               </ul>
-              <p className="text-[11px] text-muted leading-relaxed border-t border-line pt-2.5">
+              <p className="text-xs text-muted leading-relaxed border-t border-line/60 pt-2.5">
                 {PAKET_TAHUNAN.catatanExpired}
               </p>
             </div>
@@ -681,7 +681,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           <div className="p-4 pt-0 space-y-2">
             {isBusinessActive ? (
               <>
-                <div className="w-full min-h-[44px] rounded-xl bg-ok-bg border border-ok-line text-ok-fg px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold text-center">
+                <div className="w-full min-h-[44px] rounded-xl bg-ok-bg text-ok-fg px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold text-center">
                   <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{PAKET_TAHUNAN.teksSudahAktif}</span>
                 </div>
@@ -695,7 +695,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                         )
                       }
                       disabled={checkoutLoadingPlan !== null}
-                      className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors disabled:opacity-60 cursor-pointer"
+                      className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:text-accent transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>
@@ -713,7 +713,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                       href={waUrlTahunan}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full min-h-[44px] rounded-xl bg-surface-subtle border border-line text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:border-ink/50 transition-colors"
+                      className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-ink px-4 py-2 flex items-center justify-center gap-2 text-xs font-bold hover:text-accent transition-colors"
                     >
                       <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>Perpanjang Akun Bisnis</span>
@@ -726,7 +726,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 <button
                   type="button"
                   disabled
-                  className="w-full min-h-[48px] rounded-xl bg-surface-subtle border border-line text-muted px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
+                  className="w-full min-h-[46px] rounded-xl bg-surface-subtle text-muted px-4 py-2 flex items-center justify-center gap-2 text-sm font-bold opacity-60 cursor-not-allowed"
                 >
                   {canUseMayarApi ? (
                     <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -737,7 +737,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                     {canUseMayarApi ? 'Bayar Otomatis (Mayar)' : PAKET_TAHUNAN.teksTombol}
                   </span>
                 </button>
-                <p className="text-[11px] text-center text-muted">Butuh internet</p>
+                <p className="text-xs text-center text-muted">Butuh internet</p>
               </div>
             ) : canUseMayarApi ? (
               <>
@@ -749,7 +749,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                     )
                   }
                   disabled={checkoutLoadingPlan !== null}
-                  className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg px-4 py-2 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
@@ -778,7 +778,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
                 href={waUrlTahunan}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[48px] rounded-xl bg-accent text-accent-fg px-4 py-2.5 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg px-4 py-2 flex items-center justify-center gap-2 text-sm font-bold hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>
@@ -794,7 +794,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
           </div>
         </section>
       </div>
-      <p className="text-[11px] text-muted leading-relaxed text-center">
+      <p className="text-xs text-muted leading-relaxed text-center">
         *Akun Gratis aktif selamanya selama aplikasi MejaNota tersedia. Untuk langganan bulanan disarankan menggunakan <strong>QRIS</strong>; biaya admin metode pembayaran (jika ada) mengikuti ketentuan metode yang dipilih saat checkout.
       </p>
     </div>

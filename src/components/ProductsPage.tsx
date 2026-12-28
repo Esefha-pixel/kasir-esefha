@@ -31,7 +31,7 @@ import {
   type ProductType,
 } from '../db/indexedDb';
 import {formatRupiah, parseDigitsInput} from '../utils/format';
-import type {DisplayStylePreference} from '../utils/displayPreferences';
+import type {DisplayStylePreference, FontSizePreference} from '../utils/displayPreferences';
 import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {requestPersistentStorage} from '../utils/storagePersistence';
 import {BarcodeScannerPage, isBarcodeScannerSupported} from './BarcodeScannerPage';
@@ -40,6 +40,7 @@ import {AdaptivePanel, CompactDialog} from './SurfaceLayer';
 
 interface ProductsPageProps {
   displayStyle?: DisplayStylePreference;
+  fontSize?: FontSizePreference;
   isDesktopView?: boolean;
   activeCashier?: ActiveCashierSession;
   initialOpenAddNonce?: number;
@@ -102,34 +103,84 @@ const EMPTY_FORM: FormState = {
 const SUGGESTED_CATEGORIES = ['Makanan', 'Minuman', 'Sembako', 'ATK', 'Jasa', 'Lainnya'];
 const SUGGESTED_UNITS = ['pcs', 'bungkus', 'porsi', 'cup', 'botol', 'kg', 'liter', 'jam', 'kali', 'paket'];
 
+interface ProductRowMetric {
+  height: number;
+  rowClass: string;
+  titleClass: string;
+  metaClass: string;
+}
+
 const PRODUCT_ROW_METRICS: Record<
   DisplayStylePreference,
-  {height: number; rowClass: string; titleClass: string; metaClass: string}
+  Record<FontSizePreference, ProductRowMetric>
 > = {
   ringkas: {
-    height: 54,
-    rowClass: 'h-[54px] px-2.5 py-1.5',
-    titleClass: 'text-sm font-semibold text-ink truncate leading-tight',
-    metaClass: 'text-[11px] truncate leading-tight',
+    normal: {
+      height: 54,
+      rowClass: 'min-h-[54px] px-2.5 py-1.5',
+      titleClass: 'text-sm font-semibold text-ink truncate leading-tight',
+      metaClass: 'text-xs truncate leading-tight',
+    },
+    besar: {
+      height: 60,
+      rowClass: 'min-h-[60px] px-2.5 py-2',
+      titleClass: 'text-sm font-semibold text-ink truncate leading-tight',
+      metaClass: 'text-xs truncate leading-tight',
+    },
+    sangat_besar: {
+      height: 66,
+      rowClass: 'min-h-[66px] px-2.5 py-2',
+      titleClass: 'text-sm font-semibold text-ink truncate leading-tight',
+      metaClass: 'text-xs truncate leading-tight',
+    },
   },
   nyaman: {
-    height: 64,
-    rowClass: 'h-[64px] px-3 py-2',
-    titleClass: 'text-sm sm:text-[15px] font-semibold text-ink truncate leading-tight',
-    metaClass: 'mt-0.5 text-[11px] truncate leading-tight',
+    normal: {
+      height: 64,
+      rowClass: 'min-h-[64px] px-3 py-2',
+      titleClass: 'text-sm sm:text-base font-semibold text-ink truncate leading-tight',
+      metaClass: 'mt-0.5 text-xs truncate leading-tight',
+    },
+    besar: {
+      height: 70,
+      rowClass: 'min-h-[70px] px-3 py-2',
+      titleClass: 'text-sm sm:text-base font-semibold text-ink truncate leading-tight',
+      metaClass: 'mt-0.5 text-xs truncate leading-tight',
+    },
+    sangat_besar: {
+      height: 76,
+      rowClass: 'min-h-[76px] px-3 py-2.5',
+      titleClass: 'text-sm sm:text-base font-semibold text-ink truncate leading-tight',
+      metaClass: 'mt-0.5 text-xs truncate leading-tight',
+    },
   },
   besar: {
-    height: 78,
-    rowClass: 'h-[78px] px-3.5 py-2.5',
-    titleClass: 'text-base font-bold text-ink truncate leading-tight',
-    metaClass: 'mt-1 text-xs truncate leading-tight',
+    normal: {
+      height: 78,
+      rowClass: 'min-h-[78px] px-3.5 py-2.5',
+      titleClass: 'text-base font-bold text-ink truncate leading-tight',
+      metaClass: 'mt-1 text-xs truncate leading-tight',
+    },
+    besar: {
+      height: 84,
+      rowClass: 'min-h-[84px] px-3.5 py-2.5',
+      titleClass: 'text-base font-bold text-ink truncate leading-tight',
+      metaClass: 'mt-1 text-xs truncate leading-tight',
+    },
+    sangat_besar: {
+      height: 90,
+      rowClass: 'min-h-[90px] px-3.5 py-3',
+      titleClass: 'text-base font-bold text-ink truncate leading-tight',
+      metaClass: 'mt-1 text-xs truncate leading-tight',
+    },
   },
 };
 
 const OVERSCAN_ROWS = 4;
 
 export const ProductsPage: React.FC<ProductsPageProps> = ({
-  displayStyle = 'nyaman',
+  displayStyle = 'ringkas',
+  fontSize = 'normal',
   isDesktopView = false,
   activeCashier,
   initialOpenAddNonce = 0,
@@ -379,7 +430,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     setScrollTop(0);
   }, [searchQuery, filterType, sortField, sortDir, isDesktopView]);
 
-  const rowMetrics = PRODUCT_ROW_METRICS[displayStyle];
+  const rowMetrics = PRODUCT_ROW_METRICS[displayStyle][fontSize];
   const rowHeight = rowMetrics.height;
   const activeHeaderHeight = isDesktopView ? DESKTOP_TABLE_HEADER_HEIGHT : 0;
   const totalCount = sortedProducts.length;
@@ -655,11 +706,11 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     <form
       id="product-editor-form"
       onSubmit={handleSubmitForm}
-      className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-4 text-ink"
+      className="bg-surface rounded-2xl p-3.5 sm:p-4 space-y-3 text-ink"
     >
           <div>
-            <span className="block text-xs font-bold uppercase text-muted mb-1.5">Jenis</span>
-            <div className="grid grid-cols-2 rounded-xl border border-line bg-surface-subtle p-1 gap-1">
+            <span className="block text-xs font-semibold text-muted mb-1">Jenis</span>
+            <div className="grid grid-cols-2 rounded-xl bg-surface-subtle p-1 gap-1">
               {(['produk', 'jasa'] as const).map((jenisKey) => {
                 const active = form.jenis === jenisKey;
                 return (
@@ -677,7 +728,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                     aria-pressed={active}
                     className={`ui-btn rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-accent text-accent-fg shadow-xs'
+                        ? 'bg-accent text-accent-fg'
                         : 'text-muted hover:text-ink'
                     }`}
                   >
@@ -923,7 +974,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             </div>
           </div>
 
-          <label className="flex items-center gap-3 rounded-xl bg-surface-subtle border border-line px-3.5 py-3 cursor-pointer">
+          <label className="flex items-center gap-3 rounded-xl bg-surface-subtle px-3.5 py-2.5 cursor-pointer">
             <input
               type="checkbox"
               checked={form.favorit}
@@ -938,7 +989,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           {formError && (
             <p
               role="alert"
-              className="rounded-xl bg-danger-bg text-danger-fg border border-danger-line px-3.5 py-2.5 text-sm font-medium"
+              className="rounded-xl bg-danger-bg text-danger-fg px-3.5 py-2.5 text-sm font-medium"
             >
               {formError}
             </p>
@@ -948,12 +999,12 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   ) : null;
 
   const productFormFooter = isFormOpen ? (
-    <div className="flex items-center gap-2.5">
+    <div className="flex items-center gap-2">
       <button
         type="button"
         onClick={closeForm}
         disabled={isSaving}
-        className="flex-1 min-h-[48px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer disabled:opacity-50"
+        className="flex-1 min-h-[46px] rounded-xl bg-surface-subtle text-ink text-sm font-semibold hover:bg-accent-soft/45 transition-colors cursor-pointer disabled:opacity-50"
       >
         Batal
       </button>
@@ -961,7 +1012,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         type="submit"
         form="product-editor-form"
         disabled={isSaving}
-        className="flex-1 min-h-[48px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
+        className="flex-1 min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 cursor-pointer"
       >
         {isSaving ? 'Menyimpan...' : form.id ? 'Simpan Perubahan' : 'Simpan'}
       </button>
@@ -993,7 +1044,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             }}
             placeholder="Cari nama, kode, barcode, atau kategori..."
             aria-label="Cari produk atau jasa"
-            className="w-full ui-btn rounded-xl bg-surface border border-line shadow-[0_1px_2px_rgba(23,43,77,0.03)] pl-10 pr-11 py-2 text-sm text-ink placeholder:text-muted/75 focus:outline-2 focus:outline-accent transition-colors"
+            className="w-full ui-btn rounded-xl bg-surface border border-line/80 pl-10 pr-11 py-2 text-sm text-ink placeholder:text-muted/75 focus:outline-2 focus:outline-accent transition-colors"
           />
           {searchQuery && (
             <button
@@ -1010,7 +1061,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         <button
           type="button"
           onClick={openAddForm}
-          className="ui-btn rounded-xl inline-flex items-center justify-center gap-1.5 bg-accent text-accent-fg px-4 py-2 text-sm font-bold shadow-[0_2px_8px_rgba(8,125,235,0.2)] hover:bg-accent-hover active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="ui-btn rounded-xl inline-flex items-center justify-center gap-1.5 bg-accent text-accent-fg px-4 py-2 text-sm font-bold hover:bg-accent-hover active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Tambah</span>
@@ -1058,7 +1109,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       </div>
 
       {inStockOnly && (
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-accent-soft border border-accent/25 px-3 py-2 text-xs text-accent-soft-fg">
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-accent-soft px-3 py-2 text-xs text-accent-soft-fg">
           <span className="font-semibold">Menampilkan produk yang masih ada stok (stok &gt; 0)</span>
           <button
             type="button"
@@ -1074,10 +1125,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className={`rounded-xl flex items-center justify-between gap-3 px-3.5 py-2 text-xs sm:text-sm font-medium border ${
+          className={`rounded-xl flex items-center justify-between gap-3 px-3.5 py-2 text-xs sm:text-sm font-medium ${
             feedback.type === 'ok'
-              ? 'bg-ok-bg text-ok-fg border-ok-line'
-              : 'bg-danger-bg text-danger-fg border-danger-line'
+              ? 'bg-ok-bg text-ok-fg'
+              : 'bg-danger-bg text-danger-fg'
           }`}
         >
           <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -1104,29 +1155,29 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       )}
 
       {isLoading ? (
-        <div className="py-16 text-center text-sm text-muted">Memuat daftar produk...</div>
+        <div className="py-14 text-center text-sm text-muted">Memuat daftar produk...</div>
       ) : products.length === 0 ? (
-        <section className="flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-          <div className="w-14 h-14 rounded-2xl bg-accent-soft border border-accent/20 text-accent flex items-center justify-center mb-4">
-            <Package className="w-7 h-7" aria-hidden="true" />
+        <section className="flex flex-col items-center justify-center text-center py-12 px-5 bg-surface rounded-2xl">
+          <div className="w-12 h-12 rounded-2xl bg-accent-soft text-accent flex items-center justify-center mb-3.5">
+            <Package className="w-6 h-6" aria-hidden="true" />
           </div>
           <h2 className="text-base font-bold text-ink">Belum ada produk atau jasa</h2>
-          <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted">
+          <p className="mt-1 max-w-xs text-sm leading-relaxed text-muted">
             Tambahkan barang dagangan, menu warung, atau layanan jasa usaha Anda.
           </p>
           <button
             type="button"
             onClick={openAddForm}
-            className="mt-5 min-h-[44px] rounded-xl inline-flex items-center gap-2 bg-accent text-accent-fg px-5 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="mt-4 min-h-[44px] rounded-xl inline-flex items-center gap-2 bg-accent text-accent-fg px-5 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Tambah Pertama</span>
           </button>
         </section>
       ) : filteredProducts.length === 0 ? (
-        <section className="flex flex-col items-center justify-center text-center py-12 px-6 bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+        <section className="flex flex-col items-center justify-center text-center py-10 px-5 bg-surface rounded-2xl">
           <h2 className="text-base font-bold text-ink">Tidak ditemukan</h2>
-          <p className="mt-1.5 max-w-xs text-sm text-muted">
+          <p className="mt-1 max-w-xs text-sm text-muted">
             Tidak ada produk atau jasa yang cocok dengan kata kunci atau filter saat ini.
           </p>
           <button
@@ -1135,13 +1186,13 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               setSearchQuery('');
               setFilterType('semua');
             }}
-            className="mt-4 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line px-4 py-2 text-sm font-semibold hover:border-ink/50 transition-colors cursor-pointer"
+            className="mt-4 min-h-[44px] rounded-xl bg-surface-subtle text-ink px-4 py-2 text-sm font-semibold hover:bg-accent-soft/45 transition-colors cursor-pointer"
           >
             Tampilkan Semua
           </button>
         </section>
       ) : isDesktopView ? (
-        <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] overflow-hidden">
+        <div className="bg-surface rounded-2xl overflow-hidden">
           <div
             ref={scrollContainerRef}
             tabIndex={0}
@@ -1155,11 +1206,11 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             <div className={canViewCost ? 'min-w-[1040px]' : 'min-w-[920px]'}>
               <div
                 role="rowgroup"
-                className="sticky top-0 z-10 bg-surface-subtle border-b border-line"
+                className="sticky top-0 z-10 bg-surface-subtle border-b border-line/60"
               >
                 <div
                   role="row"
-                  className={`grid ${desktopGridColsClass} h-[44px] items-center text-xs font-bold uppercase tracking-wider text-muted`}
+                  className={`grid ${desktopGridColsClass} h-[44px] items-center text-xs font-semibold text-muted`}
                 >
                   {(
                     [
@@ -1205,7 +1256,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 </div>
               </div>
 
-              <div role="rowgroup" className="divide-y divide-line">
+              <div role="rowgroup" className="divide-y divide-line/60">
                 <div ref={topSpacerRef} aria-hidden="true" />
                 {visibleProducts.map((item, offset) => {
                   const rowIndex = startIndex + offset;
@@ -1248,7 +1299,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                           <p className="text-sm font-semibold text-ink truncate leading-tight">
                             {item.nama}
                           </p>
-                          <p className="text-[11px] text-muted truncate leading-tight">
+                          <p className="text-xs text-muted truncate leading-tight">
                             {item.jenis === 'jasa' ? 'Jasa' : 'Produk'}
                           </p>
                         </div>
@@ -1277,12 +1328,12 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                         {!tracksStock ? (
                           <span className="text-xs text-muted">—</span>
                         ) : isOutOfStock ? (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-danger-bg border border-danger-line px-2 py-0.5 font-kasir-num text-xs font-bold text-danger-fg whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-danger-bg px-2 py-0.5 font-kasir-num text-xs font-bold text-danger-fg whitespace-nowrap">
                             <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                             <span>Habis (0)</span>
                           </span>
                         ) : isLowStock ? (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-warn-bg border border-warn-line px-2 py-0.5 font-kasir-num text-xs font-bold text-warn-fg whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-warn-bg px-2 py-0.5 font-kasir-num text-xs font-bold text-warn-fg whitespace-nowrap">
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                             <span>Menipis ({item.stok})</span>
                           </span>
@@ -1357,14 +1408,14 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           </div>
         </div>
       ) : (
-        <div className="bg-surface border border-line rounded-2xl shadow-[0_1px_3px_rgba(23,43,77,0.04)] overflow-hidden">
+        <div className="bg-surface rounded-2xl overflow-hidden">
           <div
             ref={scrollContainerRef}
             onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
             className="h-[calc(100dvh-16rem)] min-h-[360px] overflow-y-auto overscroll-contain"
           >
             <div ref={topSpacerRef} aria-hidden="true" />
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-line/60">
               {visibleProducts.map((item) => {
                 const tracksStock = item.jenis === 'produk' && item.stok !== null;
                 const isOutOfStock = tracksStock && (item.stok ?? 0) <= 0;
@@ -1423,7 +1474,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <span className="font-kasir-num text-right text-[15px] font-bold text-ink whitespace-nowrap mr-1.5">
+                      <span className="font-kasir-num text-right text-sm sm:text-base font-bold text-ink whitespace-nowrap mr-1">
                         {formatRupiah(item.hargaJual)}
                       </span>
 
@@ -1488,18 +1539,18 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         subtitle={itemToDelete?.nama}
       >
         {itemToDelete && (
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             <p className="text-sm leading-relaxed text-muted">
               Anda yakin ingin menghapus{' '}
               <strong className="text-ink">{itemToDelete.nama}</strong>? Data yang dihapus tidak
               dapat dikembalikan.
             </p>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setItemToDelete(null)}
                 disabled={isDeleting}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink border border-line text-sm font-semibold cursor-pointer disabled:opacity-50"
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-ink text-sm font-semibold hover:bg-accent-soft/45 cursor-pointer disabled:opacity-50"
               >
                 Batal
               </button>

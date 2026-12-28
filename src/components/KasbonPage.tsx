@@ -331,12 +331,12 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
   };
 
   const renderHeader = (subtitle: string) => (
-    <div className="flex items-center gap-3 pb-3 border-b border-line">
+    <div className="flex items-center gap-2.5 pb-2.5 border-b border-line/60">
       <button
         type="button"
         onClick={onBack}
         aria-label="Kembali"
-        className="min-h-[44px] min-w-[44px] rounded-xl border border-line bg-surface flex items-center justify-center text-ink hover:bg-surface-subtle cursor-pointer shrink-0"
+        className="min-h-[44px] min-w-[44px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
       >
         <ArrowLeft className="w-4 h-4" />
       </button>
@@ -351,7 +351,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
         <button
           type="button"
           onClick={openCreateForm}
-          className="min-h-[44px] rounded-xl bg-accent text-accent-fg px-3.5 inline-flex items-center gap-1.5 text-xs font-bold hover:bg-accent-hover cursor-pointer shrink-0 whitespace-nowrap"
+          className="min-h-[42px] rounded-xl bg-accent text-accent-fg px-3.5 inline-flex items-center gap-1.5 text-xs font-bold hover:bg-accent-hover cursor-pointer shrink-0 whitespace-nowrap"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
           <span>Catat</span>
@@ -362,10 +362,10 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
 
   if (!hasCloudAccess) {
     return (
-      <div className="font-kasir space-y-4 p-4 sm:p-5">
+      <div className="font-kasir ui-stack">
         {renderHeader('Catat piutang pelanggan & tagih sopan lewat WhatsApp')}
 
-        <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5 space-y-4">
+        <section className="rounded-2xl bg-surface p-4 space-y-3.5">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
               <Lock className="w-5 h-5" aria-hidden="true" />
@@ -383,35 +383,35 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
 
           <div
             aria-hidden="true"
-            className="rounded-xl border border-dashed border-line bg-surface-subtle/60 p-3.5 space-y-2.5 select-none opacity-80"
+            className="rounded-xl bg-surface-subtle/75 p-3 space-y-2 select-none opacity-85"
           >
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-lg bg-surface border border-line p-2.5">
-                <p className="text-[10px] text-muted">Belum Lunas</p>
+            <div className="grid grid-cols-3 divide-x divide-line/60 rounded-xl bg-surface overflow-hidden">
+              <div className="p-2.5">
+                <p className="text-xs text-muted">Belum Lunas</p>
                 <p className="font-kasir-num text-xs sm:text-sm font-bold text-ink">Rp425.000</p>
               </div>
-              <div className="rounded-lg bg-surface border border-line p-2.5">
-                <p className="text-[10px] text-muted">Catatan Aktif</p>
+              <div className="p-2.5">
+                <p className="text-xs text-muted">Aktif</p>
                 <p className="font-kasir-num text-xs sm:text-sm font-bold text-ink">4 orang</p>
               </div>
-              <div className="rounded-lg bg-surface border border-line p-2.5">
-                <p className="text-[10px] text-muted">Jatuh Tempo</p>
+              <div className="p-2.5">
+                <p className="text-xs text-muted">Jatuh Tempo</p>
                 <p className="font-kasir-num text-xs sm:text-sm font-bold text-warn-fg">1 perlu sapa</p>
               </div>
             </div>
-            <div className="rounded-lg bg-surface border border-line px-3 py-2 flex items-center justify-between gap-2 text-xs">
+            <div className="rounded-xl bg-surface px-3 py-2 flex items-center justify-between gap-2 text-xs">
               <div className="min-w-0">
                 <p className="font-bold text-ink truncate">Contoh Pelanggan</p>
-                <p className="text-[11px] text-muted">Sisa Rp125.000 · Cicilan tercatat rapi</p>
+                <p className="text-xs text-muted">Sisa Rp125.000 · Cicilan tercatat rapi</p>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-lg bg-ok-bg text-ok-fg border border-ok-line px-2 py-1 text-[11px] font-bold shrink-0">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-ok-bg text-ok-fg px-2 py-1 text-xs font-bold shrink-0">
                 <MessageCircle className="w-3 h-3" />
                 Tagih WA
               </span>
             </div>
           </div>
 
-          <ul className="space-y-2 text-xs sm:text-sm text-ink">
+          <ul className="space-y-1.5 text-xs sm:text-sm text-ink">
             <li className="flex items-start gap-2">
               <Wallet className="w-4 h-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
               <span>Catat kasbon, cicilan bertahap, hingga pelunasan dengan riwayat lengkap.</span>
@@ -439,7 +439,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
             <button
               type="button"
               onClick={onBack}
-              className="min-h-[46px] rounded-xl border border-line bg-surface-subtle text-ink px-4 text-sm font-semibold hover:border-ink/40 cursor-pointer"
+              className="min-h-[46px] rounded-xl bg-surface-subtle text-ink px-4 text-sm font-semibold hover:bg-accent-soft/45 cursor-pointer"
             >
               Nanti Dulu
             </button>
@@ -451,10 +451,10 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
 
   if (isStaffSession) {
     return (
-      <div className="font-kasir space-y-4 p-4 sm:p-5">
+      <div className="font-kasir ui-stack">
         {renderHeader('Akses khusus Owner')}
-        <section className="rounded-2xl border border-line bg-surface p-6 text-center space-y-2">
-          <div className="mx-auto w-11 h-11 rounded-2xl bg-surface-subtle border border-line flex items-center justify-center text-muted">
+        <section className="rounded-2xl bg-surface p-6 text-center space-y-2">
+          <div className="mx-auto w-11 h-11 rounded-2xl bg-surface-subtle flex items-center justify-center text-muted">
             <Lock className="w-5 h-5" aria-hidden="true" />
           </div>
           <h3 className="text-sm sm:text-base font-bold text-ink">
@@ -473,16 +473,16 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
   const payWillSettle = Boolean(payTarget && parsedPayNominal >= payTarget.sisa);
 
   return (
-    <div className="font-kasir space-y-4 p-4 sm:p-5">
+    <div className="font-kasir ui-stack">
       {renderHeader('Tersinkron ke cloud · tetap lancar saat offline')}
 
       {feedback && (
         <div
           role="status"
-          className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${
+          className={`rounded-xl px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${
             feedback.tone === 'ok'
-              ? 'bg-ok-bg border-ok-line text-ok-fg'
-              : 'bg-danger-bg border-danger-line text-danger-fg'
+              ? 'bg-ok-bg text-ok-fg'
+              : 'bg-danger-bg text-danger-fg'
           }`}
         >
           <span>{feedback.text}</span>
@@ -496,21 +496,21 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className="rounded-2xl border border-line bg-surface p-3 space-y-0.5">
-          <p className="text-[11px] font-medium text-muted">Total Belum Lunas</p>
+      <div className="grid grid-cols-3 divide-x divide-line/60 rounded-2xl bg-surface overflow-hidden">
+        <div className="p-2.5 sm:p-3 space-y-0.5 min-w-0">
+          <p className="text-xs text-muted truncate">Total Belum Lunas</p>
           <p className="font-kasir-num text-sm sm:text-base font-bold text-ink truncate">
             {formatRupiah(summary.totalSisa)}
           </p>
         </div>
-        <div className="rounded-2xl border border-line bg-surface p-3 space-y-0.5">
-          <p className="text-[11px] font-medium text-muted">Catatan Aktif</p>
+        <div className="p-2.5 sm:p-3 space-y-0.5 min-w-0">
+          <p className="text-xs text-muted truncate">Catatan Aktif</p>
           <p className="font-kasir-num text-sm sm:text-base font-bold text-accent">
             {summary.aktifCount.toLocaleString('id-ID')}
           </p>
         </div>
-        <div className="rounded-2xl border border-line bg-surface p-3 space-y-0.5">
-          <p className="text-[11px] font-medium text-muted">Jatuh Tempo</p>
+        <div className="p-2.5 sm:p-3 space-y-0.5 min-w-0">
+          <p className="text-xs text-muted truncate">Jatuh Tempo</p>
           <p
             className={`font-kasir-num text-sm sm:text-base font-bold ${
               summary.dueCount > 0 ? 'text-danger-fg' : 'text-ink'
@@ -521,7 +521,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
         </div>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <div className="relative">
           <Search
             className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -532,11 +532,11 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari nama, nomor WA, atau catatan..."
-            className="w-full min-h-[44px] rounded-xl border border-line bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-accent"
+            className="w-full min-h-[44px] rounded-xl border border-line/80 bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-accent"
           />
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex gap-1 p-1 rounded-xl bg-surface-subtle overflow-x-auto no-scrollbar">
           {(
             [
               {key: 'belum_lunas', label: 'Belum Lunas'},
@@ -549,10 +549,10 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
               key={tab.key}
               type="button"
               onClick={() => setFilter(tab.key)}
-              className={`min-h-[38px] rounded-xl border px-3 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`min-h-[38px] flex-1 rounded-lg px-2.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 filter === tab.key
-                  ? 'bg-accent text-accent-fg border-accent'
-                  : 'bg-surface text-ink border-line hover:bg-surface-subtle'
+                  ? 'bg-accent text-accent-fg'
+                  : 'text-muted hover:text-ink'
               }`}
             >
               {tab.label}
@@ -564,7 +564,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
       {isLoading ? (
         <div className="py-10 text-center text-sm text-muted">Memuat catatan kasbon...</div>
       ) : filteredItems.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center space-y-2">
+        <div className="rounded-2xl bg-surface p-7 text-center space-y-1.5">
           <BookOpen className="w-7 h-7 text-muted mx-auto" aria-hidden="true" />
           <p className="text-sm font-bold text-ink">
             {items.length === 0 ? 'Belum ada catatan kasbon' : 'Tidak ada catatan pada filter ini'}
@@ -576,23 +576,23 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {filteredItems.map((item) => {
             const isLunas = item.status === 'lunas' || item.sisa <= 0;
             const dueDiff = item.jatuhTempo ? getDueDiffDays(item.jatuhTempo) : null;
             const waUrl = !isLunas ? buildPoliteWaUrl(item, storeName) : null;
 
-            let dueBadgeClass = 'bg-surface-subtle text-muted border-line';
+            let dueBadgeClass = 'bg-surface-subtle text-muted';
             let dueLabel = item.jatuhTempo ? formatDueDateId(item.jatuhTempo) : '';
             if (!isLunas && dueDiff !== null) {
               if (dueDiff < 0) {
-                dueBadgeClass = 'bg-danger-bg text-danger-fg border-danger-line';
+                dueBadgeClass = 'bg-danger-bg text-danger-fg';
                 dueLabel = `Lewat ${Math.abs(dueDiff)} hr · ${formatDueDateId(item.jatuhTempo)}`;
               } else if (dueDiff === 0) {
-                dueBadgeClass = 'bg-warn-bg text-warn-fg border-warn-line';
+                dueBadgeClass = 'bg-warn-bg text-warn-fg';
                 dueLabel = `Hari ini · ${formatDueDateId(item.jatuhTempo)}`;
               } else if (dueDiff <= 3) {
-                dueBadgeClass = 'bg-warn-bg text-warn-fg border-warn-line';
+                dueBadgeClass = 'bg-warn-bg text-warn-fg';
                 dueLabel = `${dueDiff} hr lagi · ${formatDueDateId(item.jatuhTempo)}`;
               }
             }
@@ -600,20 +600,20 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
             return (
               <article
                 key={item.id}
-                className="rounded-2xl border border-line bg-surface p-3.5 sm:p-4 space-y-3 shadow-[0_1px_2px_rgba(23,43,77,0.03)]"
+                className="rounded-2xl bg-surface p-3.5 space-y-2.5"
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start justify-between gap-2.5">
                   <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <h3 className="text-sm font-bold text-ink truncate">{item.namaPelanggan}</h3>
                       {isLunas ? (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-ok-line bg-ok-bg px-2 py-0.5 text-[11px] font-bold text-ok-fg">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-ok-bg px-2 py-0.5 text-xs font-bold text-ok-fg">
                           <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                           Lunas
                         </span>
                       ) : dueLabel ? (
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${dueBadgeClass}`}
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${dueBadgeClass}`}
                         >
                           <CalendarClock className="w-3 h-3" aria-hidden="true" />
                           {dueLabel}
@@ -629,7 +629,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                   </div>
 
                   <div className="text-right shrink-0">
-                    <p className="text-[11px] text-muted">{isLunas ? 'Total' : 'Sisa'}</p>
+                    <p className="text-xs text-muted">{isLunas ? 'Total' : 'Sisa'}</p>
                     <p
                       className={`font-kasir-num text-sm sm:text-base font-bold ${
                         isLunas ? 'text-ok-fg' : 'text-accent'
@@ -641,7 +641,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                 </div>
 
                 {!isLunas && item.totalDibayar > 0 && (
-                  <p className="font-kasir-num text-[11px] text-muted border-t border-line pt-2">
+                  <p className="font-kasir-num text-xs text-muted border-t border-line/60 pt-2">
                     Total kasbon {formatRupiah(item.nominal)} · Sudah dibayar{' '}
                     <span className="font-semibold text-ok-fg">
                       {formatRupiah(item.totalDibayar)}
@@ -649,7 +649,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                   </p>
                 )}
 
-                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line">
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-line/60">
                   {!isLunas && (
                     <button
                       type="button"
@@ -666,7 +666,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                       href={waUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[40px] rounded-xl border border-ok-line bg-ok-bg text-ok-fg px-3 text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90"
+                      className="min-h-[40px] rounded-xl bg-ok-bg text-ok-fg px-3 text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90"
                     >
                       <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Tagih WA</span>
@@ -677,7 +677,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                     <button
                       type="button"
                       onClick={() => setHistoryTarget(item)}
-                      className="min-h-[40px] rounded-xl border border-line bg-surface-subtle text-ink px-3 text-xs font-semibold inline-flex items-center gap-1.5 hover:border-ink/40 cursor-pointer"
+                      className="min-h-[40px] rounded-xl bg-surface-subtle text-ink px-3 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-accent-soft/45 cursor-pointer"
                     >
                       <History className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Riwayat ({item.payments.length})</span>
@@ -689,7 +689,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                       type="button"
                       onClick={() => openEditForm(item)}
                       aria-label={`Edit kasbon ${item.namaPelanggan}`}
-                      className="min-h-[40px] min-w-[40px] rounded-xl border border-line bg-surface flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -697,7 +697,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                       type="button"
                       onClick={() => setDeleteTarget(item)}
                       aria-label={`Hapus kasbon ${item.namaPelanggan}`}
-                      className="min-h-[40px] min-w-[40px] rounded-xl border border-line bg-surface flex items-center justify-center text-muted hover:text-danger-fg hover:bg-danger-bg cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-muted hover:text-danger-fg hover:bg-danger-bg cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -705,7 +705,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                 </div>
 
                 {!isLunas && !waUrl && (
-                  <p className="text-[11px] text-muted">
+                  <p className="text-xs text-muted">
                     Tambahkan nomor WhatsApp di tombol Edit agar bisa kirim pengingat sopan langsung.
                   </p>
                 )}
@@ -732,7 +732,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
               type="button"
               onClick={() => setFormOpen(false)}
               disabled={isSavingForm}
-              className="min-h-[46px] flex-1 rounded-xl border border-line bg-surface-subtle text-ink text-sm font-semibold cursor-pointer disabled:opacity-60"
+              className="min-h-[46px] flex-1 rounded-xl bg-surface-subtle text-ink text-sm font-semibold hover:bg-accent-soft/40 cursor-pointer disabled:opacity-60"
             >
               Batal
             </button>
@@ -853,7 +853,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                 type="button"
                 onClick={() => setPayTarget(null)}
                 disabled={isSavingPay}
-                className="min-h-[46px] flex-1 rounded-xl border border-line bg-surface-subtle text-ink text-sm font-semibold cursor-pointer disabled:opacity-60"
+                className="min-h-[46px] flex-1 rounded-xl bg-surface-subtle text-ink text-sm font-semibold hover:bg-accent-soft/40 cursor-pointer disabled:opacity-60"
               >
                 Batal
               </button>
@@ -913,7 +913,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
             </label>
 
             {payError && (
-              <p className="rounded-xl border border-danger-line bg-danger-bg px-3 py-2 text-xs font-semibold text-danger-fg">
+              <p className="rounded-xl bg-danger-bg px-3 py-2 text-xs font-semibold text-danger-fg">
                 {payError}
               </p>
             )}
@@ -934,7 +934,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
       >
         {historyTarget && (
           <div className="space-y-2.5">
-            <div className="divide-y divide-line rounded-xl border border-line bg-surface-subtle/40 overflow-hidden">
+            <div className="divide-y divide-line/60 rounded-xl bg-surface-subtle/60 overflow-hidden">
               {historyTarget.payments
                 .slice()
                 .sort((a, b) => b.paidAt - a.paidAt)
@@ -955,7 +955,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
             <button
               type="button"
               onClick={() => setHistoryTarget(null)}
-              className="w-full min-h-[44px] rounded-xl border border-line bg-surface-subtle text-ink text-sm font-semibold cursor-pointer"
+              className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-ink text-sm font-semibold hover:bg-accent-soft/40 cursor-pointer"
             >
               Tutup
             </button>
@@ -982,7 +982,7 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
             type="button"
             onClick={() => setDeleteTarget(null)}
             disabled={isDeleting}
-            className="min-h-[44px] flex-1 rounded-xl border border-line bg-surface-subtle text-ink text-sm font-semibold cursor-pointer disabled:opacity-60"
+            className="min-h-[44px] flex-1 rounded-xl bg-surface-subtle text-ink text-sm font-semibold hover:bg-accent-soft/40 cursor-pointer disabled:opacity-60"
           >
             Batal
           </button>

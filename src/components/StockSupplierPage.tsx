@@ -115,27 +115,27 @@ const STOCK_OUT_REASONS: Array<{key: string; label: string; type: 'rusak' | 'ret
 const MOVEMENT_META: Record<StockMovementType, {label: string; badgeClass: string}> = {
   masuk: {
     label: 'Masuk',
-    badgeClass: 'bg-ok-bg border-ok-line text-ok-fg',
+    badgeClass: 'bg-ok-bg text-ok-fg',
   },
   opname: {
     label: 'Opname',
-    badgeClass: 'bg-accent-soft border-line text-accent-soft-fg',
+    badgeClass: 'bg-accent-soft text-accent-soft-fg',
   },
   rusak: {
     label: 'Keluar',
-    badgeClass: 'bg-danger-bg border-danger-line text-danger-fg',
+    badgeClass: 'bg-danger-bg text-danger-fg',
   },
   retur: {
     label: 'Retur',
-    badgeClass: 'bg-warn-bg border-warn-line text-warn-fg',
+    badgeClass: 'bg-warn-bg text-warn-fg',
   },
   penjualan: {
     label: 'Penjualan',
-    badgeClass: 'bg-surface-subtle border-line text-muted',
+    badgeClass: 'bg-surface-subtle text-muted',
   },
   batal_penjualan: {
     label: 'Batal Jual',
-    badgeClass: 'bg-accent-soft border-line text-accent-soft-fg',
+    badgeClass: 'bg-accent-soft text-accent-soft-fg',
   },
 };
 
@@ -627,7 +627,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
     <form
       id="supplier-editor-form"
       onSubmit={handleSaveSupplier}
-      className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)] space-y-3.5 text-ink"
+      className="space-y-3.5 text-ink"
     >
       <div>
         <label htmlFor="sup-nama" className="block text-xs font-bold text-ink mb-1">
@@ -699,7 +699,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
         type="button"
         onClick={() => setShowSupplierModal(false)}
         disabled={isSavingSup}
-        className="flex-1 min-h-[46px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer disabled:opacity-50"
+        className="flex-1 min-h-[46px] rounded-xl bg-surface-subtle hover:bg-accent-soft/45 text-sm font-semibold text-ink transition-colors cursor-pointer disabled:opacity-50"
       >
         Batal
       </button>
@@ -716,28 +716,28 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
 
   return (
     <div className="font-kasir ui-stack">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={onBack}
           aria-label="Kembali"
-          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-surface border border-line text-ink hover:border-ink/50 transition-colors cursor-pointer shrink-0"
+          className="min-h-[44px] min-w-[44px] -ml-1.5 rounded-xl flex items-center justify-center text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-5 h-5" />
         </button>
         <span
-          className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+          className="w-9 h-9 rounded-xl bg-accent-soft/80 text-accent flex items-center justify-center shrink-0"
           aria-hidden="true"
         >
           <EsefhaIcon
             name={STOCK_VIEW_ICON_MAP[activeView]}
             variant="active"
-            size={20}
+            size={18}
             secondaryColor="var(--color-accent-secondary)"
           />
         </span>
         <div className="min-w-0">
-          <h2 className="text-lg font-bold tracking-tight text-ink truncate">{meta.title}</h2>
+          <h2 className="text-base sm:text-lg font-bold tracking-tight text-ink truncate">{meta.title}</h2>
           <p className="text-xs text-muted truncate">{meta.subtitle}</p>
         </div>
       </div>
@@ -745,7 +745,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
       <div
         role="tablist"
         aria-label="Menu Stok dan Supplier"
-        className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-surface-subtle border border-line"
+        className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-surface-subtle"
       >
         {VIEW_ORDER.map((viewKey) => {
           const isActive = activeView === viewKey;
@@ -756,10 +756,10 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveView(viewKey)}
-              className={`min-h-[38px] px-1.5 rounded-lg text-[11px] font-bold transition-colors truncate cursor-pointer ${
+              className={`min-h-[38px] px-1.5 rounded-lg text-xs font-bold transition-colors truncate cursor-pointer ${
                 isActive
-                  ? 'bg-surface text-ink border border-line shadow-[0_1px_2px_rgba(23,43,77,0.06)]'
-                  : 'text-muted border border-transparent hover:text-ink'
+                  ? 'bg-surface text-ink'
+                  : 'text-muted hover:text-ink'
               }`}
             >
               {VIEW_META[viewKey].tabLabel}
@@ -770,13 +770,13 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
 
       <div key={activeView} className="animate-module-transition">
       {isLoading ? (
-        <div className="bg-surface border border-line rounded-2xl p-6 text-center text-sm text-muted">
+        <div className="bg-surface rounded-2xl p-5 text-center text-sm text-muted">
           Memuat data...
         </div>
       ) : activeView === 'stock_in' ? (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {lowStockProducts.length > 0 && (
-            <section className="rounded-2xl bg-warn-bg border border-warn-line p-4 space-y-3">
+            <section className="rounded-2xl bg-warn-bg p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5 min-w-0">
                   <AlertTriangle className="w-4 h-4 text-warn-fg shrink-0 mt-0.5" aria-hidden="true" />
@@ -805,7 +805,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                       href={waUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-surface border border-warn-line px-3 py-1.5 text-xs font-bold text-warn-fg hover:bg-surface-subtle transition-colors"
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-surface px-3 py-1.5 text-xs font-bold text-warn-fg hover:bg-surface-subtle transition-colors"
                     >
                       <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>Pesan via WA</span>
@@ -813,13 +813,13 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                   );
                 })()}
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {lowStockProducts.slice(0, 8).map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => addInProduct(p)}
-                    className="min-h-[36px] rounded-xl bg-surface border border-warn-line px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent transition-colors cursor-pointer flex items-center gap-1.5"
+                    className="min-h-[38px] rounded-xl bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-accent-soft/45 transition-colors cursor-pointer flex items-center gap-1.5"
                   >
                     <span className="truncate max-w-[140px]">{p.nama}</span>
                     <span
@@ -837,12 +837,12 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
 
           <form
             onSubmit={handleSaveStockIn}
-            className="bg-surface border border-line rounded-2xl p-4 sm:p-5 space-y-4 shadow-[0_1px_3px_rgba(23,43,77,0.04)]"
+            className="bg-surface rounded-2xl p-3.5 sm:p-4 space-y-3.5"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="stk-supplier" className="block text-xs font-bold text-ink mb-1.5">
-                  Supplier <span className="font-normal text-muted">(opsional)</span>
+                <label htmlFor="stk-supplier" className="block text-xs font-semibold text-muted mb-1">
+                  Supplier <span className="font-normal">(opsional)</span>
                 </label>
                 <select
                   id="stk-supplier"
@@ -859,8 +859,8 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                 </select>
               </div>
               <div>
-                <label htmlFor="stk-note" className="block text-xs font-bold text-ink mb-1.5">
-                  Catatan <span className="font-normal text-muted">(opsional)</span>
+                <label htmlFor="stk-note" className="block text-xs font-semibold text-muted mb-1">
+                  Catatan <span className="font-normal">(opsional)</span>
                 </label>
                 <input
                   id="stk-note"
@@ -875,7 +875,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="stk-in-search" className="block text-xs font-bold text-ink">
+              <label htmlFor="stk-in-search" className="block text-xs font-semibold text-muted">
                 Tambah Produk
               </label>
               <div className="relative">
@@ -903,11 +903,11 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                       key={p.id}
                       type="button"
                       onClick={() => addInProduct(p)}
-                      className="min-h-[44px] rounded-xl bg-surface-subtle border border-line px-3 py-2 flex items-center justify-between gap-2 text-left hover:border-accent/60 transition-colors cursor-pointer"
+                      className="min-h-[44px] rounded-xl bg-surface-subtle hover:bg-accent-soft/45 px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
                     >
                       <div className="min-w-0">
                         <p className="text-xs sm:text-sm font-semibold text-ink truncate">{p.nama}</p>
-                        <p className="text-[11px] text-muted">
+                        <p className="text-xs text-muted">
                           Stok: {p.stok === null ? 'Belum dilacak' : p.stok}
                           {p.hargaModal !== null ? ` · HPP: ${formatRupiah(p.hargaModal)}` : ''}
                         </p>
@@ -920,8 +920,8 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
             </div>
 
             {inLines.length > 0 && (
-              <div className="space-y-3 pt-2 border-t border-line">
-                <p className="text-xs font-bold uppercase tracking-wide text-muted">
+              <div className="space-y-3 pt-2 border-t border-line/60">
+                <p className="text-xs font-semibold text-muted">
                   Daftar Barang Masuk ({inLines.length})
                 </p>
                 <div className="space-y-2.5">
@@ -937,12 +937,12 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                     return (
                       <div
                         key={line.productId}
-                        className="rounded-xl bg-surface-subtle border border-line p-3 space-y-2.5"
+                        className="rounded-xl bg-surface-subtle p-3 space-y-2.5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="text-sm font-bold text-ink truncate">{line.nama}</p>
-                            <p className="text-[11px] text-muted">
+                            <p className="text-xs text-muted">
                               Stok sekarang: {line.stokSekarang} {line.satuan}
                               {line.hargaModalLama !== null
                                 ? ` · HPP lama: ${formatRupiah(line.hargaModalLama)}`
@@ -957,7 +957,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                               )
                             }
                             aria-label={`Hapus ${line.nama}`}
-                            className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-muted hover:text-danger-fg hover:bg-danger-bg cursor-pointer shrink-0"
+                            className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-muted hover:text-danger-fg hover:bg-danger-bg cursor-pointer shrink-0"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -965,7 +965,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
 
                         <div className="grid grid-cols-2 gap-2.5">
                           <div>
-                            <label className="block text-[11px] font-semibold text-muted mb-1">
+                            <label className="block text-xs font-semibold text-muted mb-1">
                               Jumlah Masuk
                             </label>
                             <input
@@ -985,7 +985,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-muted mb-1">
+                            <label className="block text-xs font-semibold text-muted mb-1">
                               Harga Beli / Unit (Rp)
                             </label>
                             <input
@@ -1009,7 +1009,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                         </div>
 
                         <div className="space-y-1.5">
-                          <div className="grid grid-cols-3 gap-1.5">
+                          <div className="grid grid-cols-3 p-1 rounded-xl bg-surface gap-1">
                             {(
                               [
                                 {key: 'average', label: 'HPP Rata-rata'},
@@ -1029,10 +1029,10 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                                     ),
                                   )
                                 }
-                                className={`min-h-[34px] rounded-lg px-2 text-[11px] font-bold border transition-colors cursor-pointer ${
+                                className={`min-h-[34px] rounded-lg px-2 text-xs font-bold transition-colors cursor-pointer ${
                                   line.hppMode === mode.key
-                                    ? 'bg-accent-soft border-accent text-accent-soft-fg'
-                                    : 'bg-surface border-line text-muted'
+                                    ? 'bg-accent-soft text-accent-soft-fg'
+                                    : 'text-muted hover:text-ink'
                                 }`}
                               >
                                 {mode.label}
@@ -1040,7 +1040,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                             ))}
                           </div>
                           {line.hppMode !== 'none' && previewHpp !== null && (
-                            <p className="text-[11px] font-medium text-muted">
+                            <p className="text-xs font-medium text-muted">
                               Perkiraan HPP baru:{' '}
                               <span className="font-kasir-num font-bold text-ink">
                                 {formatRupiah(previewHpp)}
@@ -1067,20 +1067,20 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
       ) : activeView === 'stock_out' ? (
         <form
           onSubmit={handleSaveStockOut}
-          className="bg-surface border border-line rounded-2xl p-4 sm:p-5 space-y-4 shadow-[0_1px_3px_rgba(23,43,77,0.04)]"
+          className="bg-surface rounded-2xl p-3.5 sm:p-4 space-y-3.5"
         >
           <div className="space-y-1.5">
-            <p className="text-xs font-bold text-ink">Alasan Keluar</p>
+            <p className="text-xs font-semibold text-muted">Alasan Keluar</p>
             <div className="grid grid-cols-2 gap-2">
               {STOCK_OUT_REASONS.map((reason) => (
                 <button
                   key={reason.key}
                   type="button"
                   onClick={() => setOutReasonKey(reason.key)}
-                  className={`min-h-[40px] rounded-xl px-3 text-xs font-bold border transition-colors cursor-pointer ${
+                  className={`min-h-[40px] rounded-xl px-3 text-xs font-bold transition-colors cursor-pointer ${
                     outReasonKey === reason.key
-                      ? 'bg-danger-bg border-danger-line text-danger-fg'
-                      : 'bg-surface-subtle border-line text-ink hover:border-ink/40'
+                      ? 'bg-danger-bg text-danger-fg ring-1 ring-danger-line'
+                      : 'bg-surface-subtle text-ink hover:bg-accent-soft/45'
                   }`}
                 >
                   {reason.label}
@@ -1090,8 +1090,8 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           </div>
 
           <div>
-            <label htmlFor="stk-out-note" className="block text-xs font-bold text-ink mb-1.5">
-              Catatan Tambahan <span className="font-normal text-muted">(opsional)</span>
+            <label htmlFor="stk-out-note" className="block text-xs font-semibold text-muted mb-1">
+              Catatan Tambahan <span className="font-normal">(opsional)</span>
             </label>
             <input
               id="stk-out-note"
@@ -1105,7 +1105,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           </div>
 
           <div className="space-y-2">
-            <label htmlFor="stk-out-search" className="block text-xs font-bold text-ink">
+            <label htmlFor="stk-out-search" className="block text-xs font-semibold text-muted">
               Pilih Produk (stok &gt; 0)
             </label>
             <div className="relative">
@@ -1134,11 +1134,11 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                     key={p.id}
                     type="button"
                     onClick={() => addOutProduct(p)}
-                    className="min-h-[44px] rounded-xl bg-surface-subtle border border-line px-3 py-2 flex items-center justify-between gap-2 text-left hover:border-danger-line transition-colors cursor-pointer"
+                    className="min-h-[44px] rounded-xl bg-surface-subtle hover:bg-danger-bg/45 px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
                       <p className="text-xs sm:text-sm font-semibold text-ink truncate">{p.nama}</p>
-                      <p className="text-[11px] text-muted">Stok tersedia: {p.stok ?? 0}</p>
+                      <p className="text-xs text-muted">Stok tersedia: {p.stok ?? 0}</p>
                     </div>
                     <ArrowUpRight className="w-4 h-4 text-danger-fg shrink-0" aria-hidden="true" />
                   </button>
@@ -1148,19 +1148,19 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           </div>
 
           {outLines.length > 0 && (
-            <div className="space-y-3 pt-2 border-t border-line">
-              <p className="text-xs font-bold uppercase tracking-wide text-muted">
+            <div className="space-y-3 pt-2 border-t border-line/60">
+              <p className="text-xs font-semibold text-muted">
                 Daftar Barang Keluar ({outLines.length})
               </p>
               <div className="space-y-2.5">
                 {outLines.map((line) => (
                   <div
                     key={line.productId}
-                    className="rounded-xl bg-surface-subtle border border-line p-3 flex items-center justify-between gap-3"
+                    className="rounded-xl bg-surface-subtle p-3 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-ink truncate">{line.nama}</p>
-                      <p className="text-[11px] text-muted">
+                      <p className="text-xs text-muted">
                         Stok sekarang: {line.stokSekarang} {line.satuan}
                       </p>
                     </div>
@@ -1199,7 +1199,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
               <button
                 type="submit"
                 disabled={isSavingOut}
-                className="w-full min-h-[48px] rounded-xl bg-danger-bg border border-danger-line text-danger-fg text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
+                className="w-full min-h-[48px] rounded-xl bg-danger-bg text-danger-fg text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
               >
                 {isSavingOut ? 'Menyimpan...' : `Simpan Barang Keluar (${outLines.length} Produk)`}
               </button>
@@ -1207,9 +1207,9 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           )}
         </form>
       ) : activeView === 'opname' ? (
-        <form onSubmit={handleSaveOpname} className="space-y-4">
-          <div className="bg-surface border border-line rounded-2xl p-4 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <form onSubmit={handleSaveOpname} className="space-y-3.5">
+          <div className="bg-surface rounded-2xl p-3.5 space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="relative">
                 <Search
                   className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -1239,12 +1239,12 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           </div>
 
           {opnameProducts.length === 0 ? (
-            <div className="bg-surface border border-line rounded-2xl p-6 text-center space-y-1.5">
+            <div className="bg-surface rounded-2xl p-6 text-center space-y-1.5">
               <ClipboardCheck className="w-8 h-8 text-muted mx-auto" aria-hidden="true" />
               <p className="text-sm font-bold text-ink">Belum ada produk barang</p>
             </div>
           ) : (
-            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line">
+            <div className="bg-surface rounded-2xl overflow-hidden divide-y divide-line/60">
               {opnameProducts.map((p) => {
                 const systemStock = p.stok ?? 0;
                 const rawDraft = opnameDraft[p.id];
@@ -1253,7 +1253,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                 const diff = hasDraft && Number.isFinite(parsedDraft) ? parsedDraft - systemStock : 0;
 
                 return (
-                  <div key={p.id} className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
+                  <div key={p.id} className="p-3 sm:px-4 sm:py-3.5 flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-ink truncate">{p.nama}</p>
                       <p className="text-xs text-muted font-kasir-num">
@@ -1270,7 +1270,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                       )}
                     </div>
                     <div className="w-24 shrink-0">
-                      <label className="block text-[10px] font-semibold text-muted text-center mb-1">
+                      <label className="block text-xs font-medium text-muted text-center mb-1">
                         Stok Fisik
                       </label>
                       <input
@@ -1304,8 +1304,8 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           )}
         </form>
       ) : activeView === 'laporan' ? (
-        <div className="space-y-4">
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+        <div className="space-y-3.5">
+          <div className="inline-flex max-w-full overflow-x-auto gap-1 rounded-xl bg-surface-subtle p-1">
             {(
               [
                 {key: 'hari_ini', label: 'Hari Ini'},
@@ -1318,10 +1318,10 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                 key={p.key}
                 type="button"
                 onClick={() => setPeriodFilter(p.key)}
-                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-bold border whitespace-nowrap cursor-pointer transition-colors ${
+                className={`min-h-[36px] px-3 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
                   periodFilter === p.key
-                    ? 'bg-accent text-accent-fg border-accent'
-                    : 'bg-surface border-line text-ink hover:border-ink/40'
+                    ? 'bg-surface text-ink shadow-xs'
+                    : 'text-muted hover:text-ink'
                 }`}
               >
                 {p.label}
@@ -1329,22 +1329,22 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="bg-surface border border-line rounded-2xl p-3.5">
-              <p className="text-[11px] font-semibold text-muted">Stok Masuk</p>
-              <p className="mt-1 font-kasir-num text-lg font-extrabold text-ok-fg">
+          <div className="bg-surface rounded-2xl grid grid-cols-3 divide-x divide-line/60">
+            <div className="p-3">
+              <p className="text-xs font-medium text-muted">Stok Masuk</p>
+              <p className="mt-0.5 font-kasir-num text-lg font-extrabold text-ok-fg">
                 +{reportSummary.totalMasuk}
               </p>
             </div>
-            <div className="bg-surface border border-line rounded-2xl p-3.5">
-              <p className="text-[11px] font-semibold text-muted">Stok Keluar</p>
-              <p className="mt-1 font-kasir-num text-lg font-extrabold text-danger-fg">
+            <div className="p-3">
+              <p className="text-xs font-medium text-muted">Stok Keluar</p>
+              <p className="mt-0.5 font-kasir-num text-lg font-extrabold text-danger-fg">
                 -{reportSummary.totalKeluar}
               </p>
             </div>
-            <div className="bg-surface border border-line rounded-2xl p-3.5">
-              <p className="text-[11px] font-semibold text-muted">Net Opname</p>
-              <p className="mt-1 font-kasir-num text-lg font-extrabold text-ink">
+            <div className="p-3">
+              <p className="text-xs font-medium text-muted">Net Opname</p>
+              <p className="mt-0.5 font-kasir-num text-lg font-extrabold text-ink">
                 {reportSummary.netOpname > 0
                   ? `+${reportSummary.netOpname}`
                   : reportSummary.netOpname}
@@ -1380,10 +1380,10 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                   key={f.key}
                   type="button"
                   onClick={() => setMovementFilter(f.key)}
-                  className={`min-h-[40px] px-3 rounded-xl text-xs font-bold border whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`min-h-[40px] px-3 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
                     movementFilter === f.key
-                      ? 'bg-accent-soft border-accent text-accent-soft-fg'
-                      : 'bg-surface border-line text-ink hover:border-ink/40'
+                      ? 'bg-accent-soft text-accent-soft-fg'
+                      : 'bg-surface text-muted hover:text-ink'
                   }`}
                 >
                   {f.label}
@@ -1393,7 +1393,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           </div>
 
           {filteredReportMovements.length === 0 ? (
-            <div className="bg-surface border border-line rounded-2xl p-6 text-center space-y-1.5">
+            <div className="bg-surface rounded-2xl p-6 text-center space-y-1.5">
               <Package className="w-8 h-8 text-muted mx-auto" aria-hidden="true" />
               <p className="text-sm font-bold text-ink">Belum ada pergerakan stok di periode ini</p>
               <p className="text-xs text-muted">
@@ -1401,17 +1401,17 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
               </p>
             </div>
           ) : (
-            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line">
+            <div className="bg-surface rounded-2xl overflow-hidden divide-y divide-line/60">
               {filteredReportMovements.slice(0, 150).map((m) => {
                 const movementMeta = MOVEMENT_META[m.type];
                 const isPlus = m.delta >= 0;
                 return (
-                  <div key={m.id} className="p-3.5 sm:p-4 flex items-start justify-between gap-3">
+                  <div key={m.id} className="p-3 sm:px-4 sm:py-3.5 flex items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-ink truncate">{m.productName}</span>
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${movementMeta.badgeClass}`}
+                          className={`text-xs font-semibold px-2 py-0.5 rounded-lg ${movementMeta.badgeClass}`}
                         >
                           {movementMeta.label}
                         </span>
@@ -1435,7 +1435,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                         )}
                         <span>{isPlus ? `+${m.delta}` : m.delta}</span>
                       </p>
-                      <p className="text-[11px] font-kasir-num text-muted">
+                      <p className="text-xs font-kasir-num text-muted">
                         {m.stokSebelum} → {m.stokSesudah}
                       </p>
                     </div>
@@ -1446,7 +1446,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           )}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
             <div className="relative flex-1">
               <Search
@@ -1472,7 +1472,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
           </div>
 
           {filteredSuppliers.length === 0 ? (
-            <div className="bg-surface border border-line rounded-2xl p-6 text-center space-y-2">
+            <div className="bg-surface rounded-2xl p-6 text-center space-y-2">
               <Truck className="w-8 h-8 text-muted mx-auto" aria-hidden="true" />
               <p className="text-sm font-bold text-ink">
                 {suppliers.length === 0 ? 'Belum ada supplier tersimpan' : 'Supplier tidak ditemukan'}
@@ -1482,13 +1482,13 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
               </p>
             </div>
           ) : (
-            <div className="bg-surface border border-line rounded-2xl overflow-hidden divide-y divide-line">
+            <div className="bg-surface rounded-2xl overflow-hidden divide-y divide-line/60">
               {filteredSuppliers.map((sup) => {
                 const waUrl = buildSupplierWaUrl(sup.whatsapp, storeName);
                 return (
                   <div
                     key={sup.id}
-                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="min-w-0 space-y-1">
                       <p className="text-sm font-bold text-ink truncate">{sup.nama}</p>
@@ -1508,7 +1508,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                           href={waUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="min-h-[40px] rounded-xl inline-flex items-center gap-1.5 bg-ok-bg border border-ok-line text-ok-fg px-3 text-xs font-bold hover:opacity-90 transition-opacity"
+                          className="min-h-[40px] rounded-xl inline-flex items-center gap-1.5 bg-ok-bg text-ok-fg px-3 text-xs font-bold hover:opacity-90 transition-opacity"
                         >
                           <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Chat WA</span>
@@ -1518,7 +1518,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                         type="button"
                         onClick={() => openEditSupplier(sup)}
                         aria-label={`Edit ${sup.nama}`}
-                        className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center bg-surface-subtle border border-line text-ink hover:border-accent cursor-pointer"
+                        className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center bg-surface-subtle text-ink hover:text-accent cursor-pointer"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -1526,7 +1526,7 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
                         type="button"
                         onClick={() => setSupplierToDelete(sup)}
                         aria-label={`Hapus ${sup.nama}`}
-                        className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center bg-danger-bg border border-danger-line text-danger-fg hover:opacity-90 cursor-pointer"
+                        className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center bg-danger-bg text-danger-fg hover:opacity-90 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1593,14 +1593,14 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
               <button
                 type="button"
                 onClick={() => setSupplierToDelete(null)}
-                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle border border-line text-sm font-semibold text-ink cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-xl bg-surface-subtle text-sm font-semibold text-ink hover:bg-surface cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={() => void handleConfirmDeleteSupplier()}
-                className="flex-1 min-h-[44px] rounded-xl bg-danger-bg border border-danger-line text-danger-fg text-sm font-bold cursor-pointer"
+                className="flex-1 min-h-[44px] rounded-xl bg-danger-bg text-danger-fg text-sm font-bold hover:opacity-90 cursor-pointer"
               >
                 Hapus
               </button>

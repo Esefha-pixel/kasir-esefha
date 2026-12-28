@@ -251,11 +251,11 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
   const isRecoveryLocked = recoveryLockoutSeconds > 0;
 
   return (
-    <section className="bg-surface border border-line rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-      <div className="px-5 py-4 border-b border-line">
+    <section className="bg-surface rounded-2xl overflow-hidden">
+      <div className="px-4 py-3.5 border-b border-line/60">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+          <h2 className="text-sm font-bold text-ink">
             Keamanan Owner &amp; Perangkat Kasir
           </h2>
         </div>
@@ -264,19 +264,19 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
         </p>
       </div>
 
-      <div className="p-5 space-y-5">
+      <div className="p-4 space-y-4">
         {/* Tampilan satu kali Kode Pemulihan yang baru dibuat */}
         {generatedRecoveryKey && (
-          <div className="rounded-xl border border-accent/40 bg-accent-soft/50 p-4 space-y-3">
+          <div className="rounded-xl bg-accent-soft/55 p-3.5 space-y-3">
             <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wide text-accent">
+              <p className="text-xs font-bold text-accent">
                 Simpan Kode Pemulihan Owner (Ditampilkan Sekali)
               </p>
               <p className="text-xs text-ink leading-relaxed">
                 Catat atau simpan kode ini di <strong>HP pribadi</strong> (jangan disimpan di perangkat kasir). Kode ini wajib dipakai jika kamu lupa PIN Owner dan tidak akan ditampilkan lagi setelah ditutup.
               </p>
             </div>
-            <div className="rounded-lg bg-surface border border-line px-3.5 py-3 text-center">
+            <div className="rounded-lg bg-surface px-3.5 py-3 text-center">
               <p className="font-mono text-base sm:text-lg font-extrabold tracking-widest text-ink select-all">
                 {generatedRecoveryKey}
               </p>
@@ -285,7 +285,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
               <button
                 type="button"
                 onClick={() => void handleCopyRecoveryKey()}
-                className="flex-1 min-h-[42px] rounded-xl bg-surface border border-line text-ink text-xs font-bold flex items-center justify-center gap-1.5 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                className="flex-1 min-h-[42px] rounded-xl bg-surface text-ink text-xs font-bold flex items-center justify-center gap-1.5 hover:text-accent transition-colors cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{hasCopiedKey ? 'Tersalin' : 'Salin Kode'}</span>
@@ -305,7 +305,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
         )}
 
         {/* Toggle Mode Perangkat Kasir */}
-        <div className="rounded-xl border border-line bg-surface-subtle p-4 flex items-start justify-between gap-3">
+        <div className="rounded-xl bg-surface-subtle p-3.5 flex items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-1.5">
               <Smartphone className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
@@ -314,7 +314,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
             <p className="text-xs text-muted leading-relaxed">
               Sembunyikan tab Owner dan email Google di layar login. Staff langsung masuk ke form kasir, sementara akses Owner dibuka lewat tombol gembok + PIN.
             </p>
-            <p className="text-[11px] font-semibold text-accent">
+            <p className="text-xs font-semibold text-accent">
               Khusus perangkat ini — mengaktifkan mode ini di tablet/PC toko tidak mengunci HP pribadi Owner.
             </p>
           </div>
@@ -540,7 +540,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
 
         {/* Manajemen Kode Pemulihan */}
         {pinConfigured && (
-          <div className="rounded-xl border border-line bg-surface-subtle p-4 space-y-3">
+          <div className="rounded-xl bg-surface-subtle p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 <KeyRound className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
@@ -583,7 +583,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
                       setShowRotatePrompt(false);
                       setRotatePinInput('');
                     }}
-                    className="flex-1 min-h-[42px] rounded-xl bg-surface border border-line text-xs font-bold text-muted hover:text-ink cursor-pointer"
+                    className="flex-1 min-h-[42px] rounded-xl bg-surface text-xs font-bold text-muted hover:text-ink cursor-pointer"
                   >
                     Batal
                   </button>
@@ -604,7 +604,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
                   setShowRotatePrompt(true);
                   setStatus(null);
                 }}
-                className="w-full min-h-[42px] rounded-xl bg-surface border border-line text-ink text-xs font-bold flex items-center justify-center gap-1.5 hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                className="w-full min-h-[42px] rounded-xl bg-surface text-ink text-xs font-bold flex items-center justify-center gap-1.5 hover:text-accent transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{recoveryConfigured ? 'Buat Ulang Kode Pemulihan' : 'Buat Kode Pemulihan Sekarang'}</span>
@@ -613,7 +613,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
           </div>
         )}
 
-        <p className="text-[11px] text-muted leading-relaxed bg-surface-subtle border border-line rounded-xl p-3">
+        <p className="text-xs text-muted leading-relaxed bg-surface-subtle rounded-xl p-3">
           {isCloudSyncEnabled
             ? 'PIN Owner dan Kode Pemulihan disimpan sebagai hash terenkripsi dan disinkronkan otomatis ke cloud sehingga berlaku di semua perangkat yang login dengan akun ini (tetap bekerja saat offline). Demi keamanan perangkat kasir bersama, verifikasi reset PIN tidak lagi memakai klik akun Google yang sudah login.'
             : 'PIN Owner dan Kode Pemulihan disimpan sebagai hash terenkripsi khusus di perangkat ini (tidak disinkronkan ke cloud untuk akun ini). Demi keamanan perangkat kasir bersama, verifikasi reset PIN tidak lagi memakai klik akun Google yang sudah login.'}

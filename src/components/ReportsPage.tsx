@@ -35,10 +35,11 @@ import {
   loadOpex,
   totalOpexBulanan,
 } from '../utils/opexAndExport';
-import type {DisplayStylePreference} from '../utils/displayPreferences';
+import type {DisplayStylePreference, FontSizePreference} from '../utils/displayPreferences';
 
 interface ReportsPageProps {
   displayStyle?: DisplayStylePreference;
+  fontSize?: FontSizePreference;
   isBusinessTier?: boolean;
   ownerUid?: string | null;
   dataRefreshNonce?: number;
@@ -565,7 +566,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                     dismissStockReviewAlert(alert.productId);
                     setStockReviewAlerts(loadStockReviewAlerts());
                   }}
-                  className="min-h-[38px] rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
+                  className="min-h-[38px] rounded-lg bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
                 >
                   Tandai Sudah Dicek
                 </button>
@@ -574,9 +575,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           </ul>
         </section>
       )}
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <div
-          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+          className="flex items-center gap-1 p-1 rounded-xl bg-surface-subtle overflow-x-auto no-scrollbar"
           role="tablist"
           aria-label="Filter periode laporan"
         >
@@ -585,7 +586,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               {key: 'hari_ini', label: 'Hari Ini'},
               {key: '7_hari', label: '7 Hari'},
               {key: 'bulan_ini', label: 'Bulan Ini'},
-              {key: 'rentang', label: 'Rentang Tanggal'},
+              {key: 'rentang', label: 'Rentang'},
             ] as const
           ).map((opt) => {
             const active = period === opt.key;
@@ -596,10 +597,10 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setPeriod(opt.key)}
-                className={`ui-btn rounded-xl px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 border transition-colors duration-150 cursor-pointer ${
+                className={`min-h-[38px] flex-1 rounded-lg px-2.5 text-xs sm:text-sm whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
                   active
-                    ? 'bg-accent text-accent-fg border-accent font-bold shadow-[0_2px_8px_-2px_rgba(8,125,235,0.35)]'
-                    : 'bg-surface border-line text-muted hover:text-ink hover:border-accent/40 font-semibold'
+                    ? 'bg-surface text-ink font-bold shadow-xs'
+                    : 'text-muted hover:text-ink font-medium'
                 }`}
               >
                 {opt.label}
@@ -608,29 +609,27 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           })}
         </div>
 
-        <div className="rounded-xl bg-surface border border-line px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-[0_1px_2px_rgba(23,43,77,0.03)]">
-          <div className="flex items-center gap-2 text-ink font-semibold min-w-0">
-            <Calendar className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-            <span className="truncate">Periode: {periodRange.label}</span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
+        <div className="px-0.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-1.5 text-muted font-medium min-w-0">
+            <Calendar className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
+            <span className="truncate text-ink font-semibold">{periodRange.label}</span>
             {report.canceledCount > 0 && (
-              <span className="font-kasir-num text-muted text-right">
-                {report.canceledCount} batal tidak dihitung
+              <span className="font-kasir-num text-muted whitespace-nowrap">
+                · {report.canceledCount} batal
               </span>
             )}
-            {isBusinessTier && (
-              <button
-                type="button"
-                onClick={() => downloadLaporanCsv(periodTransactions)}
-                disabled={periodTransactions.length === 0}
-                className="min-h-[34px] rounded-lg border border-line bg-surface-subtle px-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-ink hover:border-accent/45 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />
-                <span>Export CSV</span>
-              </button>
-            )}
           </div>
+          {isBusinessTier && (
+            <button
+              type="button"
+              onClick={() => downloadLaporanCsv(periodTransactions)}
+              disabled={periodTransactions.length === 0}
+              className="min-h-[34px] rounded-lg bg-surface px-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-ink hover:bg-surface-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />
+              <span>Export CSV</span>
+            </button>
+          )}
         </div>
 
         {period === 'rentang' && (
@@ -649,7 +648,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full ui-btn rounded-xl bg-surface border border-line pl-9 pr-3 py-1.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-accent"
+                  className="w-full ui-btn rounded-xl bg-surface border border-line/80 pl-9 pr-3 py-1.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-accent"
                 />
               </div>
             </div>
@@ -671,7 +670,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full ui-btn rounded-xl bg-surface border border-line pl-9 pr-3 py-1.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-accent"
+                  className="w-full ui-btn rounded-xl bg-surface border border-line/80 pl-9 pr-3 py-1.5 font-kasir-num text-sm text-ink focus:outline-2 focus:outline-accent"
                 />
               </div>
             </div>
@@ -680,12 +679,12 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       </div>
 
       {!periodRange.isRangeValid ? (
-        <section className="rounded-2xl bg-danger-bg border border-danger-line p-4 text-sm font-medium text-danger-fg">
+        <section className="rounded-2xl bg-danger-bg p-4 text-sm font-medium text-danger-fg">
           Tanggal mulai tidak boleh lebih besar dari tanggal akhir.
         </section>
       ) : report.completedCount === 0 ? (
-        <section className="rounded-2xl flex flex-col items-center justify-center text-center py-14 px-6 bg-surface border border-line shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-          <div className="mb-4" aria-hidden="true">
+        <section className="rounded-2xl flex flex-col items-center justify-center text-center py-12 px-5 bg-surface">
+          <div className="mb-3.5" aria-hidden="true">
             <svg viewBox="0 0 88 72" className="w-20 h-16" fill="none">
               <ellipse cx="44" cy="40" rx="34" ry="24" fill="var(--accent-soft)" opacity="0.7" />
               <rect x="20" y="42" width="8" height="16" rx="3" fill="var(--accent-secondary)" />
@@ -708,7 +707,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             </svg>
           </div>
           <h2 className="text-base font-bold text-ink">Belum ada data penjualan</h2>
-          <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted">
+          <p className="mt-1 max-w-xs text-sm leading-relaxed text-muted">
             Tidak ada transaksi selesai pada periode ini.
             {report.canceledCount > 0
               ? ` (${report.canceledCount} transaksi batal tidak dihitung.)`
@@ -717,52 +716,48 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
         </section>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <section className="rounded-2xl bg-surface border border-line ui-card-pad shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-bold uppercase tracking-wide text-muted">
-                  Omzet (Setelah Diskon)
+          <div className="grid grid-cols-2 divide-x divide-line/60 rounded-2xl bg-surface overflow-hidden">
+            <section className="ui-card-pad min-w-0">
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-xs font-semibold text-muted truncate">
+                  Omzet Bersih
                 </p>
-                <span className="w-8 h-8 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
-                  <TrendingUp className="w-4 h-4" aria-hidden="true" />
-                </span>
+                <TrendingUp className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
               </div>
-              <p className="mt-2 font-kasir-num text-2xl font-bold text-ink tabular-nums">
+              <p className="mt-1 font-kasir-num text-lg sm:text-2xl font-bold text-ink tabular-nums truncate">
                 {formatRupiah(report.omzet)}
               </p>
-              {report.totalDiskon > 0 && (
-                <p className="mt-1 font-kasir-num text-xs text-muted tabular-nums">
-                  Total diskon: {formatRupiah(report.totalDiskon)}
+              {report.totalDiskon > 0 ? (
+                <p className="mt-0.5 font-kasir-num text-xs text-muted tabular-nums truncate">
+                  Diskon {formatRupiah(report.totalDiskon)}
                 </p>
+              ) : (
+                <p className="mt-0.5 text-xs text-muted truncate">Setelah diskon</p>
               )}
             </section>
 
-            <section className="rounded-2xl bg-surface border border-line ui-card-pad shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-bold uppercase tracking-wide text-muted">
-                  Jumlah Transaksi
+            <section className="ui-card-pad min-w-0">
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-xs font-semibold text-muted truncate">
+                  Transaksi
                 </p>
-                <span className="w-8 h-8 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
-                  <ReceiptText className="w-4 h-4" aria-hidden="true" />
-                </span>
+                <ReceiptText className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
               </div>
-              <p className="mt-2 font-kasir-num text-2xl font-bold text-ink tabular-nums">
-                {report.completedCount.toLocaleString('id-ID')} transaksi
+              <p className="mt-1 font-kasir-num text-lg sm:text-2xl font-bold text-ink tabular-nums truncate">
+                {report.completedCount.toLocaleString('id-ID')} trx
               </p>
-              <p className="mt-1 font-kasir-num text-xs text-muted tabular-nums">
-                Rata-rata:{' '}
-                {formatRupiah(Math.round(report.omzet / Math.max(1, report.completedCount)))} /
-                transaksi
+              <p className="mt-0.5 font-kasir-num text-xs text-muted tabular-nums truncate">
+                Rata {formatRupiah(Math.round(report.omzet / Math.max(1, report.completedCount)))}
               </p>
             </section>
           </div>
 
           {/* Grafik Penjualan */}
           {report.chartBuckets.length > 0 && (
-            <section className="rounded-2xl bg-surface border border-line ui-card-pad space-y-3 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+            <section className="rounded-2xl bg-surface ui-card-pad space-y-2.5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                  <h2 className="text-sm font-bold text-ink">
                     Grafik Penjualan
                   </h2>
                   <p className="text-xs text-muted mt-0.5">
@@ -770,8 +765,8 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   </p>
                 </div>
                 {activeBucket && (
-                  <div className="rounded-xl bg-accent-soft text-accent-soft-fg px-3 py-1.5 text-xs font-semibold font-kasir-num tabular-nums text-right">
-                    <span className="block text-[11px] opacity-80">{activeBucket.fullLabel}</span>
+                  <div className="rounded-xl bg-accent-soft text-accent-soft-fg px-2.5 py-1 text-xs font-semibold font-kasir-num tabular-nums text-right">
+                    <span className="block text-xs opacity-80">{activeBucket.fullLabel}</span>
                     <span className="font-bold">
                       {formatRupiah(activeBucket.omzet)} ({activeBucket.count} trx)
                     </span>
@@ -883,9 +878,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             </section>
           )}
 
-          <section className="rounded-2xl bg-surface border border-line ui-card-pad space-y-3 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <section className="rounded-2xl bg-surface ui-card-pad space-y-2.5">
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+              <h2 className="text-sm font-bold text-ink">
                 Perkiraan Laba Kotor
               </h2>
               <p className="text-xs text-muted mt-0.5">
@@ -893,7 +888,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               </p>
             </div>
 
-            <div className="border-t border-b border-dashed border-line py-2.5 space-y-1.5 text-sm">
+            <div className="border-t border-b border-line/60 py-2 space-y-1.5 text-sm">
               <div className="flex items-center justify-between text-muted">
                 <span>Omzet setelah diskon</span>
                 <span className="font-kasir-num text-right font-semibold text-ink tabular-nums">
@@ -906,7 +901,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   -{formatRupiah(report.totalModal)}
                 </span>
               </div>
-              <div className="pt-1.5 border-t border-dashed border-line flex items-center justify-between text-base font-bold">
+              <div className="pt-1.5 border-t border-line/60 flex items-center justify-between text-base font-bold">
                 <span className="text-ink">Perkiraan Laba Kotor</span>
                 <span
                   className={`font-kasir-num text-right text-lg tabular-nums ${
@@ -920,14 +915,14 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               {isBusinessTier &&
                 (opexBulanan > 0 ? (
                   <>
-                    <div className="pt-1.5 border-t border-dashed border-line flex items-center justify-between text-muted">
+                    <div className="pt-1.5 border-t border-line/60 flex items-center justify-between text-muted">
                       <span>Biaya operasional bulan ini</span>
                       <span className="font-kasir-num text-right font-semibold text-ink tabular-nums">
                         -{formatRupiah(opexBulanan)}
                       </span>
                     </div>
                     <div className="pt-1.5 flex items-center justify-between text-base font-bold">
-                      <span className="text-ink">LABA BERSIH</span>
+                      <span className="text-ink">Laba Bersih</span>
                       <span
                         className={`font-kasir-num text-right text-lg tabular-nums ${
                           labaBersihInfo.labaBersih < 0 ? 'text-danger-fg' : 'text-ok-fg'
@@ -939,14 +934,14 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                     </div>
                   </>
                 ) : (
-                  <p className="pt-1.5 border-t border-dashed border-line text-xs text-muted">
+                  <p className="pt-1.5 border-t border-line/60 text-xs text-muted">
                     Isi biaya operasional di Pengaturan untuk lihat laba bersih.
                   </p>
                 ))}
             </div>
 
             {report.missingCostItems.length > 0 && (
-              <div className="rounded-xl bg-warn-bg border border-warn-line p-3 flex items-start gap-2.5 text-warn-fg">
+              <div className="rounded-xl bg-warn-bg p-3 flex items-start gap-2.5 text-warn-fg">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="text-xs leading-relaxed">
                   <p className="font-bold">Perkiraan laba belum lengkap</p>
@@ -960,10 +955,10 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             )}
           </section>
 
-          <section className="rounded-2xl bg-surface border border-line ui-card-pad space-y-3 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <section className="rounded-2xl bg-surface ui-card-pad space-y-2.5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                <h2 className="text-sm font-bold text-ink">
                   Pengeluaran Lain
                 </h2>
                 <p className="text-xs text-muted mt-0.5">Uang keluar selain stok barang</p>
@@ -972,14 +967,14 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenHistory(historyDateModeForPeriod)}
-                  className="min-h-[36px] px-3 rounded-xl border border-line bg-surface-subtle text-xs font-bold text-ink hover:border-accent/45 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  className="min-h-[36px] px-3 rounded-xl bg-surface-subtle text-xs font-bold text-ink hover:bg-accent-soft/45 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                 >
                   Lihat detail
                 </button>
               )}
             </div>
 
-            <div className="border-t border-b border-dashed border-line divide-y divide-line/60 text-sm">
+            <div className="border-t border-b border-line/60 divide-y divide-line/60 text-sm">
               {(
                 [
                   {
@@ -1013,7 +1008,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               ).map((row) => (
                 <div
                   key={row.key}
-                  className="py-2.5 flex items-start justify-between gap-3"
+                  className="py-2 flex items-start justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <p className="font-semibold text-ink">{row.label}</p>
@@ -1029,7 +1024,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
               ))}
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <div className="flex items-center justify-between gap-3 text-base font-bold">
                 <span className="text-ink">Total</span>
                 <span className="font-kasir-num text-right text-ink tabular-nums">
@@ -1042,10 +1037,10 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             </div>
           </section>
 
-          <section className="rounded-2xl bg-surface border border-line ui-card-pad space-y-3 shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+          <section className="rounded-2xl bg-surface ui-card-pad space-y-2.5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+                <h2 className="text-sm font-bold text-ink">
                   Produk tidak laku 30 hari
                 </h2>
                 <p className="text-xs text-muted mt-0.5">
@@ -1056,7 +1051,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenProductsInStock}
-                  className="min-h-[36px] px-3 rounded-xl border border-line bg-surface-subtle text-xs font-bold text-ink hover:border-accent/45 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  className="min-h-[36px] px-3 rounded-xl bg-surface-subtle text-xs font-bold text-ink hover:bg-accent-soft/45 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                 >
                   Lihat semua
                 </button>
@@ -1064,16 +1059,16 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             </div>
 
             {produkTidakLaku.length === 0 ? (
-              <div className="rounded-xl bg-ok-bg border border-ok-line p-3.5 flex items-center gap-2.5 text-ok-fg text-sm font-semibold">
+              <div className="rounded-xl bg-ok-bg p-3 flex items-center gap-2.5 text-ok-fg text-sm font-semibold">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Bagus! Semua produkmu bergerak.</span>
               </div>
             ) : (
-              <ul className="border-t border-line divide-y divide-line">
+              <ul className="border-t border-line/60 divide-y divide-line/60">
                 {produkTidakLaku.slice(0, 5).map(({produk, modalTertanam, hariTerakhirJual}) => (
                   <li
                     key={produk.id}
-                    className="py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-sm"
+                    className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-ink truncate">{produk.nama}</p>
@@ -1085,15 +1080,15 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="inline-flex items-center rounded-lg border border-warn-line bg-warn-bg px-2.5 py-1 font-kasir-num text-xs font-bold text-warn-fg whitespace-nowrap">
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="inline-flex items-center rounded-lg bg-warn-bg px-2 py-0.5 font-kasir-num text-xs font-bold text-warn-fg whitespace-nowrap">
                         Modal: {formatRupiah(modalTertanam)}
                       </span>
                       {onOpenRestock && (
                         <button
                           type="button"
                           onClick={onOpenRestock}
-                          className="min-h-[36px] px-3 rounded-lg border border-line bg-surface text-xs font-bold text-ink hover:bg-surface-subtle whitespace-nowrap cursor-pointer transition-colors"
+                          className="min-h-[36px] px-3 rounded-lg bg-surface-subtle text-xs font-bold text-ink hover:bg-accent-soft/45 whitespace-nowrap cursor-pointer transition-colors"
                         >
                           Restok
                         </button>
@@ -1111,14 +1106,14 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             )}
           </section>
 
-          <section className="rounded-2xl bg-surface border border-line overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-            <div className="px-4 py-3 border-b border-line">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+          <section className="rounded-2xl bg-surface overflow-hidden">
+            <div className="ui-row-pad border-b border-line/60">
+              <h2 className="text-sm font-bold text-ink">
                 Rincian Metode Bayar
               </h2>
             </div>
 
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-line/60">
               {(
                 [
                   {key: 'tunai', label: 'Tunai', icon: Banknote},
@@ -1134,8 +1129,8 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 return (
                   <li key={method.key} className="ui-row-pad space-y-2 text-sm">
                     <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-8 h-8 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
                           <Icon className="w-4 h-4" aria-hidden="true" />
                         </span>
                         <div className="min-w-0">
@@ -1163,9 +1158,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             </ul>
           </section>
 
-          <section className="rounded-2xl bg-surface border border-line overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
-            <div className="ui-row-pad border-b border-line">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-ink">
+          <section className="rounded-2xl bg-surface overflow-hidden">
+            <div className="ui-row-pad border-b border-line/60">
+              <h2 className="text-sm font-bold text-ink">
                 Produk Terlaris
               </h2>
             </div>
@@ -1173,18 +1168,18 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             {report.topProducts.length === 0 ? (
               <p className="ui-card-pad text-sm text-muted">Belum ada barang terjual.</p>
             ) : (
-              <ol className="divide-y divide-line">
+              <ol className="divide-y divide-line/60">
                 {report.topProducts.map((item, idx) => (
                   <li
                     key={item.key}
                     className="ui-row-pad flex items-center justify-between gap-3 text-sm"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <span
                         className={`w-7 h-7 rounded-xl flex items-center justify-center font-kasir-num text-xs font-bold shrink-0 ${
                           idx === 0
                             ? 'bg-accent text-accent-fg'
-                            : 'bg-surface-subtle border border-line text-ink'
+                            : 'bg-surface-subtle text-ink'
                         }`}
                       >
                         {idx + 1}
