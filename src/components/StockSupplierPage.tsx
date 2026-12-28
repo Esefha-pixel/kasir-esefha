@@ -33,7 +33,7 @@ import {
 import {formatDateTimeId, formatRupiah} from '../utils/format';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import type {EsefhaIconName} from './icons/EsefhaIconRegistry';
-import {AdaptivePanel, CompactDialog} from './SurfaceLayer';
+import {AdaptivePanel, CompactDialog, OverlayPortal} from './SurfaceLayer';
 
 export type StockSupplierView = 'stock_in' | 'stock_out' | 'opname' | 'laporan' | 'supplier';
 
@@ -1541,22 +1541,24 @@ export const StockSupplierPage: React.FC<StockSupplierPageProps> = ({
       </div>
 
       {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed top-[calc(env(safe-area-inset-top,0px)+16px)] left-1/2 -translate-x-1/2 z-[80] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-xl border shadow-[0_12px_28px_-8px_rgba(15,23,42,0.18)] flex items-center gap-2 text-sm font-bold whitespace-nowrap pointer-events-none animate-pop-in ${
-            toast.type === 'ok'
-              ? 'bg-ok-bg border-ok-line text-ok-fg'
-              : 'bg-danger-bg border-danger-line text-danger-fg'
-          }`}
-        >
-          {toast.type === 'ok' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-          ) : (
-            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-          )}
-          <span className="truncate">{toast.text}</span>
-        </div>
+        <OverlayPortal>
+          <div
+            role="status"
+            aria-live="polite"
+            className={`fixed top-[calc(var(--app-vv-offset-top,0px)+env(safe-area-inset-top,0px)+16px)] left-1/2 -translate-x-1/2 z-[100] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-xl border shadow-[0_12px_28px_-8px_rgba(15,23,42,0.18)] flex items-center gap-2 text-sm font-bold whitespace-nowrap pointer-events-none animate-pop-in ${
+              toast.type === 'ok'
+                ? 'bg-ok-bg border-ok-line text-ok-fg'
+                : 'bg-danger-bg border-danger-line text-danger-fg'
+            }`}
+          >
+            {toast.type === 'ok' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            )}
+            <span className="truncate">{toast.text}</span>
+          </div>
+        </OverlayPortal>
       )}
 
       <AdaptivePanel

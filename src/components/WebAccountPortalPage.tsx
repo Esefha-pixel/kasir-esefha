@@ -19,7 +19,9 @@ import {
 import type {TrialStatusInfo} from '../db/firebaseSync';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {isDesktopPlatform} from '../utils/deviceIdentity';
+import {useBackHandler} from '../utils/mobileBackStack';
 import {BrandLogo} from './BrandLogo';
+import {OverlayPortal, useBodyScrollLock, useVisualViewport} from './SurfaceLayer';
 
 interface WebAccountPortalPageProps {
   userEmail: string | null;
@@ -77,6 +79,19 @@ export const WebAccountPortalPage: React.FC<WebAccountPortalPageProps> = ({
   const activeTierLabel = isRegularActive ? 'Akun Reguler' : 'Akun Gratis';
   const expiredLabel = expiredFrom === 'bisnis' ? 'Akun Bisnis' : 'Akun Reguler';
   const regularExpiryText = isRegularActive ? formatExpiryDate(trialStatus.regularExpiresAt) : null;
+
+  useBodyScrollLock(showUpgradeModal);
+  useVisualViewport(showUpgradeModal);
+  useBackHandler(showUpgradeModal, () => setShowUpgradeModal(false));
+
+  useEffect(() => {
+    if (!showUpgradeModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowUpgradeModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showUpgradeModal]);
 
   useEffect(() => {
     if (!isDesktop) return;
@@ -386,17 +401,18 @@ export const WebAccountPortalPage: React.FC<WebAccountPortalPageProps> = ({
 
       {/* Modal Detail & Upgrade Akun Bisnis */}
       {showUpgradeModal && (
-        <div
-          className="fixed inset-0 z-50 bg-[#0B1D39]/55 p-0 sm:p-4 flex items-end sm:items-center justify-center"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="portal-upgrade-title"
-          onClick={() => setShowUpgradeModal(false)}
-        >
+        <OverlayPortal>
           <div
-            className="w-full sm:max-w-lg rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white border-t sm:border border-slate-200 p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-5 shadow-xl max-h-[92dvh] sm:max-h-[90dvh] overflow-y-auto overscroll-contain animate-bottom-sheet sm:animate-pop-in"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed left-0 right-0 top-[var(--app-vv-offset-top,0px)] h-[var(--app-vv-height,100dvh)] sm:top-0 sm:h-dvh z-[80] bg-[#0B1D39]/55 p-0 sm:p-4 flex items-end sm:items-center justify-center"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="portal-upgrade-title"
+            onClick={() => setShowUpgradeModal(false)}
           >
+            <div
+              className="w-full sm:max-w-lg rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white border-t sm:border border-slate-200 p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-5 shadow-xl max-h-[calc(var(--app-vv-height,100dvh)-1rem)] sm:max-h-[90dvh] overflow-y-auto overscroll-contain animate-bottom-sheet sm:animate-pop-in"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="sm:hidden flex justify-center -mt-1.5 mb-1" aria-hidden="true">
               <span className="w-10 h-1.5 rounded-full bg-slate-200" />
             </div>
@@ -463,7 +479,8 @@ export const WebAccountPortalPage: React.FC<WebAccountPortalPageProps> = ({
               )}
             </div>
           </div>
-        </div>
+          </div>
+        </OverlayPortal>
       )}
     </div>
   );

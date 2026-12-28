@@ -726,8 +726,28 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
             ? `Sudah dibayar: ${formatRupiah(editingItem.totalDibayar)}`
             : 'Data otomatis tersinkron ke cloud.'
         }
+        footer={
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setFormOpen(false)}
+              disabled={isSavingForm}
+              className="min-h-[46px] flex-1 rounded-xl border border-line bg-surface-subtle text-ink text-sm font-semibold cursor-pointer disabled:opacity-60"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="kasbon-entry-form"
+              disabled={isSavingForm}
+              className="min-h-[46px] flex-1 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover cursor-pointer disabled:opacity-60"
+            >
+              {isSavingForm ? 'Menyimpan...' : 'Simpan'}
+            </button>
+          </div>
+        }
       >
-        <form onSubmit={(e) => void handleSubmitForm(e)} className="space-y-3">
+        <form id="kasbon-entry-form" onSubmit={(e) => void handleSubmitForm(e)} className="space-y-3">
           {!editingItem && customers.length > 0 && (
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-ink">Pilih dari Pelanggan (opsional)</span>
@@ -812,24 +832,6 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
               {formError}
             </p>
           )}
-
-          <div className="flex gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setFormOpen(false)}
-              disabled={isSavingForm}
-              className="min-h-[44px] flex-1 rounded-xl border border-line bg-surface-subtle text-ink text-sm font-semibold cursor-pointer disabled:opacity-60"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={isSavingForm}
-              className="min-h-[44px] flex-1 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover cursor-pointer disabled:opacity-60"
-            >
-              {isSavingForm ? 'Menyimpan...' : 'Simpan'}
-            </button>
-          </div>
         </form>
       </CompactDialog>
 
@@ -844,9 +846,31 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
             ? `${payTarget.namaPelanggan} · Sisa ${formatRupiah(payTarget.sisa)}`
             : undefined
         }
+        footer={
+          payTarget ? (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPayTarget(null)}
+                disabled={isSavingPay}
+                className="min-h-[46px] flex-1 rounded-xl border border-line bg-surface-subtle text-ink text-sm font-semibold cursor-pointer disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                form="kasbon-pay-form"
+                disabled={isSavingPay}
+                className="min-h-[46px] flex-1 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover cursor-pointer disabled:opacity-60"
+              >
+                {isSavingPay ? 'Menyimpan...' : 'Catat Bayar'}
+              </button>
+            </div>
+          ) : undefined
+        }
       >
         {payTarget && (
-          <form onSubmit={(e) => void handleSubmitPay(e)} className="space-y-3">
+          <form id="kasbon-pay-form" onSubmit={(e) => void handleSubmitPay(e)} className="space-y-3">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-ink">Nominal Bayar (Rp) *</span>
@@ -893,24 +917,6 @@ export const KasbonPage: React.FC<KasbonPageProps> = ({
                 {payError}
               </p>
             )}
-
-            <div className="flex gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setPayTarget(null)}
-                disabled={isSavingPay}
-                className="min-h-[44px] flex-1 rounded-xl border border-line bg-surface-subtle text-ink text-sm font-semibold cursor-pointer disabled:opacity-60"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={isSavingPay}
-                className="min-h-[44px] flex-1 rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover cursor-pointer disabled:opacity-60"
-              >
-                {isSavingPay ? 'Menyimpan...' : 'Catat Bayar'}
-              </button>
-            </div>
           </form>
         )}
       </CompactDialog>

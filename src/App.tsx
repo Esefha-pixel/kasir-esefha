@@ -17,7 +17,7 @@ import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
 import {BerandaPage} from './components/BerandaPage';
 import {BrandLogo} from './components/BrandLogo';
 import {CashierPage} from './components/CashierPage';
-import {CompactDialog, FocusedStageDialog} from './components/SurfaceLayer';
+import {CompactDialog, FocusedStageDialog, OverlayPortal} from './components/SurfaceLayer';
 import {HelpPage} from './components/HelpPage';
 import type {LaporanSubTab} from './components/LaporanPage';
 import {MigrateDemoDataModal} from './components/MigrateDemoDataModal';
@@ -3371,15 +3371,17 @@ export default function App() {
       </nav>
 
       {exitHintVisible && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-20 min-[1024px]:bottom-6 left-1/2 -translate-x-1/2 z-[90] px-4 py-2.5 rounded-xl bg-ink text-surface text-xs sm:text-sm font-semibold shadow-[0_12px_28px_-8px_rgba(15,23,42,0.45)] max-w-[90vw] text-center pointer-events-none animate-pop-in"
-        >
-          {hasActiveTransaction
-            ? 'Masih ada barang di keranjang. Tekan sekali lagi untuk keluar.'
-            : 'Tekan sekali lagi untuk keluar'}
-        </div>
+        <OverlayPortal>
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-20 min-[1024px]:bottom-6 left-1/2 -translate-x-1/2 z-[100] px-4 py-2.5 rounded-xl bg-ink text-surface text-xs sm:text-sm font-semibold shadow-[0_12px_28px_-8px_rgba(15,23,42,0.45)] max-w-[90vw] text-center pointer-events-none animate-pop-in"
+          >
+            {hasActiveTransaction
+              ? 'Masih ada barang di keranjang. Tekan sekali lagi untuk keluar.'
+              : 'Tekan sekali lagi untuk keluar'}
+          </div>
+        </OverlayPortal>
       )}
     </div>
   );

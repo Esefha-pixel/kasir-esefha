@@ -102,7 +102,7 @@ import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
 import {LogoCropModal} from './LogoCropModal';
 import {useBackHandler} from '../utils/mobileBackStack';
-import {AdaptivePanel, CompactDialog} from './SurfaceLayer';
+import {AdaptivePanel, CompactDialog, OverlayPortal} from './SurfaceLayer';
 import {PWAInstallButton} from './PWAInstallButton';
 import {ReceiptSettingsPage} from './ReceiptSettingsPage';
 import {ShiftPage} from './ShiftPage';
@@ -3349,14 +3349,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       )}
 
       {showSaveToast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed top-[calc(env(safe-area-inset-top,0px)+16px)] left-1/2 -translate-x-1/2 z-[80] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-xl bg-ok-bg border border-ok-line text-ok-fg shadow-[0_12px_28px_-8px_rgba(15,23,42,0.18)] flex items-center gap-2 text-sm font-bold whitespace-nowrap pointer-events-none animate-pop-in"
-        >
-          <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">{saveToastText}</span>
-        </div>
+        <OverlayPortal>
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed top-[calc(var(--app-vv-offset-top,0px)+env(safe-area-inset-top,0px)+16px)] left-1/2 -translate-x-1/2 z-[100] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-xl bg-ok-bg border border-ok-line text-ok-fg shadow-[0_12px_28px_-8px_rgba(15,23,42,0.18)] flex items-center gap-2 text-sm font-bold whitespace-nowrap pointer-events-none animate-pop-in"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{saveToastText}</span>
+          </div>
+        </OverlayPortal>
       )}
 
       <AdaptivePanel

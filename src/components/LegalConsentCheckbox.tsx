@@ -61,7 +61,7 @@ export const LegalConsentCheckbox: React.FC<LegalConsentCheckboxProps> = ({
       <FocusedStageDialog
         isOpen={Boolean(viewingDoc)}
         onClose={() => setViewingDoc(null)}
-        zIndexClass="z-[75]"
+        zIndexClass="z-[85]"
         maxWidthClass="sm:max-w-2xl"
         ariaLabel={viewingDoc === 'privasi' ? 'Kebijakan Privasi' : 'Ketentuan Layanan'}
       >

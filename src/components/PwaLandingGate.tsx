@@ -30,6 +30,8 @@ import {saveLegalConsent} from '../config/hukum';
 import {isDesktopPlatform} from '../utils/deviceIdentity';
 import {BrandLogo} from './BrandLogo';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
+import {useBackHandler} from '../utils/mobileBackStack';
+import {OverlayPortal, useBodyScrollLock, useVisualViewport} from './SurfaceLayer';
 
 interface PwaLandingGateProps {
   onOwnerGoogleSignIn: () => void;
@@ -107,6 +109,19 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
     if (host === 'localhost' || host === '127.0.0.1') return window.location.origin;
     return 'https://mejanota.web.id';
   }, []);
+
+  useBodyScrollLock(showQrModal);
+  useVisualViewport(showQrModal);
+  useBackHandler(showQrModal, () => setShowQrModal(false));
+
+  useEffect(() => {
+    if (!showQrModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowQrModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showQrModal]);
 
   useEffect(() => {
     if (!showQrModal) return;
@@ -944,17 +959,18 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
       </footer>
 
       {showQrModal && (
-        <div
-          className="fixed inset-0 z-50 bg-[#0B1D39]/55 p-0 sm:p-4 flex items-end sm:items-center justify-center"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="landing-qr-title"
-          onClick={() => setShowQrModal(false)}
-        >
+        <OverlayPortal>
           <div
-            className="w-full sm:max-w-sm rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white border-t sm:border border-slate-200 p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-4 shadow-xl text-center animate-bottom-sheet sm:animate-pop-in max-h-[92dvh] overflow-y-auto overscroll-contain"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed left-0 right-0 top-[var(--app-vv-offset-top,0px)] h-[var(--app-vv-height,100dvh)] sm:top-0 sm:h-dvh z-[80] bg-[#0B1D39]/55 p-0 sm:p-4 flex items-end sm:items-center justify-center"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="landing-qr-title"
+            onClick={() => setShowQrModal(false)}
           >
+            <div
+              className="w-full sm:max-w-sm rounded-t-3xl rounded-b-none sm:rounded-2xl bg-white border-t sm:border border-slate-200 p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-4 shadow-xl text-center animate-bottom-sheet sm:animate-pop-in max-h-[calc(var(--app-vv-height,100dvh)-1rem)] sm:max-h-[90dvh] overflow-y-auto overscroll-contain"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="sm:hidden flex justify-center -mt-1.5 mb-1" aria-hidden="true">
               <span className="w-10 h-1.5 rounded-full bg-slate-200" />
             </div>
@@ -1022,7 +1038,8 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </OverlayPortal>
       )}
     </div>
   );
