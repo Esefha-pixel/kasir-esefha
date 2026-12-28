@@ -63,8 +63,8 @@ const GoogleMark: React.FC<{className?: string}> = ({className = 'w-5 h-5 shrink
 const HIGHLIGHTS = [
   {
     icon: WifiOff,
-    title: 'Tangguh Saat Sinyal Drop',
-    desc: 'Transaksi kasir tidak pernah macet meski Wi-Fi mati, listrik padam, atau sinyal operator hilang.',
+    title: 'Lancar Tanpa Internet',
+    desc: 'Transaksi kasir tetap berjalan lancar saat koneksi internet terputus atau tidak stabil.',
   },
   {
     icon: Printer,
@@ -547,7 +547,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
 
               <p className="text-[15px] sm:text-base text-[#243B5A] leading-relaxed max-w-[54ch]">
                 Catat penjualan, atur stok, dan cetak struk rapi langsung dari HP atau Tablet —{' '}
-                <strong className="font-semibold text-[#0B1D39]">gratis selamanya tanpa batas produk &amp; anti-macet saat sinyal mati</strong>. Saat usaha butuh cloud, tambah staff, atau akses komputer, upgrade kapan saja tanpa kehilangan data.
+                <strong className="font-semibold text-[#0B1D39]">gratis selamanya tanpa batas produk &amp; tetap lancar saat internet terputus</strong>. Saat usaha butuh cloud, tambah staff, atau akses komputer, upgrade kapan saja tanpa kehilangan data.
               </p>
 
               <div className="flex flex-col sm:flex-row sm:items-stretch gap-3 pt-1">
@@ -566,7 +566,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
                       {isDesktop ? 'Pasang di HP (Scan QR)' : 'Pasang Gratis Sekarang'}
                     </span>
                     <span className="text-[11px] font-medium text-blue-100">
-                      {isDesktop ? 'Lancar tanpa hambatan sinyal di HP' : 'HP & Tablet · Tetap lancar saat sinyal drop'}
+                      {isDesktop ? 'Tetap lancar meski internet terputus' : 'HP & Tablet · Tetap lancar tanpa internet'}
                     </span>
                   </span>
                 </button>

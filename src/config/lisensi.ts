@@ -59,9 +59,9 @@ export const PAKET_GRATIS: PaketGratisConfig = {
   label: '1 HP · Anti-Macet',
   skemaBayar: 'Gratis selamanya*',
   harga: 'Rp0',
-  ringkasanMasaAktif: 'Aktif selamanya selama aplikasi tersedia · Tetap jalan lancar meski tanpa koneksi di HP & Tablet',
+  ringkasanMasaAktif: 'Aktif selamanya selama aplikasi tersedia · Tetap lancar meski tanpa koneksi di HP & Tablet',
   fitur: [
-    'Kasir cepat anti-macet di aplikasi PWA (tetap jalan saat sinyal drop / Wi-Fi mati)',
+    'Kasir cepat anti-macet di aplikasi PWA (tetap lancar saat koneksi internet terputus)',
     'Produk, jasa, stok, transaksi, dan laporan tanpa batas',
     'Cetak struk thermal 58/80 mm & bagikan nota via WhatsApp',
     'Backup & pulihkan manual lokal di perangkat',
@@ -69,7 +69,7 @@ export const PAKET_GRATIS: PaketGratisConfig = {
     'Struk menampilkan watermark "Dicetak dengan MejaNota"',
   ],
   catatanDetail:
-    'Akun Gratis benar-benar Rp0 tanpa biaya bulanan maupun tahunan, aktif selama aplikasi PWA MejaNota tersedia. Seluruh data tersimpan mandiri di perangkat HP/Tablet Anda sehingga transaksi harian bebas hambatan sinyal, tanpa biaya bulanan, dan tetap menerima pembaruan aplikasi.',
+    'Akun Gratis benar-benar Rp0 tanpa biaya bulanan maupun tahunan, aktif selama aplikasi PWA MejaNota tersedia. Seluruh data tersimpan mandiri di perangkat HP/Tablet Anda sehingga transaksi harian tidak terganggu saat koneksi internet terputus, tanpa biaya bulanan, dan tetap menerima pembaruan aplikasi.',
 };
 
 export const PAKET_DASAR: PaketDasarConfig = {
@@ -137,7 +137,7 @@ export const LANDING_FAQ = [
   },
   {
     q: 'Apakah MejaNota bisa dipakai tanpa internet (offline)?',
-    a: 'Bisa. MejaNota dirancang tangguh (offline-ready): kasir tetap jalan lancar mencatat transaksi dan cetak struk meski Wi-Fi mati, listrik padam, atau sinyal operator drop. Begitu terhubung internet kembali, aplikasi tetap menerima pembaruan versi terbaru.',
+    a: 'Bisa. MejaNota dirancang tangguh (offline-ready): kasir tetap berjalan normal mencatat transaksi dan cetak struk saat koneksi internet terputus atau tidak stabil. Begitu perangkat tersambung internet kembali, pembaruan aplikasi otomatis berjalan.',
   },
   {
     q: 'Apa yang terjadi jika masa aktif Akun Reguler atau Akun Bisnis habis?',

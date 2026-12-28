@@ -2779,7 +2779,7 @@ export default function App() {
               <span className="leading-snug">
                 {trialStatus.expiredFromTier
                   ? `Akun ${trialStatus.expiredFromTier === 'bisnis' ? 'Bisnis' : 'Reguler'} berakhir — kini aktif di Akun Gratis (1 HP · Anti-Macet). Data cloud & staff tidak hilang, hanya tidak bisa diakses sementara.`
-                  : 'Lokal di HP ini (anti-macet saat sinyal drop) · Struk memakai watermark “Dicetak dengan MejaNota”'}
+                  : 'Lokal di HP ini (tetap lancar saat internet terputus) · Struk memakai watermark “Dicetak dengan MejaNota”'}
               </span>
             </div>
             <button

@@ -182,7 +182,7 @@ export const WebAccountPortalPage: React.FC<WebAccountPortalPageProps> = ({
                   <>
                     Terima kasih telah masuk sebagai{' '}
                     <strong className="font-semibold text-[#0B1D39]">{activeTierLabel}</strong>. Aplikasi kasir untuk paket Anda berjalan penuh di{' '}
-                    <strong className="font-semibold text-[#0B1D39]">HP &amp; Tablet</strong> (tetap lancar meski sinyal hilang atau Wi-Fi mati).
+                    <strong className="font-semibold text-[#0B1D39]">HP &amp; Tablet</strong> (tetap lancar saat koneksi internet terputus).
                   </>
                 )}
               </p>
