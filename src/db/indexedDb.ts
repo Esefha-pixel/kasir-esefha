@@ -304,7 +304,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
 };
 
 const DB_NAME = 'kasir_esefha_db';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 const STORE_SETTINGS = 'settings';
 const STORE_PRODUCTS = 'products';
 const STORE_TRANSACTIONS = 'transactions';
@@ -312,7 +312,43 @@ const STORE_SUPPLIERS = 'suppliers';
 const STORE_STOCK_MOVEMENTS = 'stock_movements';
 const STORE_SHIFTS = 'shifts';
 const STORE_CUSTOMERS = 'customers';
+const STORE_KASBON = 'kasbon';
 const SETTINGS_KEY = 'store_profile';
+
+export type KasbonStatus = 'belum_lunas' | 'lunas';
+
+export interface KasbonPayment {
+  id: string;
+  amount: number;
+  note: string;
+  paidAt: number;
+}
+
+export interface KasbonItem {
+  id: string;
+  namaPelanggan: string;
+  whatsapp: string;
+  nominal: number;
+  totalDibayar: number;
+  sisa: number;
+  status: KasbonStatus;
+  jatuhTempo: string;
+  catatan: string;
+  payments: KasbonPayment[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface KasbonInput {
+  id?: string;
+  namaPelanggan: string;
+  whatsapp: string;
+  nominal: number;
+  jatuhTempo: string;
+  catatan: string;
+}
+
+export const KASBON_MAX_PAYMENTS = 50;
 
 export type LocalChangeEvent =
   | {type: 'settings'; settings: StoreSettings}
@@ -332,6 +368,8 @@ export type LocalChangeEvent =
     }
   | {type: 'supplier_upsert'; supplier: SupplierItem}
   | {type: 'supplier_delete'; supplierId: string}
+  | {type: 'kasbon_upsert'; kasbon: KasbonItem}
+  | {type: 'kasbon_delete'; kasbonId: string}
   | {type: 'stock_batch'; updatedProducts: ProductItem[]; stockMovements: StockMovementItem[]}
   | {type: 'products_batch'; products: ProductItem[]}
   | {type: 'restore'; snapshot: AllDatabaseSnapshot}
@@ -365,6 +403,7 @@ interface DemoMemoryDatabase {
   stockMovements: Map<string, StockMovementItem>;
   shifts: Map<string, ShiftRecord>;
   customers: Map<string, CustomerRecord>;
+  kasbon: Map<string, KasbonItem>;
 }
 
 function createEmptyDemoMemoryDb(): DemoMemoryDatabase {
@@ -376,6 +415,7 @@ function createEmptyDemoMemoryDb(): DemoMemoryDatabase {
     stockMovements: new Map(),
     shifts: new Map(),
     customers: new Map(),
+    kasbon: new Map(),
   };
 }
 
@@ -450,6 +490,10 @@ function openDatabase(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_CUSTOMERS)) {
         const customerStore = db.createObjectStore(STORE_CUSTOMERS, {keyPath: 'id'});
         customerStore.createIndex('updatedAt', 'updatedAt', {unique: false});
+      }
+      if (!db.objectStoreNames.contains(STORE_KASBON)) {
+        const kasbonStore = db.createObjectStore(STORE_KASBON, {keyPath: 'id'});
+        kasbonStore.createIndex('updatedAt', 'updatedAt', {unique: false});
       }
     };
 
@@ -1625,6 +1669,7 @@ export interface AllDatabaseSnapshot {
   stockMovements?: StockMovementItem[];
   shifts?: ShiftRecord[];
   customers?: CustomerRecord[];
+  kasbon?: KasbonItem[];
 }
 
 export async function loadSuppliers(): Promise<SupplierItem[]> {
@@ -2422,6 +2467,7 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
       customers: Array.from(demoMemoryDb.customers.values()).sort((a, b) =>
         a.nama.localeCompare(b.nama, 'id'),
       ),
+      kasbon: Array.from(demoMemoryDb.kasbon.values()).sort((a, b) => b.updatedAt - a.updatedAt),
     };
   }
   const db = await openDatabase();
@@ -2435,6 +2481,7 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
         STORE_STOCK_MOVEMENTS,
         STORE_SHIFTS,
         STORE_CUSTOMERS,
+        STORE_KASBON,
       ],
       'readonly',
     );
@@ -2445,6 +2492,7 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
     const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
     const shiftStore = tx.objectStore(STORE_SHIFTS);
     const customerStore = tx.objectStore(STORE_CUSTOMERS);
+    const kasbonStore = tx.objectStore(STORE_KASBON);
 
     let settingsResult: Partial<StoreSettings> | undefined;
     let productsResult: ProductItem[] = [];
@@ -2453,6 +2501,7 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
     let movementsResult: StockMovementItem[] = [];
     let shiftsResult: ShiftRecord[] = [];
     let customersResult: CustomerRecord[] = [];
+    let kasbonResult: KasbonItem[] = [];
 
     const reqSettings = settingsStore.get(SETTINGS_KEY);
     reqSettings.onsuccess = () => {
@@ -2499,6 +2548,11 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
         : [];
     };
 
+    const reqKasbon = kasbonStore.getAll();
+    reqKasbon.onsuccess = () => {
+      kasbonResult = Array.isArray(reqKasbon.result) ? (reqKasbon.result as KasbonItem[]) : [];
+    };
+
     tx.onerror = () => reject(tx.error ?? new Error('Gagal membaca data untuk backup.'));
     tx.onabort = () => reject(new Error('Pembacaan data backup dibatalkan.'));
     tx.oncomplete = () => {
@@ -2513,6 +2567,7 @@ export async function exportAllDataSnapshot(): Promise<AllDatabaseSnapshot> {
         stockMovements: [...movementsResult].sort((a, b) => b.createdAt - a.createdAt),
         shifts: [...shiftsResult].sort((a, b) => b.openedAt - a.openedAt),
         customers: [...customersResult].sort((a, b) => a.nama.localeCompare(b.nama, 'id')),
+        kasbon: [...kasbonResult].sort((a, b) => b.updatedAt - a.updatedAt),
       });
     };
   });
@@ -2542,6 +2597,7 @@ export async function restoreAllDataSnapshot(
     demoMemoryDb.stockMovements = new Map((snapshot.stockMovements ?? []).map((m) => [m.id, m]));
     demoMemoryDb.shifts = new Map((snapshot.shifts ?? []).map((s) => [s.id, s]));
     demoMemoryDb.customers = new Map((snapshot.customers ?? []).map((c) => [c.id, c]));
+    demoMemoryDb.kasbon = new Map((snapshot.kasbon ?? []).map((k) => [k.id, k]));
     recalculateDailySeqFromTransactions(snapshot.transactions);
     emitLocalChange({type: 'restore', snapshot});
     return demoMemoryDb.settings;
@@ -2557,6 +2613,7 @@ export async function restoreAllDataSnapshot(
         STORE_STOCK_MOVEMENTS,
         STORE_SHIFTS,
         STORE_CUSTOMERS,
+        STORE_KASBON,
       ],
       'readwrite',
     );
@@ -2567,6 +2624,7 @@ export async function restoreAllDataSnapshot(
     const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
     const shiftStore = tx.objectStore(STORE_SHIFTS);
     const customerStore = tx.objectStore(STORE_CUSTOMERS);
+    const kasbonStore = tx.objectStore(STORE_KASBON);
 
     let settled = false;
     const fail = (err: Error) => {
@@ -2610,6 +2668,7 @@ export async function restoreAllDataSnapshot(
       movementStore.clear();
       shiftStore.clear();
       customerStore.clear();
+      kasbonStore.clear();
 
       settingsStore.put({
         ...snapshot.settings,
@@ -2638,6 +2697,10 @@ export async function restoreAllDataSnapshot(
 
       for (const customer of snapshot.customers ?? []) {
         customerStore.put(customer);
+      }
+
+      for (const item of snapshot.kasbon ?? []) {
+        kasbonStore.put(item);
       }
     } catch {
       fail(new Error('Terjadi kesalahan saat menulis data backup. Data lama tetap utuh.'));
@@ -2857,13 +2920,15 @@ export async function mergeCloudSnapshotIntoLocal(
   transactionsToUpsert: TransactionRecord[],
   suppliersToUpsert: SupplierItem[] = [],
   stockMovementsToUpsert: StockMovementItem[] = [],
+  kasbonToUpsert: KasbonItem[] = [],
 ): Promise<void> {
   if (
     !settingsToApply &&
     productsToUpsert.length === 0 &&
     transactionsToUpsert.length === 0 &&
     suppliersToUpsert.length === 0 &&
-    stockMovementsToUpsert.length === 0
+    stockMovementsToUpsert.length === 0 &&
+    kasbonToUpsert.length === 0
   ) {
     return;
   }
@@ -2871,7 +2936,14 @@ export async function mergeCloudSnapshotIntoLocal(
   const db = await openDatabase();
   return await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(
-      [STORE_SETTINGS, STORE_PRODUCTS, STORE_TRANSACTIONS, STORE_SUPPLIERS, STORE_STOCK_MOVEMENTS],
+      [
+        STORE_SETTINGS,
+        STORE_PRODUCTS,
+        STORE_TRANSACTIONS,
+        STORE_SUPPLIERS,
+        STORE_STOCK_MOVEMENTS,
+        STORE_KASBON,
+      ],
       'readwrite',
     );
     const settingsStore = tx.objectStore(STORE_SETTINGS);
@@ -2879,6 +2951,7 @@ export async function mergeCloudSnapshotIntoLocal(
     const txStore = tx.objectStore(STORE_TRANSACTIONS);
     const supplierStore = tx.objectStore(STORE_SUPPLIERS);
     const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
+    const kasbonStore = tx.objectStore(STORE_KASBON);
 
     tx.onerror = () => reject(tx.error ?? new Error('Gagal menggabungkan data cloud ke lokal.'));
     tx.onabort = () => reject(new Error('Penggabungan data cloud dibatalkan.'));
@@ -2908,6 +2981,10 @@ export async function mergeCloudSnapshotIntoLocal(
 
     for (const movement of stockMovementsToUpsert) {
       movementStore.put(movement);
+    }
+
+    for (const item of kasbonToUpsert) {
+      kasbonStore.put(item);
     }
   });
 }
@@ -2948,6 +3025,10 @@ function openDatabaseByName(dbName: string): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_CUSTOMERS)) {
         const customerStore = db.createObjectStore(STORE_CUSTOMERS, {keyPath: 'id'});
         customerStore.createIndex('updatedAt', 'updatedAt', {unique: false});
+      }
+      if (!db.objectStoreNames.contains(STORE_KASBON)) {
+        const kasbonStore = db.createObjectStore(STORE_KASBON, {keyPath: 'id'});
+        kasbonStore.createIndex('updatedAt', 'updatedAt', {unique: false});
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -3429,6 +3510,218 @@ export async function deleteCustomer(id: string): Promise<void> {
     const req = tx.objectStore(STORE_CUSTOMERS).delete(id);
     req.onsuccess = () => resolve();
     req.onerror = () => reject(req.error ?? new Error('Gagal menghapus pelanggan.'));
+    tx.oncomplete = () => db.close();
+  });
+}
+
+function sortKasbonRows(rows: KasbonItem[]): KasbonItem[] {
+  return [...rows].sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'belum_lunas' ? -1 : 1;
+    if (a.status === 'belum_lunas') {
+      if (a.jatuhTempo && b.jatuhTempo && a.jatuhTempo !== b.jatuhTempo) {
+        return a.jatuhTempo.localeCompare(b.jatuhTempo);
+      }
+      if (a.jatuhTempo && !b.jatuhTempo) return -1;
+      if (!a.jatuhTempo && b.jatuhTempo) return 1;
+    }
+    return b.updatedAt - a.updatedAt;
+  });
+}
+
+export async function loadKasbon(): Promise<KasbonItem[]> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    return sortKasbonRows(Array.from(demoMemoryDb.kasbon.values()));
+  }
+  try {
+    const db = await openDatabase();
+    return await new Promise<KasbonItem[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_KASBON, 'readonly');
+      const req = tx.objectStore(STORE_KASBON).getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as KasbonItem[]) : [];
+        resolve(sortKasbonRows(rows));
+      };
+      req.onerror = () => reject(req.error ?? new Error('Gagal membaca buku kasbon'));
+      tx.oncomplete = () => db.close();
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveKasbon(input: KasbonInput): Promise<KasbonItem> {
+  const cleanName = input.namaPelanggan.trim().slice(0, 100);
+  if (!cleanName) {
+    throw new Error('Nama pelanggan wajib diisi.');
+  }
+  const cleanNominal = Number.isFinite(input.nominal) ? Math.round(input.nominal) : 0;
+  if (cleanNominal < 1 || cleanNominal > 1_000_000_000) {
+    throw new Error('Nominal kasbon harus antara Rp1 sampai Rp1.000.000.000.');
+  }
+  const cleanDue = /^\d{4}-\d{2}-\d{2}$/.test(input.jatuhTempo.trim())
+    ? input.jatuhTempo.trim()
+    : '';
+  const cleanWhatsapp = input.whatsapp.trim().slice(0, 30);
+  const cleanNote = input.catatan.trim().slice(0, 250);
+  const now = Date.now();
+
+  const buildRecord = (existing?: KasbonItem): KasbonItem => {
+    const payments = existing?.payments ?? [];
+    const totalDibayar = Math.min(
+      cleanNominal,
+      payments.reduce((sum, p) => sum + Math.max(0, Math.round(p.amount)), 0),
+    );
+    const sisa = Math.max(0, cleanNominal - totalDibayar);
+    return {
+      id: existing?.id ?? input.id ?? generateUniqueId('ksb'),
+      namaPelanggan: cleanName,
+      whatsapp: cleanWhatsapp,
+      nominal: cleanNominal,
+      totalDibayar,
+      sisa,
+      status: sisa === 0 ? 'lunas' : 'belum_lunas',
+      jatuhTempo: cleanDue,
+      catatan: cleanNote,
+      payments,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+  };
+
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const existing = input.id ? demoMemoryDb.kasbon.get(input.id) : undefined;
+    const record = buildRecord(existing);
+    demoMemoryDb.kasbon.set(record.id, record);
+    emitLocalChange({type: 'kasbon_upsert', kasbon: record});
+    return record;
+  }
+
+  const db = await openDatabase();
+  return await new Promise<KasbonItem>((resolve, reject) => {
+    const tx = db.transaction(STORE_KASBON, 'readwrite');
+    const store = tx.objectStore(STORE_KASBON);
+
+    const finalize = (existing?: KasbonItem) => {
+      const record = buildRecord(existing);
+      const putReq = store.put(record);
+      putReq.onsuccess = () => {
+        emitLocalChange({type: 'kasbon_upsert', kasbon: record});
+        resolve(record);
+      };
+      putReq.onerror = () => reject(putReq.error ?? new Error('Gagal menyimpan kasbon.'));
+    };
+
+    if (input.id) {
+      const getReq = store.get(input.id);
+      getReq.onsuccess = () => finalize(getReq.result as KasbonItem | undefined);
+      getReq.onerror = () => finalize();
+    } else {
+      finalize();
+    }
+    tx.oncomplete = () => db.close();
+  });
+}
+
+export async function addKasbonPayment(
+  kasbonId: string,
+  amount: number,
+  note: string,
+): Promise<KasbonItem> {
+  const cleanAmount = Number.isFinite(amount) ? Math.round(amount) : 0;
+  if (cleanAmount < 1) {
+    throw new Error('Nominal pembayaran harus lebih dari Rp0.');
+  }
+  const cleanNote = note.trim().slice(0, 120);
+  const now = Date.now();
+
+  const applyPayment = (existing: KasbonItem): KasbonItem => {
+    if (existing.sisa <= 0) {
+      throw new Error('Kasbon ini sudah lunas.');
+    }
+    if (existing.payments.length >= KASBON_MAX_PAYMENTS) {
+      throw new Error(`Riwayat cicilan maksimal ${KASBON_MAX_PAYMENTS} kali per catatan kasbon.`);
+    }
+    const appliedAmount = Math.min(existing.sisa, cleanAmount);
+    const payment: KasbonPayment = {
+      id: generateUniqueId('kpy'),
+      amount: appliedAmount,
+      note: cleanNote,
+      paidAt: now,
+    };
+    const payments = [...existing.payments, payment];
+    const totalDibayar = Math.min(
+      existing.nominal,
+      payments.reduce((sum, p) => sum + Math.max(0, Math.round(p.amount)), 0),
+    );
+    const sisa = Math.max(0, existing.nominal - totalDibayar);
+    return {
+      ...existing,
+      payments,
+      totalDibayar,
+      sisa,
+      status: sisa === 0 ? 'lunas' : 'belum_lunas',
+      updatedAt: now,
+    };
+  };
+
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const existing = demoMemoryDb.kasbon.get(kasbonId);
+    if (!existing) throw new Error('Catatan kasbon tidak ditemukan.');
+    const updated = applyPayment(existing);
+    demoMemoryDb.kasbon.set(updated.id, updated);
+    emitLocalChange({type: 'kasbon_upsert', kasbon: updated});
+    return updated;
+  }
+
+  const db = await openDatabase();
+  return await new Promise<KasbonItem>((resolve, reject) => {
+    const tx = db.transaction(STORE_KASBON, 'readwrite');
+    const store = tx.objectStore(STORE_KASBON);
+    const getReq = store.get(kasbonId);
+    getReq.onsuccess = () => {
+      const existing = getReq.result as KasbonItem | undefined;
+      if (!existing) {
+        reject(new Error('Catatan kasbon tidak ditemukan.'));
+        return;
+      }
+      let updated: KasbonItem;
+      try {
+        updated = applyPayment(existing);
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      const putReq = store.put(updated);
+      putReq.onsuccess = () => {
+        emitLocalChange({type: 'kasbon_upsert', kasbon: updated});
+        resolve(updated);
+      };
+      putReq.onerror = () => reject(putReq.error ?? new Error('Gagal mencatat pembayaran.'));
+    };
+    getReq.onerror = () => reject(getReq.error ?? new Error('Gagal membaca catatan kasbon.'));
+    tx.oncomplete = () => db.close();
+  });
+}
+
+export async function deleteKasbon(id: string): Promise<void> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    demoMemoryDb.kasbon.delete(id);
+    emitLocalChange({type: 'kasbon_delete', kasbonId: id});
+    return;
+  }
+  const db = await openDatabase();
+  return await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_KASBON, 'readwrite');
+    const req = tx.objectStore(STORE_KASBON).delete(id);
+    req.onsuccess = () => {
+      emitLocalChange({type: 'kasbon_delete', kasbonId: id});
+      resolve();
+    };
+    req.onerror = () => reject(req.error ?? new Error('Gagal menghapus catatan kasbon.'));
     tx.oncomplete = () => db.close();
   });
 }

@@ -2,6 +2,8 @@ import {
   DEFAULT_STORE_SETTINGS,
   type AllDatabaseSnapshot,
   type CustomerRecord,
+  type KasbonItem,
+  type KasbonPayment,
   type PaymentMethod,
   type ProductItem,
   type ProductType,
@@ -471,6 +473,54 @@ function normalizeCustomer(raw: unknown): CustomerRecord | null {
   };
 }
 
+function normalizeKasbon(raw: unknown): KasbonItem | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
+  if (typeof raw.namaPelanggan !== 'string' || !raw.namaPelanggan.trim()) return null;
+  if (typeof raw.nominal !== 'number' || !Number.isFinite(raw.nominal) || raw.nominal < 1) {
+    return null;
+  }
+  const now = Date.now();
+  const nominal = Math.min(1_000_000_000, Math.round(raw.nominal));
+  const rawPayments = Array.isArray(raw.payments) ? raw.payments.slice(0, 50) : [];
+  const payments: KasbonPayment[] = [];
+  for (const p of rawPayments) {
+    if (!isRecord(p)) continue;
+    if (typeof p.id !== 'string' || !p.id.trim()) continue;
+    if (typeof p.amount !== 'number' || !Number.isFinite(p.amount) || p.amount < 1) continue;
+    payments.push({
+      id: p.id.trim().slice(0, 128),
+      amount: Math.min(nominal, Math.round(p.amount)),
+      note: typeof p.note === 'string' ? p.note.trim().slice(0, 120) : '',
+      paidAt: typeof p.paidAt === 'number' && Number.isFinite(p.paidAt) ? Math.round(p.paidAt) : now,
+    });
+  }
+  const totalDibayar = Math.min(
+    nominal,
+    payments.reduce((sum, p) => sum + p.amount, 0),
+  );
+  const sisa = Math.max(0, nominal - totalDibayar);
+  return {
+    id: raw.id.trim().slice(0, 128),
+    namaPelanggan: raw.namaPelanggan.trim().slice(0, 100),
+    whatsapp: typeof raw.whatsapp === 'string' ? raw.whatsapp.trim().slice(0, 30) : '',
+    nominal,
+    totalDibayar,
+    sisa,
+    status: sisa === 0 ? 'lunas' : 'belum_lunas',
+    jatuhTempo:
+      typeof raw.jatuhTempo === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.jatuhTempo.trim())
+        ? raw.jatuhTempo.trim()
+        : '',
+    catatan: typeof raw.catatan === 'string' ? raw.catatan.trim().slice(0, 250) : '',
+    payments,
+    createdAt:
+      typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : now,
+    updatedAt:
+      typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
+  };
+}
+
 function normalizeShift(raw: unknown): ShiftRecord | null {
   if (!isRecord(raw)) return null;
   if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
@@ -805,6 +855,9 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
         .map(normalizeCustomer)
         .filter((c): c is CustomerRecord => c !== null)
     : [];
+  const kasbon = Array.isArray(parsed.data.kasbon)
+    ? parsed.data.kasbon.map(normalizeKasbon).filter((k): k is KasbonItem => k !== null)
+    : [];
   const rawReceiptSettings = isRecord(parsed.receiptSettings)
     ? parsed.receiptSettings
     : isRecord(parsed.data.receiptSettings)
@@ -846,6 +899,7 @@ export function parseAndValidateBackup(rawText: string): ValidatedBackupPreview 
       stockMovements,
       shifts,
       customers,
+      kasbon,
     },
     receiptSettings,
     displayStyle,

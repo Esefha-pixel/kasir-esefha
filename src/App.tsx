@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   ArrowLeft,
+  Cloud,
   Download,
   LogOut,
   PanelLeftClose,
@@ -56,6 +57,10 @@ const LazyPageFallback = () => (
 import {getKodeAkun} from './config/lisensi';
 import {consumeCheckoutOrderFromUrl} from './utils/paymentApi';
 import {useBackHandler, useMobileBackGuard} from './utils/mobileBackStack';
+import {
+  getSayangDataNudgeState,
+  snoozeSayangDataNudge,
+} from './utils/sayangDataNudge';
 import {
   checkIsAdmin,
   checkRegularDeviceBinding,
@@ -345,6 +350,7 @@ export default function App() {
     hasNeverBackedUp: true,
   });
   const [isQuickBackingUp, setIsQuickBackingUp] = useState(false);
+  const [sayangDataNonce, setSayangDataNonce] = useState(0);
 
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -2306,6 +2312,24 @@ export default function App() {
   const hasRememberedGoogleSession = hasPreviousGoogleLogin();
   const isFreeMode =
     Boolean(firebaseUser) && !trialStatus.hasCloudAccess && !isAdminUser;
+  const sayangDataNudge = (() => {
+    void sayangDataNonce;
+    const creationTimeMs = firebaseUser?.metadata?.creationTime
+      ? Date.parse(firebaseUser.metadata.creationTime)
+      : null;
+    return getSayangDataNudgeState({
+      isFreeMode,
+      isStaffSession,
+      transactionCount: dataCounts.transactionCount,
+      firstLoginAtMs:
+        creationTimeMs && Number.isFinite(creationTimeMs) ? creationTimeMs : null,
+    });
+  })();
+  const showSayangDataCard =
+    sayangDataNudge.shouldShow &&
+    !hasActiveTransaction &&
+    !showOnboarding &&
+    !isStaffSession;
   const isDemoMode = false;
   isDemoModeRef.current = false;
   setReceiptWatermarkLocked(!trialStatus.hasCloudAccess && !isAdminUser);
@@ -2775,7 +2799,66 @@ export default function App() {
           </p>
         )}
 
-        {backupReminder.shouldRemind && !isDemoMode && !hasActiveTransaction && !showOnboarding && !isStaffSession && (
+        {showSayangDataCard && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-2xl bg-accent-soft/45 border border-accent/25 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-surface border border-accent/20 text-accent flex items-center justify-center shrink-0 mt-0.5">
+                <Cloud className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-xs sm:text-sm font-bold text-ink">
+                  Catatan usaha Anda makin rapi
+                </p>
+                <p className="text-xs text-ink/80 leading-relaxed">
+                  {sayangDataNudge.triggerReason === 'transactions'
+                    ? `Sudah ${sayangDataNudge.transactionCount.toLocaleString('id-ID')} transaksi tercatat di perangkat ini. Yuk biasakan backup manual berkala, atau aktifkan Cloud agar data otomatis tercadangkan.`
+                    : `Sudah ${sayangDataNudge.daysActive.toLocaleString('id-ID')} hari menggunakan MejaNota di perangkat ini. Yuk biasakan backup manual berkala, atau aktifkan Cloud agar data otomatis tercadangkan.`}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0 sm:justify-end">
+              <button
+                type="button"
+                onClick={() => void handleQuickBackup()}
+                disabled={isQuickBackingUp}
+                className="min-h-[42px] rounded-xl inline-flex items-center gap-1.5 border border-line bg-surface text-ink px-3 text-xs font-bold hover:bg-surface-subtle transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{isQuickBackingUp ? 'Menyiapkan...' : 'Backup Manual'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenLicensePage}
+                className="min-h-[42px] rounded-xl inline-flex items-center gap-1.5 bg-accent text-accent-fg px-3.5 text-xs font-bold hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Cloud className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Aktifkan Cloud</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  snoozeSayangDataNudge();
+                  setSayangDataNonce((prev) => prev + 1);
+                }}
+                aria-label="Ingatkan nanti"
+                className="min-h-[42px] px-2.5 rounded-xl border border-line bg-surface text-muted hover:text-ink text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                Nanti
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!showSayangDataCard &&
+          backupReminder.shouldRemind &&
+          !isDemoMode &&
+          !hasActiveTransaction &&
+          !showOnboarding &&
+          !isStaffSession && (
           <div
             role="status"
             aria-live="polite"
@@ -2788,7 +2871,7 @@ export default function App() {
                   : `Sudah ${backupReminder.daysSinceBackup} hari sejak backup terakhir`}
               </p>
               <p className="text-xs text-ink/80">
-                Simpan salinan data usaha ke file JSON agar aman jika perangkat bermasalah.
+                Simpan salinan data usaha ke file JSON secara berkala agar catatan tetap aman.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -2915,9 +2998,11 @@ export default function App() {
                 displayStyle={displayStyle}
                 activeCashier={activeCashier}
                 isBusinessTier={canAccessInsight}
+                hasCloudAccess={trialStatus.hasCloudAccess || isAdminUser}
                 dataRefreshNonce={dataRefreshNonce}
                 onGoToKasir={() => setActiveTab('kasir')}
                 onGoToProducts={() => setActiveTab('produk')}
+                onOpenLicense={handleOpenLicensePage}
                 onOpenAddProduct={() => {
                   setActiveTab('produk');
                   setOpenAddProductNonce((prev) => prev + 1);

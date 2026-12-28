@@ -2,6 +2,7 @@ import type {User} from 'firebase/auth';
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
   Calculator,
   Camera,
   Check,
@@ -95,6 +96,7 @@ import {
   type FontSizePreference,
 } from '../utils/displayPreferences';
 import {CustomersPage} from './CustomersPage';
+import {KasbonPage} from './KasbonPage';
 import {LegalConsentCheckbox} from './LegalConsentCheckbox';
 import {LegalPage} from './LegalPage';
 import {LicensePage} from './LicensePage';
@@ -317,6 +319,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [returnToBerandaOnStockBack, setReturnToBerandaOnStockBack] = useState(false);
   const [stockInPrefillProductId, setStockInPrefillProductId] = useState<string | null>(null);
   const [showCustomersModal, setShowCustomersModal] = useState(false);
+  const [showKasbonModal, setShowKasbonModal] = useState(false);
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocType | null>(null);
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
@@ -1493,6 +1496,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 value: 'Kelola & Diskon',
                 iconName: 'pelanggan',
                 onClick: () => setShowCustomersModal(true),
+              })}
+              {renderMenuRow({
+                key: 'kasbon',
+                label: 'Buku Kasbon',
+                value: !hasCloudAccess
+                  ? 'Khusus Cloud'
+                  : isStaffSession
+                    ? 'Khusus Owner'
+                    : 'Piutang & Tagih WA',
+                icon: BookOpen,
+                onClick: () => setShowKasbonModal(true),
               })}
               {canUseBisnisOpex &&
                 renderMenuRow({
@@ -3354,6 +3368,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         ariaLabel="Daftar Pelanggan"
       >
         <CustomersPage mode="manage" onBack={() => setShowCustomersModal(false)} />
+      </AdaptivePanel>
+
+      <AdaptivePanel
+        isOpen={showKasbonModal}
+        onClose={() => setShowKasbonModal(false)}
+        hideHeader
+        ariaLabel="Buku Kasbon"
+      >
+        <KasbonPage
+          storeName={settings.namaUsaha}
+          hasCloudAccess={hasCloudAccess}
+          isStaffSession={isStaffSession}
+          onOpenLicense={() => {
+            setShowKasbonModal(false);
+            setShowLicensePage(true);
+          }}
+          onBack={() => setShowKasbonModal(false)}
+        />
       </AdaptivePanel>
 
       <AdaptivePanel

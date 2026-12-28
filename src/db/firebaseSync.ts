@@ -68,6 +68,8 @@ import {
   loadStoreSettings,
   mergeCloudSnapshotIntoLocal,
   type AllDatabaseSnapshot,
+  type KasbonItem,
+  type KasbonPayment,
   type LocalChangeEvent,
   type ProductItem,
   type ResetMode,
@@ -173,6 +175,8 @@ export type SyncIssueKind =
   | 'transaction'
   | 'supplier'
   | 'supplier_delete'
+  | 'kasbon'
+  | 'kasbon_delete'
   | 'stock_movement';
 
 export interface SyncIssueTxMeta {
@@ -214,6 +218,8 @@ interface CloudOutbox {
   upsertTransactionIds: string[];
   upsertSupplierIds: string[];
   deleteSupplierIds: string[];
+  upsertKasbonIds: string[];
+  deleteKasbonIds: string[];
   upsertStockMovementIds: string[];
   pendingProductStockDeltas: Record<string, StockDeltaEntry>;
   pendingProductPatches: Record<string, ProductEditableKey[]>;
@@ -251,6 +257,8 @@ function createEmptyOutbox(): CloudOutbox {
     upsertTransactionIds: [],
     upsertSupplierIds: [],
     deleteSupplierIds: [],
+    upsertKasbonIds: [],
+    deleteKasbonIds: [],
     upsertStockMovementIds: [],
     pendingProductStockDeltas: {},
     pendingProductPatches: {},
@@ -431,6 +439,12 @@ function parseOutboxJson(raw: string | null): CloudOutbox {
         : [],
       deleteSupplierIds: Array.isArray(parsed.deleteSupplierIds)
         ? parsed.deleteSupplierIds.filter((v): v is string => typeof v === 'string')
+        : [],
+      upsertKasbonIds: Array.isArray(parsed.upsertKasbonIds)
+        ? parsed.upsertKasbonIds.filter((v): v is string => typeof v === 'string')
+        : [],
+      deleteKasbonIds: Array.isArray(parsed.deleteKasbonIds)
+        ? parsed.deleteKasbonIds.filter((v): v is string => typeof v === 'string')
         : [],
       upsertStockMovementIds: Array.isArray(parsed.upsertStockMovementIds)
         ? parsed.upsertStockMovementIds.filter((v): v is string => typeof v === 'string')
@@ -996,6 +1010,18 @@ function enqueueSyncIssueAlertToOutbox(ob: CloudOutbox, alert: SyncIssueAlert): 
         return true;
       }
       return false;
+    case 'kasbon':
+      if (alert.itemId && !ob.upsertKasbonIds.includes(alert.itemId)) {
+        ob.upsertKasbonIds.push(alert.itemId);
+        return true;
+      }
+      return false;
+    case 'kasbon_delete':
+      if (alert.itemId && !ob.deleteKasbonIds.includes(alert.itemId)) {
+        ob.deleteKasbonIds.push(alert.itemId);
+        return true;
+      }
+      return false;
     case 'stock_movement':
       if (alert.itemId && !ob.upsertStockMovementIds.includes(alert.itemId)) {
         ob.upsertStockMovementIds.push(alert.itemId);
@@ -1136,6 +1162,8 @@ export function hasPendingCloudChanges(uidOverride?: string | null): boolean {
     ob.upsertTransactionIds.length > 0 ||
     ob.upsertSupplierIds.length > 0 ||
     ob.deleteSupplierIds.length > 0 ||
+    ob.upsertKasbonIds.length > 0 ||
+    ob.deleteKasbonIds.length > 0 ||
     ob.upsertStockMovementIds.length > 0 ||
     Object.keys(ob.pendingProductStockDeltas).length > 0 ||
     Object.keys(ob.pendingProductPatches).length > 0 ||
@@ -1249,6 +1277,42 @@ function buildSupplierPayload(uid: string, supplier: SupplierItem) {
     catatan: (supplier.catatan ?? '').trim().slice(0, 250),
     clientCreatedAt: Math.max(0, Math.round(supplier.createdAt)),
     clientUpdatedAt: Math.max(0, Math.round(supplier.updatedAt)),
+  };
+}
+
+function buildKasbonPayload(uid: string, item: KasbonItem) {
+  const safeId = sanitizeSafeId(item.id);
+  const nominal = Math.max(1, Math.min(1_000_000_000, Math.round(item.nominal)));
+  const payments = (Array.isArray(item.payments) ? item.payments : [])
+    .slice(0, 50)
+    .map((p) => ({
+      id: sanitizeSafeId(p.id),
+      amount: Math.max(1, Math.min(nominal, Math.round(p.amount))),
+      note: (p.note ?? '').trim().slice(0, 120),
+      paidAt: Math.max(0, Math.round(p.paidAt)),
+    }));
+  const totalDibayar = Math.min(
+    nominal,
+    payments.reduce((sum, p) => sum + p.amount, 0),
+  );
+  const sisa = Math.max(0, nominal - totalDibayar);
+  const status = sisa === 0 ? 'lunas' : 'belum_lunas';
+  return {
+    id: safeId,
+    ownerId: uid,
+    namaPelanggan: (item.namaPelanggan.trim() || 'Pelanggan').slice(0, 100),
+    whatsapp: (item.whatsapp ?? '').trim().slice(0, 30),
+    nominal,
+    totalDibayar,
+    sisa,
+    status,
+    jatuhTempo: /^\d{4}-\d{2}-\d{2}$/.test((item.jatuhTempo ?? '').trim())
+      ? item.jatuhTempo.trim()
+      : '',
+    catatan: (item.catatan ?? '').trim().slice(0, 250),
+    payments,
+    clientCreatedAt: Math.max(0, Math.round(item.createdAt)),
+    clientUpdatedAt: Math.max(0, Math.round(item.updatedAt)),
   };
 }
 
@@ -1478,6 +1542,52 @@ function parseCloudSupplier(data: Record<string, unknown>): SupplierItem | null 
     whatsapp: typeof data.whatsapp === 'string' ? data.whatsapp : '',
     alamat: typeof data.alamat === 'string' ? data.alamat : '',
     catatan: typeof data.catatan === 'string' ? data.catatan : '',
+    createdAt: typeof data.clientCreatedAt === 'number' ? data.clientCreatedAt : Date.now(),
+    updatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : Date.now(),
+  };
+}
+
+function parseCloudKasbon(data: Record<string, unknown>): KasbonItem | null {
+  if (typeof data.id !== 'string' || typeof data.namaPelanggan !== 'string') return null;
+  if (typeof data.nominal !== 'number' || !Number.isFinite(data.nominal) || data.nominal < 1) {
+    return null;
+  }
+  const nominal = Math.min(1_000_000_000, Math.round(data.nominal));
+  const rawPayments = Array.isArray(data.payments) ? data.payments.slice(0, 50) : [];
+  const payments: KasbonPayment[] = [];
+  for (const p of rawPayments) {
+    if (!p || typeof p !== 'object') continue;
+    const rec = p as Record<string, unknown>;
+    if (typeof rec.id !== 'string' || typeof rec.amount !== 'number' || !Number.isFinite(rec.amount)) {
+      continue;
+    }
+    if (rec.amount < 1) continue;
+    payments.push({
+      id: rec.id,
+      amount: Math.min(nominal, Math.round(rec.amount)),
+      note: typeof rec.note === 'string' ? rec.note.slice(0, 120) : '',
+      paidAt: typeof rec.paidAt === 'number' ? Math.max(0, Math.round(rec.paidAt)) : Date.now(),
+    });
+  }
+  const totalDibayar = Math.min(
+    nominal,
+    payments.reduce((sum, p) => sum + p.amount, 0),
+  );
+  const sisa = Math.max(0, nominal - totalDibayar);
+  return {
+    id: data.id,
+    namaPelanggan: data.namaPelanggan.slice(0, 100),
+    whatsapp: typeof data.whatsapp === 'string' ? data.whatsapp.slice(0, 30) : '',
+    nominal,
+    totalDibayar,
+    sisa,
+    status: sisa === 0 ? 'lunas' : 'belum_lunas',
+    jatuhTempo:
+      typeof data.jatuhTempo === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.jatuhTempo)
+        ? data.jatuhTempo
+        : '',
+    catatan: typeof data.catatan === 'string' ? data.catatan.slice(0, 250) : '',
+    payments,
     createdAt: typeof data.clientCreatedAt === 'number' ? data.clientCreatedAt : Date.now(),
     updatedAt: typeof data.clientUpdatedAt === 'number' ? data.clientUpdatedAt : Date.now(),
   };
@@ -2322,6 +2432,64 @@ async function deleteSupplierDoc(uid: string, supplierId: string): Promise<void>
   }
 }
 
+async function upsertKasbonDoc(uid: string, item: KasbonItem): Promise<void> {
+  const payload = buildKasbonPayload(uid, item);
+  const path = `users/${uid}/kasbon/${payload.id}`;
+  const ref = doc(db, 'users', uid, 'kasbon', payload.id);
+
+  let snap;
+  try {
+    snap = await getDoc(ref);
+    recordEstimatedFirestoreReads(1, uid);
+  } catch (error) {
+    if (isPermissionError(error)) handleFirestoreError(error, OperationType.GET, path);
+    throw error;
+  }
+
+  if (!snap.exists()) {
+    try {
+      await setDoc(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      if (isPermissionError(error)) handleFirestoreError(error, OperationType.CREATE, path);
+      throw error;
+    }
+  } else {
+    try {
+      await updateDoc(ref, {
+        namaPelanggan: payload.namaPelanggan,
+        whatsapp: payload.whatsapp,
+        nominal: payload.nominal,
+        totalDibayar: payload.totalDibayar,
+        sisa: payload.sisa,
+        status: payload.status,
+        jatuhTempo: payload.jatuhTempo,
+        catatan: payload.catatan,
+        payments: payload.payments,
+        clientUpdatedAt: payload.clientUpdatedAt,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      if (isPermissionError(error)) handleFirestoreError(error, OperationType.UPDATE, path);
+      throw error;
+    }
+  }
+}
+
+async function deleteKasbonDoc(uid: string, kasbonId: string): Promise<void> {
+  const safeId = sanitizeSafeId(kasbonId);
+  const path = `users/${uid}/kasbon/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'kasbon', safeId));
+  } catch (error) {
+    if (isPermissionError(error)) handleFirestoreError(error, OperationType.DELETE, path);
+    throw error;
+  }
+}
+
 async function createStockMovementDoc(uid: string, movement: StockMovementItem): Promise<void> {
   const payload = buildStockMovementPayload(uid, movement);
   const path = `users/${uid}/stock_movements/${payload.id}`;
@@ -2612,7 +2780,7 @@ async function listTransactionsDelta(
 
 async function listUserSubcollection(
   uid: string,
-  subcollection: 'products' | 'transactions' | 'suppliers' | 'stock_movements',
+  subcollection: 'products' | 'transactions' | 'suppliers' | 'stock_movements' | 'kasbon',
   options?: {sinceField?: 'clientUpdatedAt' | 'clientCreatedAt'; sinceMs?: number; exclusive?: boolean; beforeMs?: number},
 ): Promise<Map<string, Record<string, unknown>>> {
   const path = `users/${uid}/${subcollection}`;
@@ -2887,6 +3055,18 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
       if (!ob.deleteSupplierIds.includes(id)) ob.deleteSupplierIds.push(id);
       break;
     }
+    case 'kasbon_upsert': {
+      const id = event.kasbon.id;
+      ob.deleteKasbonIds = ob.deleteKasbonIds.filter((d) => d !== id);
+      if (!ob.upsertKasbonIds.includes(id)) ob.upsertKasbonIds.push(id);
+      break;
+    }
+    case 'kasbon_delete': {
+      const id = event.kasbonId;
+      ob.upsertKasbonIds = ob.upsertKasbonIds.filter((u) => u !== id);
+      if (!ob.deleteKasbonIds.includes(id)) ob.deleteKasbonIds.push(id);
+      break;
+    }
     case 'stock_batch': {
       for (const m of event.stockMovements) {
         if (!ob.upsertStockMovementIds.includes(m.id)) ob.upsertStockMovementIds.push(m.id);
@@ -2924,6 +3104,8 @@ function enqueueLocalEvent(event: LocalChangeEvent): void {
       ob.upsertTransactionIds = [];
       ob.upsertSupplierIds = [];
       ob.deleteSupplierIds = [];
+      ob.upsertKasbonIds = [];
+      ob.deleteKasbonIds = [];
       ob.upsertStockMovementIds = [];
       ob.pendingProductStockDeltas = {};
       ob.pendingProductPatches = {};
@@ -3366,6 +3548,73 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
                 itemId: id,
                 label: `Supplier: ${supplier.nama}`,
                 reason: 'Data supplier belum berhasil dikirim. Silakan coba ulang.',
+              },
+              clearItem,
+            );
+          }
+        }
+      }
+
+      if (ob.deleteKasbonIds.length > 0 && !isOfflineNow()) {
+        const toDelete = [...ob.deleteKasbonIds];
+        for (const id of toDelete) {
+          if (isOfflineNow()) break;
+          const clearItem = () => {
+            const latestOb = readOutbox(uid);
+            latestOb.deleteKasbonIds = latestOb.deleteKasbonIds.filter((d) => d !== id);
+            writeOutbox(latestOb, uid);
+          };
+          try {
+            await deleteKasbonDoc(uid, id);
+            clearItem();
+            dismissSyncIssueAlert(`kasbon_delete:${id}`, uid);
+            progressedInPass = true;
+          } catch (error) {
+            handleItemFailure(
+              error,
+              {
+                key: `kasbon_delete:${id}`,
+                kind: 'kasbon_delete',
+                itemId: id,
+                label: `Hapus kasbon (${id})`,
+                reason: 'Penghapusan kasbon belum berhasil dikirim. Silakan coba ulang.',
+              },
+              clearItem,
+            );
+          }
+        }
+      }
+
+      if (ob.upsertKasbonIds.length > 0 && !isOfflineNow()) {
+        const kasbonMap = new Map((snapshot.kasbon ?? []).map((k) => [k.id, k]));
+        const toUpsert = [...ob.upsertKasbonIds];
+        for (const id of toUpsert) {
+          if (isOfflineNow()) break;
+          const clearItem = () => {
+            const latestOb = readOutbox(uid);
+            latestOb.upsertKasbonIds = latestOb.upsertKasbonIds.filter((u) => u !== id);
+            writeOutbox(latestOb, uid);
+          };
+          const kasbonItem = kasbonMap.get(id);
+          if (!kasbonItem) {
+            clearItem();
+            progressedInPass = true;
+            continue;
+          }
+          try {
+            await upsertKasbonDoc(uid, kasbonItem);
+            clearItem();
+            dismissSyncIssueAlert(`kasbon:${id}`, uid);
+            progressedInPass = true;
+          } catch (error) {
+            handleItemFailure(
+              error,
+              {
+                key: `kasbon:${id}`,
+                kind: 'kasbon',
+                itemId: id,
+                label: `Kasbon: ${kasbonItem.namaPelanggan}`,
+                reason: 'Data kasbon belum berhasil dikirim. Silakan coba ulang.',
               },
               clearItem,
             );
@@ -3928,6 +4177,7 @@ export async function syncAllWithCloud(options?: {
           sinceMs: txCutoffMs,
         });
     const cloudSupplierMap = await listUserSubcollection(uid, 'suppliers');
+    const cloudKasbonMap = await listUserSubcollection(uid, 'kasbon');
     const cloudMovementMap = includeOlderTx
       ? await listUserSubcollection(uid, 'stock_movements')
       : await listUserSubcollection(uid, 'stock_movements', {
@@ -4151,6 +4401,36 @@ export async function syncAllWithCloud(options?: {
       }
     }
 
+    const kasbonToDownload: KasbonItem[] = [];
+    const kasbonToUpload: Array<{item: KasbonItem; isNew: boolean}> = [];
+    const localKasbonById = new Map<string, KasbonItem>();
+
+    for (const localKasbon of localSnapshot.kasbon ?? []) {
+      const safeId = sanitizeSafeId(localKasbon.id);
+      localKasbonById.set(safeId, localKasbon);
+      if (issueKeys.has(`kasbon:${localKasbon.id}`)) continue;
+      const cloudRaw = cloudKasbonMap.get(safeId);
+      if (!cloudRaw) {
+        kasbonToUpload.push({item: localKasbon, isNew: true});
+      } else {
+        const cloudUpdated =
+          typeof cloudRaw.clientUpdatedAt === 'number' ? cloudRaw.clientUpdatedAt : 0;
+        if (localKasbon.updatedAt > cloudUpdated) {
+          kasbonToUpload.push({item: localKasbon, isNew: false});
+        } else if (cloudUpdated > localKasbon.updatedAt) {
+          const parsed = parseCloudKasbon(cloudRaw);
+          if (parsed) kasbonToDownload.push(parsed);
+        }
+      }
+    }
+
+    for (const [cloudId, cloudRaw] of cloudKasbonMap.entries()) {
+      if (!localKasbonById.has(cloudId)) {
+        const parsed = parseCloudKasbon(cloudRaw);
+        if (parsed) kasbonToDownload.push(parsed);
+      }
+    }
+
     const movementsToDownload: StockMovementItem[] = [];
     const movementsToUpload: StockMovementItem[] = [];
     const localMovementById = new Map<string, StockMovementItem>();
@@ -4184,7 +4464,8 @@ export async function syncAllWithCloud(options?: {
       productsToDownload.length > 0 ||
       txToDownload.length > 0 ||
       suppliersToDownload.length > 0 ||
-      movementsToDownload.length > 0
+      movementsToDownload.length > 0 ||
+      kasbonToDownload.length > 0
     ) {
       await mergeCloudSnapshotIntoLocal(
         settingsToApplyLocally,
@@ -4192,6 +4473,7 @@ export async function syncAllWithCloud(options?: {
         txToDownload,
         suppliersToDownload,
         movementsToDownload,
+        kasbonToDownload,
       );
     }
 
@@ -4388,6 +4670,66 @@ export async function syncAllWithCloud(options?: {
                 kind: 'supplier',
                 itemId: entry.item.id,
                 label: `Supplier: ${entry.item.nama}`,
+                reason: diag.reason,
+                detailCode: diag.detailCode,
+              });
+            } else {
+              throw itemErr;
+            }
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < kasbonToUpload.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
+      const chunk = kasbonToUpload.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const entry of chunk) {
+        const payload = buildKasbonPayload(uid, entry.item);
+        const ref = doc(db, 'users', uid, 'kasbon', payload.id);
+        if (entry.isNew) {
+          batch.set(ref, {
+            ...payload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.update(ref, {
+            namaPelanggan: payload.namaPelanggan,
+            whatsapp: payload.whatsapp,
+            nominal: payload.nominal,
+            totalDibayar: payload.totalDibayar,
+            sisa: payload.sisa,
+            status: payload.status,
+            jatuhTempo: payload.jatuhTempo,
+            catatan: payload.catatan,
+            payments: payload.payments,
+            clientUpdatedAt: payload.clientUpdatedAt,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      try {
+        await batch.commit();
+      } catch (error) {
+        if (!isPermissionError(error) && isTransientAuthOrNetworkError(error)) {
+          throw error;
+        }
+        for (const entry of chunk) {
+          try {
+            await upsertKasbonDoc(uid, entry.item);
+          } catch (itemErr) {
+            if (isPermissionError(itemErr) && !isTransientAuthOrNetworkError(itemErr)) {
+              const diag = buildSyncIssueDiagnostic(
+                itemErr,
+                'kasbon',
+                'Data kasbon belum berhasil dikirim. Silakan coba ulang.',
+              );
+              recordSyncIssueOnce({
+                key: `kasbon:${entry.item.id}`,
+                kind: 'kasbon',
+                itemId: entry.item.id,
+                label: `Kasbon: ${entry.item.namaPelanggan}`,
                 reason: diag.reason,
                 detailCode: diag.detailCode,
               });

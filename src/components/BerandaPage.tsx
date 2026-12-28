@@ -1,10 +1,12 @@
-import {ArrowRight, ChevronRight, Minus, Printer, TrendingDown, TrendingUp} from 'lucide-react';
+import {ArrowRight, BookOpen, ChevronRight, Lock, Minus, Printer, TrendingDown, TrendingUp} from 'lucide-react';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   computeShiftLiveStats,
+  loadKasbon,
   loadProducts,
   loadShifts,
   loadTransactions,
+  type KasbonItem,
   type ProductItem,
   type ShiftRecord,
   type StoreSettings,
@@ -18,6 +20,7 @@ import type {ActiveCashierSession} from '../utils/staffAndBranding';
 import {CustomersPage} from './CustomersPage';
 import {EsefhaIcon} from './icons/EsefhaIcon';
 import type {EsefhaIconName} from './icons/EsefhaIconRegistry';
+import {KasbonPage} from './KasbonPage';
 import {ReceiptPage} from './ReceiptPage';
 import {ShiftPage} from './ShiftPage';
 import type {StockSupplierView} from './StockSupplierPage';
@@ -28,6 +31,7 @@ interface BerandaPageProps {
   displayStyle?: DisplayStylePreference;
   activeCashier: ActiveCashierSession;
   isBusinessTier?: boolean;
+  hasCloudAccess?: boolean;
   dataRefreshNonce?: number;
   onGoToKasir: () => void;
   onGoToProducts: () => void;
@@ -35,6 +39,7 @@ interface BerandaPageProps {
   onOpenStockView: (view: StockSupplierView) => void;
   onOpenHistory: () => void;
   onOpenInsightTeam?: () => void;
+  onOpenLicense?: () => void;
 }
 
 function getGreetingByHour(): string {
@@ -54,6 +59,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   settings,
   activeCashier,
   isBusinessTier = false,
+  hasCloudAccess = false,
   dataRefreshNonce = 0,
   onGoToKasir,
   onGoToProducts,
@@ -61,14 +67,17 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   onOpenStockView,
   onOpenHistory,
   onOpenInsightTeam,
+  onOpenLicense,
 }) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [shifts, setShifts] = useState<ShiftRecord[]>([]);
+  const [kasbonItems, setKasbonItems] = useState<KasbonItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [showCustomersModal, setShowCustomersModal] = useState(false);
+  const [showKasbonModal, setShowKasbonModal] = useState(false);
   const [reprintTx, setReprintTx] = useState<TransactionRecord | null>(null);
 
   const isStaffSession = activeCashier.role === 'staff';
@@ -80,18 +89,20 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
 
   const refreshData = useCallback(async () => {
     try {
-      const [prodRows, txRows, shiftRows] = await Promise.all([
+      const [prodRows, txRows, shiftRows, kasbonRows] = await Promise.all([
         loadProducts(),
         loadTransactions(),
         loadShifts(),
+        hasCloudAccess && !isStaffSession ? loadKasbon().catch(() => []) : Promise.resolve([]),
       ]);
       setProducts(prodRows);
       setTransactions(txRows);
       setShifts(shiftRows);
+      setKasbonItems(kasbonRows);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [hasCloudAccess, isStaffSession]);
 
   useEffect(() => {
     void refreshData();
@@ -138,6 +149,18 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
     if (!isBusinessTier) return [];
     return hitungPerformaTim(transactions, shifts, 7).slice(0, 3);
   }, [isBusinessTier, transactions, shifts]);
+
+  const kasbonSummary = useMemo(() => {
+    let totalSisa = 0;
+    let aktifCount = 0;
+    for (const item of kasbonItems) {
+      if (item.status === 'belum_lunas' && item.sisa > 0) {
+        totalSisa += item.sisa;
+        aktifCount += 1;
+      }
+    }
+    return {totalSisa, aktifCount};
+  }, [kasbonItems]);
 
   const shortcuts: Array<{
     key: string;
@@ -381,6 +404,46 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               ))}
             </div>
           </section>
+
+          {!isStaffSession && (
+            <section aria-label="Buku Kasbon">
+              <button
+                type="button"
+                onClick={() => setShowKasbonModal(true)}
+                className="w-full bg-surface border border-line rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-left shadow-[0_1px_2px_rgba(23,43,77,0.03)] hover:bg-surface-subtle/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                    <BookOpen className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs sm:text-sm font-bold text-ink truncate">
+                        Buku Kasbon
+                      </span>
+                      {!hasCloudAccess && (
+                        <span className="inline-flex items-center gap-0.5 rounded-md border border-line bg-surface-subtle px-1.5 py-0.5 text-[10px] font-bold text-muted shrink-0">
+                          <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+                          Cloud
+                        </span>
+                      )}
+                    </div>
+                    <p className="font-kasir-num text-[11px] sm:text-xs text-muted truncate">
+                      {!hasCloudAccess
+                        ? 'Catat piutang & tagih sopan lewat WA'
+                        : kasbonSummary.aktifCount > 0
+                          ? `Belum lunas ${formatRupiah(kasbonSummary.totalSisa)} · ${kasbonSummary.aktifCount} catatan aktif`
+                          : 'Belum ada kasbon aktif · ketuk untuk catat'}
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-accent whitespace-nowrap shrink-0">
+                  <span>{hasCloudAccess ? 'Buka' : 'Lihat'}</span>
+                  <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </button>
+            </section>
+          )}
         </div>
 
         {/* Kolom Kanan Desktop / Section 2 & 3 Mobile: Stok Menipis + Transaksi Terakhir */}
@@ -589,6 +652,35 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
           mode="manage"
           onBack={() => {
             setShowCustomersModal(false);
+            void refreshData();
+          }}
+        />
+      </AdaptivePanel>
+
+      <AdaptivePanel
+        isOpen={showKasbonModal}
+        onClose={() => {
+          setShowKasbonModal(false);
+          void refreshData();
+        }}
+        hideHeader
+        ariaLabel="Buku Kasbon"
+      >
+        <KasbonPage
+          storeName={settings.namaUsaha}
+          hasCloudAccess={hasCloudAccess}
+          isStaffSession={isStaffSession}
+          onOpenLicense={
+            onOpenLicense
+              ? () => {
+                  setShowKasbonModal(false);
+                  onOpenLicense();
+                }
+              : undefined
+          }
+          onDataChanged={() => void refreshData()}
+          onBack={() => {
+            setShowKasbonModal(false);
             void refreshData();
           }}
         />

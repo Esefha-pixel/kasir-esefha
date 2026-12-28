@@ -776,6 +776,60 @@
         "lastTransferAt",
         "updatedAt"
       ]
+    },
+    "KasbonPayment": {
+      "title": "KasbonPayment",
+      "description": "Single installment payment recorded against a customer receivable entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "amount": { "type": "number" },
+        "note": { "type": "string" },
+        "paidAt": { "type": "number" }
+      },
+      "required": ["id", "amount", "note", "paidAt"]
+    },
+    "Kasbon": {
+      "title": "Kasbon",
+      "description": "Owner-only customer credit/receivable ledger record with installment history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "namaPelanggan": { "type": "string" },
+        "whatsapp": { "type": "string" },
+        "nominal": { "type": "number" },
+        "totalDibayar": { "type": "number" },
+        "sisa": { "type": "number" },
+        "status": { "type": "string", "enum": ["belum_lunas", "lunas"] },
+        "jatuhTempo": { "type": "string" },
+        "catatan": { "type": "string" },
+        "payments": {
+          "type": "array",
+          "items": { "$ref": "#/entities/KasbonPayment" }
+        },
+        "clientCreatedAt": { "type": "number" },
+        "clientUpdatedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "namaPelanggan",
+        "whatsapp",
+        "nominal",
+        "totalDibayar",
+        "sisa",
+        "status",
+        "jatuhTempo",
+        "catatan",
+        "payments",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -826,6 +880,12 @@
         "$ref": "#/entities/Supplier"
       },
       "description": "Owner-only supplier contacts for restocking inventory."
+    },
+    "/users/{userId}/kasbon/{kasbonId}": {
+      "schema": {
+        "$ref": "#/entities/Kasbon"
+      },
+      "description": "Owner-only customer receivable (Buku Kasbon) records with installment history."
     },
     "/users/{userId}/stock_movements/{movementId}": {
       "schema": {

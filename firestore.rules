@@ -317,6 +317,54 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidKasbonPayment(payment) {
+      return payment is map
+        && payment.keys().hasAll(['id', 'amount', 'note', 'paidAt'])
+        && payment.keys().hasOnly(['id', 'amount', 'note', 'paidAt'])
+        && isValidId(payment.id)
+        && payment.amount is number && payment.amount >= 1 && payment.amount <= 1000000000
+        && payment.note is string && payment.note.size() <= 120
+        && payment.paidAt is number && payment.paidAt >= 0;
+    }
+
+    function isValidKasbon(data, userId, kasbonId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'namaPelanggan', 'whatsapp', 'nominal', 'totalDibayar',
+          'sisa', 'status', 'jatuhTempo', 'catatan', 'payments',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'namaPelanggan', 'whatsapp', 'nominal', 'totalDibayar',
+          'sisa', 'status', 'jatuhTempo', 'catatan', 'payments',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == kasbonId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.namaPelanggan is string && data.namaPelanggan.size() >= 1 && data.namaPelanggan.size() <= 100
+        && data.whatsapp is string && data.whatsapp.size() <= 30
+        && data.nominal is number && data.nominal >= 1 && data.nominal <= 1000000000
+        && data.totalDibayar is number && data.totalDibayar >= 0 && data.totalDibayar <= data.nominal
+        && data.sisa is number && data.sisa >= 0
+        && data.sisa == data.nominal - data.totalDibayar
+        && data.status in ['belum_lunas', 'lunas']
+        && ((data.sisa == 0 && data.status == 'lunas') || (data.sisa > 0 && data.status == 'belum_lunas'))
+        && data.jatuhTempo is string && data.jatuhTempo.matches('^(\\d{4}-\\d{2}-\\d{2})?$')
+        && data.catatan is string && data.catatan.size() <= 250
+        && data.payments is list && data.payments.size() <= 50
+        && (data.payments.size() < 1 || isValidKasbonPayment(data.payments[0]))
+        && (data.payments.size() < 2 || isValidKasbonPayment(data.payments[1]))
+        && (data.payments.size() < 3 || isValidKasbonPayment(data.payments[2]))
+        && (data.payments.size() < 4 || isValidKasbonPayment(data.payments[3]))
+        && (data.payments.size() < 5 || isValidKasbonPayment(data.payments[4]))
+        && data.clientCreatedAt is number && data.clientCreatedAt >= 0
+        && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidStockMovement(data, userId, movementId) {
       return data.keys().hasAll([
           'id', 'ownerId', 'productId', 'productName', 'type', 'delta',
@@ -709,6 +757,35 @@ service cloud.firestore {
           && userExists(userId)
           && hasCloudAccess(userId);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(supplierId)
+          && userExists(userId)
+          && hasCloudAccess(userId);
+      }
+
+      match /kasbon/{kasbonId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(kasbonId)
+          && userExists(userId) && hasCloudAccess(userId);
+        allow list: if isOwner(userId) && isValidId(userId)
+          && userExists(userId) && hasCloudAccess(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(kasbonId)
+          && isValidKasbon(incoming(), userId, kasbonId)
+          && incoming().createdAt is timestamp
+          && incoming().updatedAt is timestamp
+          && userExists(userId)
+          && hasCloudAccess(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(kasbonId)
+          && isValidKasbon(incoming(), userId, kasbonId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().clientCreatedAt == existing().clientCreatedAt
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'namaPelanggan', 'whatsapp', 'nominal', 'totalDibayar', 'sisa',
+            'status', 'jatuhTempo', 'catatan', 'payments', 'clientUpdatedAt', 'updatedAt'
+          ])
+          && userExists(userId)
+          && hasCloudAccess(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(kasbonId)
           && userExists(userId)
           && hasCloudAccess(userId);
       }
