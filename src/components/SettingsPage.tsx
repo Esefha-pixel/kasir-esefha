@@ -172,6 +172,12 @@ interface SettingsPageProps {
   onGoogleSignOut?: () => void;
   onSyncCloudNow?: () => Promise<void> | void;
   onDeltaSyncNow?: () => void;
+  onRefreshCatalog?: () => void;
+  isRefreshingCatalog?: boolean;
+  pendingCatalogRefresh?: boolean;
+  catalogRefreshStatus?: {type: 'ok' | 'error' | 'info'; text: string} | null;
+  legacyProductsCount?: number;
+  hasActiveTransaction?: boolean;
   onOpenAdmin?: () => void;
   openLicenseNonce?: number;
   onConsumeLicenseNonce?: () => void;
@@ -228,6 +234,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onGoogleSignOut,
   onSyncCloudNow,
   onDeltaSyncNow,
+  onRefreshCatalog,
+  isRefreshingCatalog = false,
+  pendingCatalogRefresh = false,
+  catalogRefreshStatus = null,
+  legacyProductsCount = 0,
+  hasActiveTransaction = false,
   onOpenAdmin,
   openLicenseNonce = 0,
   onConsumeLicenseNonce,
@@ -1599,7 +1611,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
 
-          {(!isStaffSession || (isAdminUser && onOpenAdmin) || onSwitchCashier || (isStaffSession && hasCloudAccess && onDeltaSyncNow)) && (
+          {(!isStaffSession || (isAdminUser && onOpenAdmin) || onSwitchCashier || (isStaffSession && hasCloudAccess && onDeltaSyncNow) || (hasCloudAccess && onRefreshCatalog)) && (
             <div className="space-y-1">
               <p className="px-1 text-xs font-semibold text-muted">
                 Akun &amp; Tim
@@ -1708,6 +1720,62 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     />
                     <span>{isSyncingDelta ? 'Menyegarkan...' : 'Segarkan'}</span>
                   </button>
+                </div>
+              )}
+              {hasCloudAccess && onRefreshCatalog && (
+                <div className="bg-surface rounded-2xl p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-ink">Segarkan Katalog Produk</p>
+                      <p className="text-xs text-muted mt-0.5 leading-snug">
+                        Ambil ulang semua produk dari cloud. Transaksi, kasbon, supplier, riwayat stok, dan pengaturan tidak berubah.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onRefreshCatalog}
+                      disabled={isRefreshingCatalog || isSyncingCloud || isSyncingDelta}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-surface-subtle hover:bg-accent-soft/45 text-ink text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-55 transition-colors shrink-0 cursor-pointer"
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 shrink-0 ${isRefreshingCatalog ? 'animate-spin' : ''}`}
+                        style={getIconFgStyle('teal')}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {isRefreshingCatalog
+                          ? 'Menyegarkan...'
+                          : pendingCatalogRefresh
+                            ? 'Menunggu...'
+                            : 'Segarkan Katalog'}
+                      </span>
+                    </button>
+                  </div>
+                  {legacyProductsCount > 0 && (
+                    <p className="rounded-xl bg-warn-bg px-3 py-2 text-xs font-medium text-warn-fg leading-snug">
+                      Ada {legacyProductsCount} produk lama tanpa penanda cloud yang tidak dihapus otomatis. Tekan &ldquo;Segarkan Katalog&rdquo; untuk menyamakan daftar produk.
+                    </p>
+                  )}
+                  {pendingCatalogRefresh && hasActiveTransaction && (
+                    <p className="rounded-xl bg-accent-soft/45 px-3 py-2 text-xs font-medium text-ink leading-snug">
+                      Keranjang masih berisi. Penyegaran katalog akan berjalan otomatis setelah transaksi selesai.
+                    </p>
+                  )}
+                  {catalogRefreshStatus && (
+                    <p
+                      role="status"
+                      aria-live="polite"
+                      className={`rounded-xl px-3 py-2 text-xs font-medium leading-snug ${
+                        catalogRefreshStatus.type === 'ok'
+                          ? 'bg-ok-bg text-ok-fg'
+                          : catalogRefreshStatus.type === 'error'
+                            ? 'bg-danger-bg text-danger-fg'
+                            : 'bg-warn-bg text-warn-fg'
+                      }`}
+                    >
+                      {catalogRefreshStatus.text}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -3086,7 +3154,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     <button
                       type="button"
                       onClick={onSyncCloudNow}
-                      disabled={isSyncingCloud}
+                      disabled={isSyncingCloud || isRefreshingCatalog}
                       className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-accent text-accent-fg px-4 py-2.5 text-sm font-bold hover:bg-accent-hover transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       <RefreshCw
@@ -3097,11 +3165,33 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     </button>
                   )}
 
+                  {hasCloudAccess && onRefreshCatalog && (
+                    <button
+                      type="button"
+                      onClick={onRefreshCatalog}
+                      disabled={isRefreshingCatalog || isSyncingCloud || isSyncingDelta}
+                      className="min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle hover:bg-accent-soft/45 text-ink px-4 py-2.5 text-sm font-bold transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 shrink-0 ${isRefreshingCatalog ? 'animate-spin' : ''}`}
+                        style={getIconFgStyle('teal')}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {isRefreshingCatalog
+                          ? 'Menyegarkan...'
+                          : pendingCatalogRefresh
+                            ? 'Menunggu...'
+                            : 'Segarkan Katalog'}
+                      </span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={onGoogleSignOut}
-                    disabled={isSyncingCloud}
-                    className={`${hasCloudAccess ? '' : 'sm:col-span-2'} min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle hover:bg-accent-soft/45 text-ink px-4 py-2.5 text-sm font-bold transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
+                    disabled={isSyncingCloud || isRefreshingCatalog}
+                    className={`${hasCloudAccess ? 'sm:col-span-2' : 'sm:col-span-2'} min-h-[48px] rounded-xl flex items-center justify-center gap-2 bg-surface-subtle hover:bg-accent-soft/45 text-ink px-4 py-2.5 text-sm font-bold transition-colors disabled:opacity-60 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}
                   >
                     <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Keluar Akun</span>
@@ -3121,6 +3211,28 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 )}
               </>
+            )}
+
+            {legacyProductsCount > 0 && hasCloudAccess && (
+              <p className="rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm font-medium text-warn-fg">
+                Ada {legacyProductsCount} produk lama tanpa penanda cloud (tidak dihapus otomatis). Tekan &ldquo;Segarkan Katalog&rdquo; untuk menyamakan daftar produk.
+              </p>
+            )}
+
+            {catalogRefreshStatus && (
+              <p
+                role="status"
+                aria-live="polite"
+                className={`rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+                  catalogRefreshStatus.type === 'ok'
+                    ? 'bg-ok-bg text-ok-fg'
+                    : catalogRefreshStatus.type === 'error'
+                      ? 'bg-danger-bg text-danger-fg'
+                      : 'bg-warn-bg text-warn-fg'
+                }`}
+              >
+                {catalogRefreshStatus.text}
+              </p>
             )}
 
             {cloudSyncStatus && (

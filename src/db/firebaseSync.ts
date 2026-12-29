@@ -62,11 +62,14 @@ import {
 } from '../utils/deviceIdentity';
 import {
   DEFAULT_STORE_SETTINGS,
+  deleteLocalProductsByIds,
   exportAllDataSnapshot,
   FREE_LOCAL_UID,
   hasCustomStoreProfileData,
   loadStoreSettings,
+  markLocalProductsCloudSeen,
   mergeCloudSnapshotIntoLocal,
+  replaceAllLocalProducts,
   type AllDatabaseSnapshot,
   type KasbonItem,
   type KasbonPayment,
@@ -231,10 +234,18 @@ export interface CloudSyncSummary {
   syncedAt: number;
   uploadedProducts: number;
   downloadedProducts: number;
+  deletedLocalProducts?: number;
+  untrackedLegacyProducts?: number;
   uploadedTransactions: number;
   downloadedTransactions: number;
   updatedSettings: StoreSettings | null;
   partialIssuesCount?: number;
+}
+
+export interface RefreshCatalogSummary {
+  beforeCount: number;
+  afterCount: number;
+  syncedAt: number;
 }
 
 export interface DeltaSyncSummary {
@@ -1502,7 +1513,10 @@ export function validateTransactionPayloadForCloud(
   }
 }
 
-function parseCloudProduct(data: Record<string, unknown>): ProductItem | null {
+function parseCloudProduct(
+  data: Record<string, unknown>,
+  cloudSeenAt: number = Date.now(),
+): ProductItem | null {
   if (typeof data.id !== 'string' || typeof data.nama !== 'string') return null;
   const jenis = data.jenis === 'jasa' ? 'jasa' : 'produk';
   const kode = typeof data.kode === 'string' && data.kode.trim() ? data.kode.trim() : undefined;
@@ -1531,6 +1545,7 @@ function parseCloudProduct(data: Record<string, unknown>): ProductItem | null {
       data.clientUpdatedAt >= 0
         ? data.clientUpdatedAt
         : 0,
+    cloudSeenAt,
   };
 }
 
@@ -3236,6 +3251,10 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
           await mirrorRestoredSnapshotToCloud(uid, snapshot);
           writeOutbox(createEmptyOutbox(), uid);
           const ts = Date.now();
+          await markLocalProductsCloudSeen(
+            snapshot.products.map((p) => p.id),
+            ts,
+          );
           setLastCloudSyncAt(ts, uid);
           setLastDeltaSyncAt(ts, uid);
           progressedInPass = true;
@@ -3338,6 +3357,7 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
           try {
             await upsertProductDoc(uid, product);
             clearItem();
+            await markLocalProductsCloudSeen([id], Date.now());
             dismissSyncIssueAlert(`product:${id}`, uid);
             progressedInPass = true;
           } catch (error) {
@@ -3382,6 +3402,7 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
           try {
             await upsertProductDoc(uid, product, keys);
             clearItem();
+            await markLocalProductsCloudSeen([id], Date.now());
             dismissSyncIssueAlert(`product_patch:${id}`, uid);
             progressedInPass = true;
           } catch (error) {
@@ -3469,6 +3490,7 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
               applyProductStockDeltaDoc(uid, productId, entry.productName, deltaToFlush),
             );
             clearItem();
+            await markLocalProductsCloudSeen([productId], Date.now());
             dismissSyncIssueAlert(`product_stock:${productId}`, uid);
             progressedInPass = true;
           } catch (error) {
@@ -3965,6 +3987,7 @@ export async function syncDeltaWithCloud(
     }
 
     const productsToDownload: ProductItem[] = [];
+    const seenOnlyDeltaProductIds: string[] = [];
     const priceChangedProducts: Array<{
       id: string;
       nama: string;
@@ -3974,7 +3997,7 @@ export async function syncDeltaWithCloud(
 
     for (const [cloudId, cloudRaw] of deltaProductMap.entries()) {
       if (dirtyProductIds.has(cloudId)) continue;
-      const parsed = parseCloudProduct(cloudRaw);
+      const parsed = parseCloudProduct(cloudRaw, syncStartedAt);
       if (!parsed) continue;
       if (dirtyProductIds.has(parsed.id)) continue;
 
@@ -3994,6 +4017,8 @@ export async function syncDeltaWithCloud(
           });
         }
         productsToDownload.push(parsed);
+      } else if (!local.cloudSeenAt) {
+        seenOnlyDeltaProductIds.push(local.id);
       }
     }
 
@@ -4054,6 +4079,9 @@ export async function syncDeltaWithCloud(
         [],
         [],
       );
+    }
+    if (seenOnlyDeltaProductIds.length > 0) {
+      await markLocalProductsCloudSeen(seenOnlyDeltaProductIds, syncStartedAt);
     }
 
     setLastDeltaSyncAt(syncStartedAt, uid);
@@ -4265,7 +4293,21 @@ export async function syncAllWithCloud(options?: {
       // Non-blocking: local cache remains authoritative offline
     }
 
+    const pendingDeleteProductIds = new Set<string>(
+      outboxAfterFlush.deleteProductIds.flatMap((id) => [id, sanitizeSafeId(id)]),
+    );
+    const pendingProductQueueIds = new Set<string>(
+      [
+        ...outboxAfterFlush.upsertProductIds,
+        ...Object.keys(outboxAfterFlush.pendingProductPatches),
+        ...Object.keys(outboxAfterFlush.pendingProductStockDeltas),
+      ].flatMap((id) => [id, sanitizeSafeId(id)]),
+    );
+
     const productsToDownload: ProductItem[] = [];
+    const productsToDeleteLocally: string[] = [];
+    const seenOnlyProductIds: string[] = [];
+    let untrackedLegacyProductsCount = 0;
     const productsToUpload: Array<{
       item: ProductItem;
       isNew: boolean;
@@ -4283,9 +4325,31 @@ export async function syncAllWithCloud(options?: {
       ) {
         continue;
       }
+      if (
+        pendingDeleteProductIds.has(localProduct.id) ||
+        pendingDeleteProductIds.has(safeId)
+      ) {
+        continue;
+      }
       const cloudRaw = cloudProductMap.get(safeId);
       if (!cloudRaw) {
-        productsToUpload.push({item: localProduct, isNew: true});
+        const inLocalQueue =
+          pendingProductQueueIds.has(localProduct.id) ||
+          pendingProductQueueIds.has(safeId);
+        if (inLocalQueue) {
+          productsToUpload.push({item: localProduct, isNew: true});
+        } else if (
+          typeof localProduct.cloudSeenAt === 'number' &&
+          localProduct.cloudSeenAt > 0
+        ) {
+          // Produk pernah tercatat ada di cloud, kini tidak ada di cloud dan tidak di antrean:
+          // berarti dihapus di perangkat lain -> hapus lokal, jangan diunggah ulang.
+          productsToDeleteLocally.push(localProduct.id);
+        } else {
+          // Produk lama tanpa penanda cloudSeenAt dan tidak ada di antrean:
+          // jangan dihapus otomatis dan jangan diunggah ulang; tawarkan "Segarkan Katalog".
+          untrackedLegacyProductsCount += 1;
+        }
       } else {
         const cloudUpdated =
           typeof cloudRaw.clientUpdatedAt === 'number' ? cloudRaw.clientUpdatedAt : 0;
@@ -4294,17 +4358,22 @@ export async function syncAllWithCloud(options?: {
           const patch = buildProductDiffPatch(payload, cloudRaw);
           if (Object.keys(patch).length > 0) {
             productsToUpload.push({item: localProduct, isNew: false, patch});
+          } else if (!localProduct.cloudSeenAt) {
+            seenOnlyProductIds.push(localProduct.id);
           }
         } else if (cloudUpdated > localProduct.updatedAt) {
-          const parsed = parseCloudProduct(cloudRaw);
+          const parsed = parseCloudProduct(cloudRaw, syncStartedAt);
           if (parsed) productsToDownload.push(parsed);
+        } else if (!localProduct.cloudSeenAt) {
+          seenOnlyProductIds.push(localProduct.id);
         }
       }
     }
 
     for (const [cloudId, cloudRaw] of cloudProductMap.entries()) {
+      if (pendingDeleteProductIds.has(cloudId)) continue;
       if (!localProductById.has(cloudId)) {
-        const parsed = parseCloudProduct(cloudRaw);
+        const parsed = parseCloudProduct(cloudRaw, syncStartedAt);
         if (parsed) productsToDownload.push(parsed);
       }
     }
@@ -4477,7 +4546,15 @@ export async function syncAllWithCloud(options?: {
       );
     }
 
+    if (productsToDeleteLocally.length > 0) {
+      await deleteLocalProductsByIds(productsToDeleteLocally);
+    }
+    if (seenOnlyProductIds.length > 0) {
+      await markLocalProductsCloudSeen(seenOnlyProductIds, syncStartedAt);
+    }
+
     let uploadedProductsCount = 0;
+    const uploadedProductIds: string[] = [];
     for (let i = 0; i < productsToUpload.length; i += CLOUD_WRITE_BATCH_CHUNK_SIZE) {
       const chunk = productsToUpload.slice(i, i + CLOUD_WRITE_BATCH_CHUNK_SIZE);
       const batch = writeBatch(db);
@@ -4501,6 +4578,9 @@ export async function syncAllWithCloud(options?: {
       try {
         await batch.commit();
         uploadedProductsCount += chunk.length;
+        for (const entry of chunk) {
+          uploadedProductIds.push(entry.item.id);
+        }
       } catch (error) {
         if (!isPermissionError(error) && isTransientAuthOrNetworkError(error)) {
           throw error;
@@ -4514,6 +4594,7 @@ export async function syncAllWithCloud(options?: {
               entry.isNew ? undefined : (Object.keys(entry.patch ?? {}) as ProductEditableKey[]),
             );
             uploadedProductsCount += 1;
+            uploadedProductIds.push(entry.item.id);
           } catch (itemErr) {
             if (isPermissionError(itemErr) && !isTransientAuthOrNetworkError(itemErr)) {
               const diag = buildSyncIssueDiagnostic(
@@ -4535,6 +4616,10 @@ export async function syncAllWithCloud(options?: {
           }
         }
       }
+    }
+
+    if (uploadedProductIds.length > 0) {
+      await markLocalProductsCloudSeen(uploadedProductIds, Date.now());
     }
 
     let uploadedTxCount = 0;
@@ -4795,6 +4880,8 @@ export async function syncAllWithCloud(options?: {
       syncedAt,
       uploadedProducts: uploadedProductsCount,
       downloadedProducts: productsToDownload.length,
+      deletedLocalProducts: productsToDeleteLocally.length,
+      untrackedLegacyProducts: untrackedLegacyProductsCount,
       uploadedTransactions: uploadedTxCount,
       downloadedTransactions: txToDownload.length,
       updatedSettings: settingsToApplyLocally,
@@ -4806,6 +4893,84 @@ export async function syncAllWithCloud(options?: {
     return await activeSyncPromise;
   } finally {
     activeSyncPromise = null;
+  }
+}
+
+let activeRefreshCatalogPromise: Promise<RefreshCatalogSummary> | null = null;
+
+export async function refreshCatalogFromCloud(): Promise<RefreshCatalogSummary> {
+  if (activeRefreshCatalogPromise) return activeRefreshCatalogPromise;
+
+  activeRefreshCatalogPromise = (async () => {
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
+    }
+    if (!user.emailVerified) {
+      throw new Error('Email akun Google belum terverifikasi.');
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error(
+        'Perangkat sedang offline. Sambungkan internet terlebih dahulu untuk menyegarkan katalog.',
+      );
+    }
+
+    const status = await ensureUserRootDocument(user);
+    if (!status.hasCloudAccess) {
+      throw new Error('Sinkronisasi cloud belum aktif untuk akun ini.');
+    }
+
+    if (activeSyncPromise) {
+      await activeSyncPromise;
+    }
+
+    const uid = user.uid;
+    if (hasPendingCloudChanges(uid)) {
+      const flushResult = await flushPendingCloudChanges();
+      if (
+        flushResult.hadFailures ||
+        flushResult.quarantinedCount > 0 ||
+        hasPendingCloudChanges(uid)
+      ) {
+        const detail = flushResult.lastError?.message
+          ? ` (${flushResult.lastError.message})`
+          : '';
+        throw new Error(
+          `Penyegaran katalog dibatalkan karena masih ada perubahan lokal yang belum berhasil dikirim${detail}. Pastikan koneksi stabil lalu coba lagi.`,
+        );
+      }
+    }
+
+    const syncedAt = Date.now();
+    const cloudProductMap = await listUserSubcollection(uid, 'products');
+    const parsedProducts: ProductItem[] = [];
+    for (const cloudRaw of cloudProductMap.values()) {
+      const parsed = parseCloudProduct(cloudRaw, syncedAt);
+      if (parsed) parsedProducts.push(parsed);
+    }
+
+    if (cloudProductMap.size > 0 && parsedProducts.length === 0) {
+      throw new Error(
+        'Data produk dari cloud tidak dapat dibaca. Katalog lokal tidak diubah.',
+      );
+    }
+
+    if (hasPendingCloudChanges(uid)) {
+      throw new Error(
+        'Terdeteksi perubahan lokal baru saat mengunduh katalog. Silakan tekan Segarkan Katalog lagi.',
+      );
+    }
+
+    const {beforeCount, afterCount} = await replaceAllLocalProducts(parsedProducts);
+    markOnlineVerified();
+
+    return {beforeCount, afterCount, syncedAt};
+  })();
+
+  try {
+    return await activeRefreshCatalogPromise;
+  } finally {
+    activeRefreshCatalogPromise = null;
   }
 }
 

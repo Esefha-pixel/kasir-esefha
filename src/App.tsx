@@ -84,6 +84,7 @@ import {
   loadOlderTransactionsFromCloud,
   processLocalChangeForCloud,
   pushStoreSettingsToCloudNow,
+  refreshCatalogFromCloud,
   registerSyncIssueListener,
   syncAllWithCloud,
   syncBusinessTypeToUserDoc,
@@ -363,6 +364,14 @@ export default function App() {
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [isSyncingDelta, setIsSyncingDelta] = useState(false);
+  const [isRefreshingCatalog, setIsRefreshingCatalog] = useState(false);
+  const [pendingCatalogRefresh, setPendingCatalogRefresh] = useState(false);
+  const pendingCatalogRefreshRef = useRef(false);
+  const [legacyProductsCount, setLegacyProductsCount] = useState(0);
+  const [catalogRefreshStatus, setCatalogRefreshStatus] = useState<{
+    type: 'ok' | 'error' | 'info';
+    text: string;
+  } | null>(null);
   const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(() => getLastCloudSyncAt());
   const [lastDeltaSyncAt, setLastDeltaSyncAt] = useState<number | null>(() => getLastDeltaSyncAt());
   const [todayFirestoreReads, setTodayFirestoreReads] = useState<number>(
@@ -978,8 +987,12 @@ export default function App() {
               displayStyleRef.current,
             );
           }
+          const deletedLocalProducts = summary.deletedLocalProducts ?? 0;
+          const untrackedLegacyProducts = summary.untrackedLegacyProducts ?? 0;
+          setLegacyProductsCount(untrackedLegacyProducts);
           if (
             summary.downloadedProducts > 0 ||
+            deletedLocalProducts > 0 ||
             summary.downloadedTransactions > 0 ||
             summary.updatedSettings !== null
           ) {
@@ -996,15 +1009,21 @@ export default function App() {
           }
           if (showFeedback) {
             const partialCount = summary.partialIssuesCount ?? 0;
+            const deletedSuffix =
+              deletedLocalProducts > 0 ? `, ${deletedLocalProducts} produk lama dihapus` : '';
+            const legacySuffix =
+              untrackedLegacyProducts > 0
+                ? ` Ada ${untrackedLegacyProducts} produk lama tanpa penanda cloud (tidak dihapus otomatis). Tekan "Segarkan Katalog" untuk menyamakan daftar produk.`
+                : '';
             if (partialCount > 0) {
               setCloudSyncStatus({
                 type: 'error',
-                text: `Sinkronisasi selesai sebagian (${summary.uploadedProducts + summary.downloadedProducts} produk, ${summary.uploadedTransactions + summary.downloadedTransactions} transaksi). Ada ${partialCount} data belum terkirim, silakan periksa di atas.`,
+                text: `Sinkronisasi selesai sebagian (${summary.uploadedProducts + summary.downloadedProducts} produk${deletedSuffix}, ${summary.uploadedTransactions + summary.downloadedTransactions} transaksi). Ada ${partialCount} data belum terkirim, silakan periksa di atas.${legacySuffix}`,
               });
             } else {
               setCloudSyncStatus({
                 type: 'ok',
-                text: `Sinkronisasi selesai (${summary.uploadedProducts + summary.downloadedProducts} produk, ${summary.uploadedTransactions + summary.downloadedTransactions} transaksi diperbarui).`,
+                text: `Sinkronisasi selesai (${summary.uploadedProducts + summary.downloadedProducts} produk${deletedSuffix}, ${summary.uploadedTransactions + summary.downloadedTransactions} transaksi diperbarui).${legacySuffix}`,
               });
             }
           }
@@ -1039,6 +1058,8 @@ export default function App() {
   const evictStaffToLogin = useCallback(
     (message: string) => {
       pendingStaffEvictionRef.current = null;
+      pendingCatalogRefreshRef.current = false;
+      setPendingCatalogRefresh(false);
       clearActiveCashierSession();
       const nextOwnerSession: ActiveCashierSession = {
         ...DEFAULT_CASHIER_SESSION,
@@ -1931,6 +1952,54 @@ export default function App() {
     });
   };
 
+  const handleRefreshCatalog = useCallback(async () => {
+    const user = auth.currentUser;
+    if (!user || isSwitchingAccountRef.current) return;
+
+    if (hasActiveTransactionRef.current) {
+      pendingCatalogRefreshRef.current = true;
+      setPendingCatalogRefresh(true);
+      setCatalogRefreshStatus({
+        type: 'info',
+        text: 'Keranjang kasir masih berisi. Penyegaran katalog ditunda sampai transaksi selesai.',
+      });
+      return;
+    }
+
+    pendingCatalogRefreshRef.current = false;
+    setPendingCatalogRefresh(false);
+    setIsRefreshingCatalog(true);
+    setCatalogRefreshStatus(null);
+
+    try {
+      const result = await refreshCatalogFromCloud();
+      setLegacyProductsCount(0);
+      setHasPendingCloud(hasPendingCloudChanges(user.uid));
+      setDataRefreshNonce((prev) => prev + 1);
+      if (!hasActiveTransactionRef.current) {
+        setCloudSyncRevision((prev) => prev + 1);
+      }
+      setCatalogRefreshStatus({
+        type: 'ok',
+        text: `Katalog disegarkan: ${result.beforeCount} → ${result.afterCount} produk.`,
+      });
+      setTodayFirestoreReads(getTodayEstimatedFirestoreReads(user.uid).reads);
+      void refreshCounts();
+    } catch (error) {
+      setHasPendingCloud(hasPendingCloudChanges(user.uid));
+      const msg =
+        error instanceof Error && error.message
+          ? error.message
+          : getUserFriendlyErrorMessage(error);
+      setCatalogRefreshStatus({
+        type: 'error',
+        text: msg || 'Gagal menyegarkan katalog produk.',
+      });
+    } finally {
+      setIsRefreshingCatalog(false);
+    }
+  }, [refreshCounts]);
+
   const handleTransactionStateChange = useCallback(
     (active: boolean) => {
       hasActiveTransactionRef.current = active;
@@ -1939,9 +2008,15 @@ export default function App() {
         const msg = pendingStaffEvictionRef.current;
         pendingStaffEvictionRef.current = null;
         evictStaffToLogin(msg);
+        return;
+      }
+      if (!active && pendingCatalogRefreshRef.current) {
+        pendingCatalogRefreshRef.current = false;
+        setPendingCatalogRefresh(false);
+        void handleRefreshCatalog();
       }
     },
-    [evictStaffToLogin],
+    [evictStaffToLogin, handleRefreshCatalog],
   );
 
   const handleCartSummaryChange = useCallback(
@@ -3207,6 +3282,12 @@ export default function App() {
                   onDeltaSyncNow={() =>
                     void runDeltaSync(true, {forceProfileAndStaffCheck: true, isManual: true})
                   }
+                  onRefreshCatalog={() => void handleRefreshCatalog()}
+                  isRefreshingCatalog={isRefreshingCatalog}
+                  pendingCatalogRefresh={pendingCatalogRefresh}
+                  catalogRefreshStatus={catalogRefreshStatus}
+                  legacyProductsCount={legacyProductsCount}
+                  hasActiveTransaction={hasActiveTransaction}
                   onOpenAdmin={navigateToAdmin}
                   openLicenseNonce={openLicenseNonce}
                   onConsumeLicenseNonce={() => setOpenLicenseNonce(0)}

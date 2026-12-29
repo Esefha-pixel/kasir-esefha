@@ -85,6 +85,7 @@ export interface ProductItem {
   stokMinimum?: number | null;
   createdAt: number;
   updatedAt: number;
+  cloudSeenAt?: number;
 }
 
 export type ProductInput = {
@@ -949,6 +950,9 @@ export async function saveProduct(input: ProductInput): Promise<ProductItem> {
             : null,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
+      ...(typeof existing?.cloudSeenAt === 'number' && existing.cloudSeenAt > 0
+        ? {cloudSeenAt: existing.cloudSeenAt}
+        : {}),
     };
     demoMemoryDb.products.set(record.id, record);
     emitLocalChange({type: 'product_upsert', product: record, previousProduct: existing});
@@ -994,6 +998,9 @@ export async function saveProduct(input: ProductInput): Promise<ProductItem> {
               : null,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
+        ...(typeof existing?.cloudSeenAt === 'number' && existing.cloudSeenAt > 0
+          ? {cloudSeenAt: existing.cloudSeenAt}
+          : {}),
       };
 
       const putReq = store.put(record);
@@ -1054,6 +1061,121 @@ export async function deleteProduct(id: string): Promise<void> {
     };
     req.onerror = () => reject(req.error ?? new Error('Gagal menghapus produk'));
     tx.oncomplete = () => db.close();
+  });
+}
+
+export async function markLocalProductsCloudSeen(
+  productIds: string[],
+  seenAt: number = Date.now(),
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(productIds.filter((id) => Boolean(id))));
+  if (uniqueIds.length === 0) return;
+
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    for (const id of uniqueIds) {
+      const existing = demoMemoryDb.products.get(id);
+      if (existing) {
+        demoMemoryDb.products.set(id, {...existing, cloudSeenAt: seenAt});
+      }
+    }
+    return;
+  }
+
+  const db = await openDatabase();
+  return await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_PRODUCTS, 'readwrite');
+    const store = tx.objectStore(STORE_PRODUCTS);
+
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal memperbarui penanda sinkronisasi produk'));
+    tx.onabort = () => reject(new Error('Pembaruan penanda sinkronisasi produk dibatalkan'));
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+
+    for (const id of uniqueIds) {
+      const getReq = store.get(id);
+      getReq.onsuccess = () => {
+        const existing = getReq.result as ProductItem | undefined;
+        if (!existing) return;
+        store.put({...existing, cloudSeenAt: seenAt});
+      };
+    }
+  });
+}
+
+export async function deleteLocalProductsByIds(productIds: string[]): Promise<number> {
+  const uniqueIds = Array.from(new Set(productIds.filter((id) => Boolean(id))));
+  if (uniqueIds.length === 0) return 0;
+
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    let deleted = 0;
+    for (const id of uniqueIds) {
+      if (demoMemoryDb.products.delete(id)) deleted += 1;
+    }
+    return deleted;
+  }
+
+  const db = await openDatabase();
+  return await new Promise<number>((resolve, reject) => {
+    const tx = db.transaction(STORE_PRODUCTS, 'readwrite');
+    const store = tx.objectStore(STORE_PRODUCTS);
+    let deleted = 0;
+
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal menghapus produk lokal'));
+    tx.onabort = () => reject(new Error('Penghapusan produk lokal dibatalkan'));
+    tx.oncomplete = () => {
+      db.close();
+      resolve(deleted);
+    };
+
+    for (const id of uniqueIds) {
+      const req = store.delete(id);
+      req.onsuccess = () => {
+        deleted += 1;
+      };
+    }
+  });
+}
+
+export async function replaceAllLocalProducts(
+  products: ProductItem[],
+): Promise<{beforeCount: number; afterCount: number}> {
+  if (isDemoStorageMode()) {
+    deleteLegacyDemoIndexedDb();
+    const beforeCount = demoMemoryDb.products.size;
+    demoMemoryDb.products.clear();
+    for (const product of products) {
+      demoMemoryDb.products.set(product.id, product);
+    }
+    return {beforeCount, afterCount: demoMemoryDb.products.size};
+  }
+
+  const db = await openDatabase();
+  return await new Promise<{beforeCount: number; afterCount: number}>((resolve, reject) => {
+    const tx = db.transaction(STORE_PRODUCTS, 'readwrite');
+    const store = tx.objectStore(STORE_PRODUCTS);
+    let beforeCount = 0;
+
+    tx.onerror = () => reject(tx.error ?? new Error('Gagal mengganti katalog produk lokal'));
+    tx.onabort = () => reject(new Error('Penggantian katalog produk lokal dibatalkan'));
+    tx.oncomplete = () => {
+      db.close();
+      resolve({beforeCount, afterCount: products.length});
+    };
+
+    const countReq = store.count();
+    countReq.onsuccess = () => {
+      beforeCount = typeof countReq.result === 'number' ? countReq.result : 0;
+      const clearReq = store.clear();
+      clearReq.onsuccess = () => {
+        for (const product of products) {
+          store.put(product);
+        }
+      };
+    };
   });
 }
 
