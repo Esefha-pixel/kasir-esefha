@@ -101,7 +101,7 @@ export const PwaLandingGate: React.FC<PwaLandingGateProps> = ({
   const [showOwnerLogin, setShowOwnerLogin] = useState(Boolean(accessNotice));
   const [isLegalAgreed, setIsLegalAgreed] = useState(false);
   const [detailPaket, setDetailPaket] = useState<'gratis' | 'dasar' | 'tahunan' | null>(null);
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>('tahunan');
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('bulanan');
 
   const shareUrl = useMemo(() => {
     if (typeof window === 'undefined') return 'https://mejanota.web.id';

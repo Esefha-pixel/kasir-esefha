@@ -200,7 +200,7 @@ export function buildWhatsAppOrderUrl(
   paket: 'dasar' | 'tahunan',
   namaUsaha: string,
   uid: string | null | undefined,
-  siklus: BillingCycle = 'tahunan',
+  siklus: BillingCycle = 'bulanan',
 ): string {
   const digits = NOMOR_WHATSAPP.replace(/\D/g, '');
   const cleanStoreName = namaUsaha.trim() || 'MejaNota';

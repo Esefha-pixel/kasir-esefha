@@ -67,7 +67,7 @@ export const LicensePage: React.FC<LicensePageProps> = ({
   const isRegularActive = !isDeveloper && trialStatus.isRegularActive;
   const isBusinessExpired = !isDeveloper && trialStatus.expiredFromTier === 'bisnis';
   const isRegularExpired = !isDeveloper && trialStatus.expiredFromTier === 'reguler';
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>('tahunan');
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('bulanan');
   const kodeAkun = getKodeAkun(userUid);
 
   const waUrlDasar = buildWhatsAppOrderUrl('dasar', namaUsaha, userUid, billingCycle);
