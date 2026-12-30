@@ -309,7 +309,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
                 {isFreeTier && (
                   <p className="mt-1.5 text-xs text-muted leading-relaxed">
-                    Catatan: pada Akun Gratis, struk tetap menampilkan watermark &ldquo;Dicetak dengan MejaNota&rdquo;. Upgrade ke Akun Reguler/Bisnis untuk menghapus watermark dan menampilkan logo sendiri di struk.
+                    Catatan: pada Akun Gratis, struk tetap menampilkan watermark &ldquo;disupport oleh mejanota.web.id&rdquo;. Upgrade ke Akun Reguler/Bisnis untuk menghapus watermark dan menampilkan logo sendiri di struk.
                   </p>
                 )}
                 {logoError && (

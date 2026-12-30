@@ -80,7 +80,7 @@ export const PAKET_GRATIS: PaketGratisConfig = {
     'Cetak struk thermal 58/80 mm & bagikan nota via WhatsApp',
     'Backup & pulihkan manual lokal di perangkat',
     'Tanpa biaya bulanan/tahunan (selama aplikasi tersedia)',
-    'Struk menampilkan watermark "Dicetak dengan MejaNota"',
+    'Struk menampilkan watermark "disupport oleh mejanota.web.id"',
   ],
   catatanDetail:
     'Akun Gratis benar-benar Rp0 tanpa biaya bulanan maupun tahunan, aktif selama aplikasi PWA MejaNota tersedia. Seluruh data tersimpan mandiri di perangkat HP/Tablet Anda sehingga transaksi harian tidak terganggu saat koneksi internet terputus, tanpa biaya bulanan, dan tetap menerima pembaruan aplikasi.',

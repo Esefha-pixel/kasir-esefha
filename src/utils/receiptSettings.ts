@@ -6,7 +6,7 @@ export type ReceiptFontSize = 'normal' | 'besar';
 
 export const MAX_RECEIPT_FOOTER_LENGTH = 120;
 export const RECEIPT_CASHIER_LABEL = 'Petugas Kasir';
-export const FREE_WATERMARK_TEXT = 'Dicetak dengan MejaNota';
+export const FREE_WATERMARK_TEXT = 'disupport oleh mejanota.web.id';
 
 let runtimeWatermarkLocked = true;
 

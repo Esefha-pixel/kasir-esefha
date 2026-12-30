@@ -14,6 +14,27 @@ export default defineConfig(({command}) => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'mock-pwa-register-in-dev',
+        apply: 'serve',
+        resolveId(id) {
+          if (id === 'virtual:pwa-register') {
+            return '\0virtual:pwa-register';
+          }
+        },
+        load(id) {
+          if (id === '\0virtual:pwa-register') {
+            return `
+              export function registerSW(options) {
+                if (options && typeof options.onRegisteredSW === 'function') {
+                  // No-op registration stub in dev mode
+                }
+                return async function updateSW() {};
+              }
+            `;
+          }
+        },
+      },
       ...(command === 'build'
         ? [
             VitePWA({

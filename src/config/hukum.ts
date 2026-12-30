@@ -99,7 +99,7 @@ export const KETENTUAN_LAYANAN: LegalDocumentConfig = {
       judul: '2. Akun Gratis (Lokal 1 HP/Tablet)',
       isi: [
         'Setiap pengguna yang masuk dengan akun Google langsung mendapatkan Akun Gratis tanpa biaya bulanan maupun tahunan selama aplikasi PWA MejaNota tersedia.',
-        'Akun Gratis hanya dapat diakses melalui aplikasi PWA di HP atau Tablet dengan penyimpanan lokal mandiri, tanpa sinkronisasi cloud, tanpa akun staff, dan menampilkan watermark "Dicetak dengan MejaNota" pada struk.',
+        'Akun Gratis hanya dapat diakses melalui aplikasi PWA di HP atau Tablet dengan penyimpanan lokal mandiri, tanpa sinkronisasi cloud, tanpa akun staff, dan menampilkan watermark "disupport oleh mejanota.web.id" pada struk.',
       ],
     },
     {
