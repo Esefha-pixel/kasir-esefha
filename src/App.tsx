@@ -91,6 +91,7 @@ import {
   syncDeltaWithCloud,
   syncOwnerSecurityWithCloud,
   transferRegularDeviceBinding,
+  type OwnerSecuritySyncResult,
   type RegularDeviceSlot,
   type TrialStatusInfo,
 } from './db/firebaseSync';
@@ -132,6 +133,7 @@ import {
 } from './firebase';
 import {
   isCashierDeviceModeEnabled,
+  isOwnerSecurityDirty,
   setCashierDeviceMode,
 } from './utils/ownerSecurity';
 import {useOnlineStatus} from './hooks/useOnlineStatus';
@@ -373,6 +375,19 @@ export default function App() {
     type: 'ok' | 'error' | 'info';
     text: string;
   } | null>(null);
+  const [refreshCatalogConfirm, setRefreshCatalogConfirm] = useState<{
+    localCount: number;
+    cloudCount: number;
+    step: 'summary' | 'confirm_empty_cloud';
+    resolve: (confirmed: boolean) => void;
+  } | null>(null);
+  const refreshCatalogConfirmRef = useRef<{
+    localCount: number;
+    cloudCount: number;
+    step: 'summary' | 'confirm_empty_cloud';
+    resolve: (confirmed: boolean) => void;
+  } | null>(null);
+  const [cloudProductLimitWarning, setCloudProductLimitWarning] = useState<string | null>(null);
   const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(() => getLastCloudSyncAt());
   const [lastDeltaSyncAt, setLastDeltaSyncAt] = useState<number | null>(() => getLastDeltaSyncAt());
   const [todayFirestoreReads, setTodayFirestoreReads] = useState<number>(
@@ -384,7 +399,7 @@ export default function App() {
   const [dataRefreshNonce, setDataRefreshNonce] = useState(0);
   const [ownerSecurityRevision, setOwnerSecurityRevision] = useState(0);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<{
-    type: 'ok' | 'error';
+    type: 'ok' | 'warn' | 'error';
     text: string;
   } | null>(null);
   const [browserAccessNotice, setBrowserAccessNotice] = useState<string | null>(null);
@@ -599,7 +614,7 @@ export default function App() {
         return;
       }
       const guestBranding: CachedLoginBranding = {
-        namaUsaha: settings.namaUsaha || 'MejaNota',
+        namaUsaha: (settings.namaUsaha || '').trim() || 'MejaNota',
         logoDataUrl: null,
         loginBgDataUrl: null,
         headerBannerDataUrl: null,
@@ -607,6 +622,17 @@ export default function App() {
         ownerUid: null,
         kodeAkun: '',
       };
+      if (
+        cachedBranding.namaUsaha === guestBranding.namaUsaha &&
+        cachedBranding.logoDataUrl === guestBranding.logoDataUrl &&
+        cachedBranding.loginBgDataUrl === guestBranding.loginBgDataUrl &&
+        cachedBranding.headerBannerDataUrl === guestBranding.headerBannerDataUrl &&
+        cachedBranding.accountTier === guestBranding.accountTier &&
+        cachedBranding.ownerUid === guestBranding.ownerUid &&
+        cachedBranding.kodeAkun === guestBranding.kodeAkun
+      ) {
+        return;
+      }
       saveCachedLoginBranding(guestBranding);
       setCachedBranding(guestBranding);
       return;
@@ -648,7 +674,7 @@ export default function App() {
       : null;
 
     const nextBranding: CachedLoginBranding = {
-      namaUsaha: settings.namaUsaha || 'MejaNota',
+      namaUsaha: (settings.namaUsaha || '').trim() || 'MejaNota',
       logoDataUrl: nextLogo,
       loginBgDataUrl: nextBg,
       headerBannerDataUrl: null,
@@ -661,6 +687,7 @@ export default function App() {
       cachedBranding.namaUsaha === nextBranding.namaUsaha &&
       cachedBranding.logoDataUrl === nextBranding.logoDataUrl &&
       cachedBranding.loginBgDataUrl === nextBranding.loginBgDataUrl &&
+      cachedBranding.headerBannerDataUrl === nextBranding.headerBannerDataUrl &&
       cachedBranding.accountTier === nextBranding.accountTier &&
       cachedBranding.ownerUid === nextBranding.ownerUid &&
       cachedBranding.kodeAkun === nextBranding.kodeAkun
@@ -1006,7 +1033,15 @@ export default function App() {
           } catch {
             setStaffList(loadCachedStaffList(user.uid));
           }
-          if (showFeedback) {
+          const productsReadIncomplete = Boolean(summary.productsReadIncomplete);
+          const incompleteWarningText =
+            'Peringatan: pembacaan produk dari cloud mencapai batas halaman maksimum sehingga hasilnya mungkin tidak lengkap. Produk lokal tidak dihapus otomatis berdasarkan hasil ini.';
+          if (productsReadIncomplete) {
+            setCloudProductLimitWarning(incompleteWarningText);
+          } else {
+            setCloudProductLimitWarning(null);
+          }
+          if (showFeedback || productsReadIncomplete) {
             const partialCount = summary.partialIssuesCount ?? 0;
             const deletedSuffix =
               deletedLocalProducts > 0 ? `, ${deletedLocalProducts} produk lama dihapus` : '';
@@ -1014,7 +1049,12 @@ export default function App() {
               untrackedLegacyProducts > 0
                 ? ` Ada ${untrackedLegacyProducts} produk lama tanpa penanda cloud (tidak dihapus otomatis). Tekan "Segarkan Katalog" untuk menyamakan daftar produk.`
                 : '';
-            if (partialCount > 0) {
+            if (productsReadIncomplete) {
+              setCloudSyncStatus({
+                type: 'warn',
+                text: incompleteWarningText,
+              });
+            } else if (partialCount > 0) {
               setCloudSyncStatus({
                 type: 'error',
                 text: `Sinkronisasi selesai sebagian (${summary.uploadedProducts + summary.downloadedProducts} produk${deletedSuffix}, ${summary.uploadedTransactions + summary.downloadedTransactions} transaksi). Ada ${partialCount} data belum terkirim, silakan periksa di atas.${legacySuffix}`,
@@ -1028,7 +1068,7 @@ export default function App() {
           }
         } else {
           hasRunInitialSyncForUidRef.current = user.uid;
-          setHasPendingCloud(false);
+          setHasPendingCloud(hasPendingCloudChanges(user.uid));
           if (showFeedback) {
             setCloudSyncStatus({
               type: 'ok',
@@ -1095,6 +1135,7 @@ export default function App() {
       isSyncingDeltaRef.current = true;
       setIsSyncingDelta(true);
       if (showFeedback) setCloudSyncStatus(null);
+      const wasOwnerSecurityDirty = isOwnerSecurityDirty(user.uid);
       try {
         const summary = await syncDeltaWithCloud({
           forceProfileAndStaffCheck: Boolean(options?.forceProfileAndStaffCheck || showFeedback),
@@ -1105,6 +1146,9 @@ export default function App() {
           setLastDeltaSyncAt(summary.syncedAt);
         }
         setHasPendingCloud(hasPendingCloudChanges(user.uid));
+        if (wasOwnerSecurityDirty && !isOwnerSecurityDirty(user.uid)) {
+          setOwnerSecurityRevision((prev) => prev + 1);
+        }
 
         if (summary.updatedSettings) {
           setSettings(summary.updatedSettings);
@@ -1216,26 +1260,24 @@ export default function App() {
     }
   }, [runCloudSync]);
 
-  const handleSyncOwnerSecurity = useCallback(async (): Promise<{
-    synced: boolean;
-    cloudHasPin?: boolean;
-    cloudHasRecovery?: boolean;
-    error?: string;
-  }> => {
+  const handleSyncOwnerSecurity = useCallback(async (): Promise<OwnerSecuritySyncResult> => {
     const user = auth.currentUser;
     if (!user || !user.emailVerified) {
-      return {synced: false};
+      return {
+        synced: false,
+        downloadedPin: false,
+        downloadedRecovery: false,
+        uploaded: false,
+        reason: 'unauthenticated',
+      };
     }
     const res = await syncOwnerSecurityWithCloud(user.uid);
-    if (res.downloadedPin || res.downloadedRecovery) {
+    setTrialStatus(getTrialStatus());
+    setHasPendingCloud(hasPendingCloudChanges(user.uid));
+    if (res.downloadedPin || res.downloadedRecovery || res.uploaded) {
       setOwnerSecurityRevision((prev) => prev + 1);
     }
-    return {
-      synced: res.synced,
-      cloudHasPin: res.cloudHasPin,
-      cloudHasRecovery: res.cloudHasRecovery,
-      error: res.error,
-    };
+    return res;
   }, []);
 
   const handleTransferRegularDevice = useCallback(
@@ -1619,10 +1661,14 @@ export default function App() {
 
     if (trialStatus.hasCloudAccess && hasPendingCloud) {
       const currentUid = firebaseUser.uid;
+      const wasOwnerSecurityDirty = isOwnerSecurityDirty(currentUid);
       isFlushingLocalChangeRef.current = true;
       void flushPendingCloudChanges()
         .then(() => {
           setHasPendingCloud(hasPendingCloudChanges(currentUid));
+          if (wasOwnerSecurityDirty && !isOwnerSecurityDirty(currentUid)) {
+            setOwnerSecurityRevision((prev) => prev + 1);
+          }
         })
         .catch(() => {
           setHasPendingCloud(hasPendingCloudChanges(currentUid));
@@ -1981,6 +2027,32 @@ export default function App() {
     });
   };
 
+  const resolveRefreshCatalogConfirm = useCallback((confirmed: boolean) => {
+    const current = refreshCatalogConfirmRef.current;
+    refreshCatalogConfirmRef.current = null;
+    setRefreshCatalogConfirm(null);
+    current?.resolve(confirmed);
+  }, []);
+
+  const handleProceedRefreshCatalogConfirm = useCallback(() => {
+    const current = refreshCatalogConfirmRef.current;
+    if (!current) return;
+    if (
+      current.step === 'summary' &&
+      current.cloudCount === 0 &&
+      current.localCount > 0
+    ) {
+      const nextStepState = {
+        ...current,
+        step: 'confirm_empty_cloud' as const,
+      };
+      refreshCatalogConfirmRef.current = nextStepState;
+      setRefreshCatalogConfirm(nextStepState);
+      return;
+    }
+    resolveRefreshCatalogConfirm(true);
+  }, [resolveRefreshCatalogConfirm]);
+
   const handleRefreshCatalog = useCallback(async () => {
     const user = auth.currentUser;
     if (!user || isSwitchingAccountRef.current) return;
@@ -2001,7 +2073,40 @@ export default function App() {
     setCatalogRefreshStatus(null);
 
     try {
-      const result = await refreshCatalogFromCloud();
+      const result = await refreshCatalogFromCloud({
+        confirmReplace: ({localCount, cloudCount}) =>
+          new Promise<boolean>((resolve) => {
+            const nextState = {
+              localCount,
+              cloudCount,
+              step: 'summary' as const,
+              resolve,
+            };
+            refreshCatalogConfirmRef.current = nextState;
+            setRefreshCatalogConfirm(nextState);
+          }),
+      });
+      if (result.incompleteCloudRead) {
+        const warningText =
+          result.warningMessage ||
+          'Peringatan: pembacaan produk dari cloud mencapai batas halaman maksimum sehingga hasilnya mungkin tidak lengkap. Katalog lokal tidak diubah dan tidak ada produk lokal yang dihapus.';
+        setCloudProductLimitWarning(warningText);
+        setCatalogRefreshStatus({
+          type: 'info',
+          text: warningText,
+        });
+        setTodayFirestoreReads(getTodayEstimatedFirestoreReads(user.uid).reads);
+        return;
+      }
+      if (result.cancelled) {
+        setCatalogRefreshStatus({
+          type: 'info',
+          text: 'Penyegaran katalog dibatalkan. Katalog produk lokal tidak diubah.',
+        });
+        setTodayFirestoreReads(getTodayEstimatedFirestoreReads(user.uid).reads);
+        return;
+      }
+      setCloudProductLimitWarning(null);
       setLegacyProductsCount(0);
       setHasPendingCloud(hasPendingCloudChanges(user.uid));
       setDataRefreshNonce((prev) => prev + 1);
@@ -2112,6 +2217,8 @@ export default function App() {
   };
 
   const performGoogleSignOut = async () => {
+    resolveRefreshCatalogConfirm(false);
+    setCloudProductLimitWarning(null);
     setCloudSyncStatus(null);
     setBrowserAccessNotice(null);
     setShowSignOutPendingModal(false);
@@ -2202,17 +2309,28 @@ export default function App() {
 
   const handleContinueAsOwner = () => {
     if (deviceConflict) return;
+    const ownerUidValue = firebaseUser?.uid ?? null;
     const nextCashier: ActiveCashierSession = {
       role: 'owner',
       staffId: null,
       staffName: 'Owner',
       username: null,
-      ownerUid: firebaseUser?.uid ?? null,
+      ownerUid: ownerUidValue,
     };
     setActiveCashier(nextCashier);
     saveActiveCashierSession(nextCashier);
+    setHasPendingCloud(hasPendingCloudChanges(ownerUidValue));
     setSessionEnteredPersisted(true);
     setActiveTab('beranda');
+    if (
+      ownerUidValue &&
+      firebaseUser?.emailVerified &&
+      navigator.onLine &&
+      (trialStatus.hasCloudAccess || isAdminUser) &&
+      isOwnerSecurityDirty(ownerUidValue)
+    ) {
+      void handleSyncOwnerSecurity();
+    }
   };
 
   const handleStaffAuthenticated = (session: ActiveCashierSession) => {
@@ -2468,6 +2586,7 @@ export default function App() {
     demoModal.isOpen ||
     migrateModal.isOpen ||
     showSignOutPendingModal ||
+    Boolean(refreshCatalogConfirm) ||
     hasDomOverlayOpen;
   const isFloatingKasirVisible =
     isLoaded &&
@@ -2580,6 +2699,7 @@ export default function App() {
           ownerEmail={firebaseUser?.email ?? null}
           isCashierDeviceMode={isCashierDeviceMode}
           isCloudSyncEnabled={trialStatus.hasCloudAccess || isAdminUser}
+          isSubscriptionInactive={Boolean(trialStatus.expiredFromTier)}
           securityRevision={ownerSecurityRevision}
           onSyncOwnerSecurity={handleSyncOwnerSecurity}
           onReauthenticateOwner={reauthenticateOwnerWithGooglePassword}
@@ -3098,6 +3218,26 @@ export default function App() {
           </div>
         )}
 
+        {cloudProductLimitWarning && (
+          <div
+            role="alert"
+            className="rounded-2xl bg-warn-bg border border-warn-line text-warn-fg px-4 py-3 text-xs sm:text-sm font-semibold flex items-start justify-between gap-3"
+          >
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 mt-0.5" aria-hidden="true" />
+              <span className="leading-snug">{cloudProductLimitWarning}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCloudProductLimitWarning(null)}
+              aria-label="Tutup peringatan"
+              className="min-h-[36px] min-w-[36px] -mr-1 -my-1 rounded-xl flex items-center justify-center text-warn-fg/80 hover:text-warn-fg hover:bg-black/5 transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {!isLoaded ? (
           <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
             <BrandLogo
@@ -3439,6 +3579,103 @@ export default function App() {
             Batal
           </button>
         </div>
+      </CompactDialog>
+
+      <CompactDialog
+        isOpen={Boolean(refreshCatalogConfirm)}
+        onClose={() => resolveRefreshCatalogConfirm(false)}
+        labelledBy="refresh-catalog-confirm-title"
+        iconTone={refreshCatalogConfirm?.step === 'confirm_empty_cloud' ? 'danger' : 'warn'}
+        icon={<AlertTriangle className="w-5 h-5" />}
+        title={
+          refreshCatalogConfirm?.step === 'confirm_empty_cloud'
+            ? 'Hapus Semua Produk Lokal?'
+            : 'Konfirmasi Segarkan Katalog'
+        }
+        subtitle={
+          refreshCatalogConfirm?.step === 'confirm_empty_cloud'
+            ? 'Konfirmasi tambahan karena katalog di cloud kosong'
+            : 'Periksa jumlah produk sebelum mengganti katalog lokal'
+        }
+      >
+        {refreshCatalogConfirm && refreshCatalogConfirm.step === 'summary' && (
+          <>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-xl bg-surface-subtle p-3 border border-line/60">
+                <p className="text-xs text-muted">Produk lokal sekarang</p>
+                <p className="text-lg font-extrabold text-ink font-kasir-num mt-0.5">
+                  {refreshCatalogConfirm.localCount.toLocaleString('id-ID')}
+                </p>
+              </div>
+              <div className="rounded-xl bg-surface-subtle p-3 border border-line/60">
+                <p className="text-xs text-muted">Produk di cloud</p>
+                <p className="text-lg font-extrabold text-ink font-kasir-num mt-0.5">
+                  {refreshCatalogConfirm.cloudCount.toLocaleString('id-ID')}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-sm text-muted leading-relaxed">
+              Katalog produk lokal di perangkat ini akan diganti agar sama dengan daftar produk di cloud. Transaksi, kasbon, supplier, riwayat stok, dan pengaturan tetap aman.
+            </p>
+
+            {refreshCatalogConfirm.cloudCount === 0 && refreshCatalogConfirm.localCount > 0 && (
+              <p className="rounded-xl bg-danger-bg border border-danger-line px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-danger-fg leading-snug">
+                Perhatian: jumlah produk di cloud saat ini 0, sedangkan perangkat ini memiliki{' '}
+                {refreshCatalogConfirm.localCount.toLocaleString('id-ID')} produk lokal.
+              </p>
+            )}
+
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={handleProceedRefreshCatalogConfirm}
+                className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+              >
+                {refreshCatalogConfirm.cloudCount === 0 && refreshCatalogConfirm.localCount > 0
+                  ? 'Lanjutkan'
+                  : 'Ganti Katalog Lokal'}
+              </button>
+              <button
+                type="button"
+                onClick={() => resolveRefreshCatalogConfirm(false)}
+                className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-ink text-sm font-semibold hover:bg-surface-subtle/80 transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+            </div>
+          </>
+        )}
+
+        {refreshCatalogConfirm && refreshCatalogConfirm.step === 'confirm_empty_cloud' && (
+          <>
+            <p className="text-sm text-ink font-semibold leading-relaxed">
+              Katalog di cloud kosong (0 produk), sedangkan di perangkat ini ada{' '}
+              {refreshCatalogConfirm.localCount.toLocaleString('id-ID')} produk lokal.
+            </p>
+            <p className="text-sm text-danger-fg font-semibold leading-relaxed">
+              Jika Anda melanjutkan, semua produk lokal akan dihapus.
+            </p>
+
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => resolveRefreshCatalogConfirm(false)}
+                className="w-full min-h-[46px] rounded-xl bg-accent text-accent-fg text-sm font-bold hover:bg-accent-hover transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleProceedRefreshCatalogConfirm}
+                className="w-full min-h-[44px] rounded-xl bg-surface-subtle text-danger-fg text-sm font-semibold hover:bg-danger-bg transition-colors cursor-pointer"
+              >
+                Ya, Hapus Semua Produk Lokal
+              </button>
+            </div>
+          </>
+        )}
       </CompactDialog>
 
       </div>

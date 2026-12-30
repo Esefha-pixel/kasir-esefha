@@ -7,6 +7,7 @@ import {
   getOwnerRecoveryLockoutStatus,
   hasOwnerPin,
   hasOwnerRecoveryKey,
+  isOwnerSecurityDirty,
   issueNewOwnerRecoveryKey,
   isValidNewOwnerPinFormat,
   saveOwnerPin,
@@ -35,6 +36,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
   const [pinConfigured, setPinConfigured] = useState(() => hasOwnerPin(ownerUid));
   const [needsPinUpgrade, setNeedsPinUpgrade] = useState(() => shouldUpgradeOwnerPin(ownerUid));
   const [recoveryConfigured, setRecoveryConfigured] = useState(() => hasOwnerRecoveryKey(ownerUid));
+  const [securityDirty, setSecurityDirty] = useState(() => isOwnerSecurityDirty(ownerUid));
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
@@ -60,6 +62,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
     setPinConfigured(hasOwnerPin(ownerUid));
     setNeedsPinUpgrade(shouldUpgradeOwnerPin(ownerUid));
     setRecoveryConfigured(hasOwnerRecoveryKey(ownerUid));
+    setSecurityDirty(isOwnerSecurityDirty(ownerUid));
     setLockoutSeconds(getOwnerPinLockoutStatus(ownerUid).remainingSeconds);
     setRecoveryLockoutSeconds(getOwnerRecoveryLockoutStatus(ownerUid).remainingSeconds);
   }, [ownerUid, securityRevision]);
@@ -72,6 +75,7 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
       setPinConfigured(hasOwnerPin(ownerUid));
       setNeedsPinUpgrade(shouldUpgradeOwnerPin(ownerUid));
       setRecoveryConfigured(hasOwnerRecoveryKey(ownerUid));
+      setSecurityDirty(isOwnerSecurityDirty(ownerUid));
     });
     return () => {
       active = false;
@@ -147,17 +151,18 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
       setConfirmPin('');
       setLockoutSeconds(0);
       setRecoveryLockoutSeconds(0);
-      let cloudNote = 'di perangkat ini.';
+      let cloudNote = 'di perangkat ini (belum tersinkron).';
       if (isCloudSyncEnabled && onSyncOwnerSecurity) {
         const syncRes = await onSyncOwnerSecurity();
         cloudNote = syncRes.synced
           ? 'dan disinkronkan ke cloud.'
-          : 'di perangkat ini (menunggu sinkron cloud).';
+          : 'di perangkat ini (belum tersinkron, menunggu akses cloud aktif).';
       }
+      setSecurityDirty(isOwnerSecurityDirty(ownerUid));
       setStatus({
         type: 'ok',
         text: newKey
-          ? `PIN Owner tersimpan ${cloudNote} Segera simpan Kode Pemulihan baru di tempat aman.`
+          ? `PIN Owner tersimpan ${cloudNote} Segera simpan Kode Pemulihan baru di luar perangkat kasir.`
           : `PIN Owner berhasil diperbarui ${cloudNote}`,
       });
     } catch (err) {
@@ -214,13 +219,14 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
       setRotatePinInput('');
       setShowRotatePrompt(false);
       setLockoutSeconds(0);
-      let cloudNote = 'Kode lama sudah tidak berlaku.';
+      let cloudNote = 'Kode lama sudah tidak berlaku (belum tersinkron ke cloud).';
       if (isCloudSyncEnabled && onSyncOwnerSecurity) {
         const syncRes = await onSyncOwnerSecurity();
         cloudNote = syncRes.synced
           ? 'Kode lama sudah tidak berlaku dan sudah disinkronkan ke cloud.'
-          : 'Kode lama sudah tidak berlaku (menunggu sinkron cloud).';
+          : 'Kode lama sudah tidak berlaku (belum tersinkron, menunggu akses cloud aktif).';
       }
+      setSecurityDirty(isOwnerSecurityDirty(ownerUid));
       setStatus({
         type: 'ok',
         text: `Kode Pemulihan baru berhasil dibuat. ${cloudNote}`,
@@ -412,11 +418,17 @@ export const OwnerSecuritySection: React.FC<OwnerSecuritySectionProps> = ({
               </div>
               <span
                 className={`text-xs font-semibold inline-flex items-center gap-1 ${
-                  pinConfigured ? 'text-ok-fg' : 'text-muted'
+                  pinConfigured ? (securityDirty ? 'text-warn-fg' : 'text-ok-fg') : 'text-muted'
                 }`}
               >
-                {pinConfigured && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-                {pinConfigured ? 'Aktif' : 'Belum diatur'}
+                {pinConfigured && !securityDirty && (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+                {pinConfigured
+                  ? securityDirty
+                    ? 'Aktif lokal (belum tersinkron)'
+                    : 'Aktif'
+                  : 'Belum diatur'}
               </span>
             </div>
 

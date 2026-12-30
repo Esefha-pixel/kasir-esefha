@@ -167,7 +167,7 @@ interface SettingsPageProps {
   lastDeltaSyncAt?: number | null;
   todayFirestoreReads?: number;
   hasPendingCloud?: boolean;
-  cloudSyncStatus?: {type: 'ok' | 'error'; text: string} | null;
+  cloudSyncStatus?: {type: 'ok' | 'warn' | 'error'; text: string} | null;
   onGoogleSignIn?: () => void;
   onGoogleSignOut?: () => void;
   onSyncCloudNow?: () => Promise<void> | void;
@@ -1701,7 +1701,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     {cloudSyncStatus && (
                       <p
                         className={`text-xs font-medium mt-1 ${
-                          cloudSyncStatus.type === 'error' ? 'text-danger-fg' : 'text-ok-fg'
+                          cloudSyncStatus.type === 'error'
+                            ? 'text-danger-fg'
+                            : cloudSyncStatus.type === 'warn'
+                              ? 'text-warn-fg'
+                              : 'text-ok-fg'
                         }`}
                       >
                         {cloudSyncStatus.text}
@@ -3250,7 +3254,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 className={`rounded-xl px-3.5 py-2.5 text-sm font-medium ${
                   cloudSyncStatus.type === 'ok'
                     ? 'bg-ok-bg text-ok-fg'
-                    : 'bg-danger-bg text-danger-fg'
+                    : cloudSyncStatus.type === 'warn'
+                      ? 'bg-warn-bg text-warn-fg'
+                      : 'bg-danger-bg text-danger-fg'
                 }`}
               >
                 {cloudSyncStatus.text}

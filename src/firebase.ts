@@ -289,7 +289,7 @@ export async function reauthenticateOwnerWithGooglePassword(
       };
     }
 
-    return {ok: true, verifiedAt: now};
+    return {ok: true, verifiedAt: Math.min(authTimeMs, now)};
   } catch (error) {
     const code =
       error && typeof error === 'object' && 'code' in error

@@ -65,6 +65,7 @@ import {
   deleteLocalProductsByIds,
   exportAllDataSnapshot,
   FREE_LOCAL_UID,
+  getDataCounts,
   hasCustomStoreProfileData,
   loadStoreSettings,
   markLocalProductsCloudSeen,
@@ -236,16 +237,29 @@ export interface CloudSyncSummary {
   downloadedProducts: number;
   deletedLocalProducts?: number;
   untrackedLegacyProducts?: number;
+  productsReadIncomplete?: boolean;
   uploadedTransactions: number;
   downloadedTransactions: number;
   updatedSettings: StoreSettings | null;
   partialIssuesCount?: number;
 }
 
+export interface RefreshCatalogConfirmContext {
+  localCount: number;
+  cloudCount: number;
+}
+
+export interface RefreshCatalogOptions {
+  confirmReplace?: (context: RefreshCatalogConfirmContext) => Promise<boolean>;
+}
+
 export interface RefreshCatalogSummary {
   beforeCount: number;
   afterCount: number;
   syncedAt: number;
+  cancelled?: boolean;
+  incompleteCloudRead?: boolean;
+  warningMessage?: string;
 }
 
 export interface DeltaSyncSummary {
@@ -1166,6 +1180,7 @@ function extractServerTimestampMs(raw: Record<string, unknown>, field: 'updatedA
 
 export function hasPendingCloudChanges(uidOverride?: string | null): boolean {
   const ob = readOutbox(uidOverride);
+  const targetUid = uidOverride ?? getActiveStorageUid();
   return (
     ob.settingsDirty ||
     ob.upsertProductIds.length > 0 ||
@@ -1179,7 +1194,8 @@ export function hasPendingCloudChanges(uidOverride?: string | null): boolean {
     Object.keys(ob.pendingProductStockDeltas).length > 0 ||
     Object.keys(ob.pendingProductPatches).length > 0 ||
     ob.pendingResetMode !== null ||
-    ob.pendingFullUpload
+    ob.pendingFullUpload ||
+    isOwnerSecurityDirty(targetUid)
   );
 }
 
@@ -2793,11 +2809,11 @@ async function listTransactionsDelta(
   return {map, maxServerUpdatedAtMs};
 }
 
-async function listUserSubcollection(
+async function listUserSubcollectionWithMeta(
   uid: string,
   subcollection: 'products' | 'transactions' | 'suppliers' | 'stock_movements' | 'kasbon',
   options?: {sinceField?: 'clientUpdatedAt' | 'clientCreatedAt'; sinceMs?: number; exclusive?: boolean; beforeMs?: number},
-): Promise<Map<string, Record<string, unknown>>> {
+): Promise<{map: Map<string, Record<string, unknown>>; reachedMaxPages: boolean}> {
   const path = `users/${uid}/${subcollection}`;
   const colRef = collection(db, 'users', uid, subcollection);
   const result = new Map<string, Record<string, unknown>>();
@@ -2805,6 +2821,7 @@ async function listUserSubcollection(
   let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
   const pageSize = 500;
   const maxPages = 20;
+  let reachedMaxPages = false;
 
   for (let page = 0; page < maxPages; page += 1) {
     let q: Query<DocumentData>;
@@ -2870,10 +2887,23 @@ async function listUserSubcollection(
     if (snap.docs.length < pageSize) {
       break;
     }
+    if (page === maxPages - 1) {
+      reachedMaxPages = true;
+      break;
+    }
     lastDoc = snap.docs[snap.docs.length - 1];
   }
 
-  return result;
+  return {map: result, reachedMaxPages};
+}
+
+async function listUserSubcollection(
+  uid: string,
+  subcollection: 'products' | 'transactions' | 'suppliers' | 'stock_movements' | 'kasbon',
+  options?: {sinceField?: 'clientUpdatedAt' | 'clientCreatedAt'; sinceMs?: number; exclusive?: boolean; beforeMs?: number},
+): Promise<Map<string, Record<string, unknown>>> {
+  const {map} = await listUserSubcollectionWithMeta(uid, subcollection, options);
+  return map;
 }
 
 async function deleteAllCloudDocsInCollection(
@@ -4197,7 +4227,10 @@ export async function syncAllWithCloud(options?: {
       throw error;
     }
 
-    const cloudProductMap = await listUserSubcollection(uid, 'products');
+    const {
+      map: cloudProductMap,
+      reachedMaxPages: productsReachedMaxPages,
+    } = await listUserSubcollectionWithMeta(uid, 'products');
     const cloudTxMap = includeOlderTx
       ? await listUserSubcollection(uid, 'transactions')
       : await listUserSubcollection(uid, 'transactions', {
@@ -4344,11 +4377,17 @@ export async function syncAllWithCloud(options?: {
         ) {
           // Produk pernah tercatat ada di cloud, kini tidak ada di cloud dan tidak di antrean:
           // berarti dihapus di perangkat lain -> hapus lokal, jangan diunggah ulang.
-          productsToDeleteLocally.push(localProduct.id);
+          // Pengaman: jika pembacaan produk dari cloud mencapai batas halaman maksimum,
+          // hasil mungkin tidak lengkap sehingga produk lokal tidak dihapus otomatis.
+          if (!productsReachedMaxPages) {
+            productsToDeleteLocally.push(localProduct.id);
+          }
         } else {
           // Produk lama tanpa penanda cloudSeenAt dan tidak ada di antrean:
           // jangan dihapus otomatis dan jangan diunggah ulang; tawarkan "Segarkan Katalog".
-          untrackedLegacyProductsCount += 1;
+          if (!productsReachedMaxPages) {
+            untrackedLegacyProductsCount += 1;
+          }
         }
       } else {
         const cloudUpdated =
@@ -4882,6 +4921,7 @@ export async function syncAllWithCloud(options?: {
       downloadedProducts: productsToDownload.length,
       deletedLocalProducts: productsToDeleteLocally.length,
       untrackedLegacyProducts: untrackedLegacyProductsCount,
+      productsReadIncomplete: productsReachedMaxPages,
       uploadedTransactions: uploadedTxCount,
       downloadedTransactions: txToDownload.length,
       updatedSettings: settingsToApplyLocally,
@@ -4898,7 +4938,9 @@ export async function syncAllWithCloud(options?: {
 
 let activeRefreshCatalogPromise: Promise<RefreshCatalogSummary> | null = null;
 
-export async function refreshCatalogFromCloud(): Promise<RefreshCatalogSummary> {
+export async function refreshCatalogFromCloud(
+  options?: RefreshCatalogOptions,
+): Promise<RefreshCatalogSummary> {
   if (activeRefreshCatalogPromise) return activeRefreshCatalogPromise;
 
   activeRefreshCatalogPromise = (async () => {
@@ -4942,7 +4984,24 @@ export async function refreshCatalogFromCloud(): Promise<RefreshCatalogSummary> 
     }
 
     const syncedAt = Date.now();
-    const cloudProductMap = await listUserSubcollection(uid, 'products');
+    const {
+      map: cloudProductMap,
+      reachedMaxPages: productsReachedMaxPages,
+    } = await listUserSubcollectionWithMeta(uid, 'products');
+    const localCounts = await getDataCounts();
+    const localCount = localCounts.productCount;
+
+    if (productsReachedMaxPages) {
+      return {
+        beforeCount: localCount,
+        afterCount: localCount,
+        syncedAt,
+        incompleteCloudRead: true,
+        warningMessage:
+          'Peringatan: pembacaan produk dari cloud mencapai batas halaman maksimum sehingga hasilnya mungkin tidak lengkap. Katalog lokal tidak diubah dan tidak ada produk lokal yang dihapus.',
+      };
+    }
+
     const parsedProducts: ProductItem[] = [];
     for (const cloudRaw of cloudProductMap.values()) {
       const parsed = parseCloudProduct(cloudRaw, syncedAt);
@@ -4958,6 +5017,27 @@ export async function refreshCatalogFromCloud(): Promise<RefreshCatalogSummary> 
     if (hasPendingCloudChanges(uid)) {
       throw new Error(
         'Terdeteksi perubahan lokal baru saat mengunduh katalog. Silakan tekan Segarkan Katalog lagi.',
+      );
+    }
+
+    if (options?.confirmReplace) {
+      const confirmed = await options.confirmReplace({
+        localCount,
+        cloudCount: parsedProducts.length,
+      });
+      if (!confirmed) {
+        return {
+          beforeCount: localCount,
+          afterCount: localCount,
+          syncedAt,
+          cancelled: true,
+        };
+      }
+    }
+
+    if (hasPendingCloudChanges(uid)) {
+      throw new Error(
+        'Terdeteksi perubahan lokal baru saat konfirmasi berlangsung. Silakan tekan Segarkan Katalog lagi.',
       );
     }
 
@@ -5289,6 +5369,13 @@ export async function checkIsAdmin(uid: string | null | undefined): Promise<bool
   }
 }
 
+export type OwnerSecuritySyncReason =
+  | 'ok'
+  | 'unauthenticated'
+  | 'offline'
+  | 'subscription_inactive'
+  | 'error';
+
 export interface OwnerSecuritySyncResult {
   synced: boolean;
   downloadedPin: boolean;
@@ -5296,6 +5383,8 @@ export interface OwnerSecuritySyncResult {
   uploaded: boolean;
   cloudHasPin?: boolean;
   cloudHasRecovery?: boolean;
+  reason?: OwnerSecuritySyncReason;
+  subscriptionInactive?: boolean;
   error?: string;
 }
 
@@ -5319,17 +5408,52 @@ export async function syncOwnerSecurityWithCloud(
 ): Promise<OwnerSecuritySyncResult> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified || user.uid !== ownerUid) {
-    return {synced: false, downloadedPin: false, downloadedRecovery: false, uploaded: false};
-  }
-  const status = getTrialStatus();
-  if (!status.hasCloudAccess) {
-    return {synced: false, downloadedPin: false, downloadedRecovery: false, uploaded: false};
+    return {
+      synced: false,
+      downloadedPin: false,
+      downloadedRecovery: false,
+      uploaded: false,
+      reason: 'unauthenticated',
+    };
   }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return {synced: false, downloadedPin: false, downloadedRecovery: false, uploaded: false};
+    return {
+      synced: false,
+      downloadedPin: false,
+      downloadedRecovery: false,
+      uploaded: false,
+      reason: 'offline',
+      error: 'Koneksi internet dibutuhkan.',
+    };
   }
 
-  const path = `users/${ownerUid}/owner_security/config`;
+  let status = getTrialStatus();
+  if (!status.hasCloudAccess) {
+    try {
+      status = await ensureUserRootDocument(user);
+    } catch (error) {
+      return {
+        synced: false,
+        downloadedPin: false,
+        downloadedRecovery: false,
+        uploaded: false,
+        reason: 'error',
+        error: error instanceof Error ? error.message : 'Gagal memeriksa status akun di cloud.',
+      };
+    }
+  }
+  if (!status.hasCloudAccess) {
+    return {
+      synced: false,
+      downloadedPin: false,
+      downloadedRecovery: false,
+      uploaded: false,
+      reason: 'subscription_inactive',
+      subscriptionInactive: true,
+      error: 'Langganan tidak aktif. Perpanjang atau hubungi admin.',
+    };
+  }
+
   const ref = doc(db, 'users', ownerUid, 'owner_security', 'config');
 
   let snap;
@@ -5338,13 +5462,27 @@ export async function syncOwnerSecurityWithCloud(
     recordEstimatedFirestoreReads(1, ownerUid);
   } catch (error) {
     if (isPermissionError(error)) {
-      handleFirestoreError(error, OperationType.GET, path);
+      try {
+        await ensureUserRootDocument(user);
+      } catch {
+        // ignore secondary check failure
+      }
+      return {
+        synced: false,
+        downloadedPin: false,
+        downloadedRecovery: false,
+        uploaded: false,
+        reason: 'subscription_inactive',
+        subscriptionInactive: true,
+        error: 'Langganan tidak aktif. Perpanjang atau hubungi admin.',
+      };
     }
     return {
       synced: false,
       downloadedPin: false,
       downloadedRecovery: false,
       uploaded: false,
+      reason: 'error',
       error: error instanceof Error ? error.message : 'Gagal membaca keamanan Owner dari cloud.',
     };
   }
@@ -5362,6 +5500,7 @@ export async function syncOwnerSecurityWithCloud(
         uploaded: false,
         cloudHasPin: false,
         cloudHasRecovery: false,
+        reason: 'ok',
       };
     }
     const payload = {
@@ -5388,16 +5527,31 @@ export async function syncOwnerSecurityWithCloud(
         uploaded: true,
         cloudHasPin: Boolean(localPin),
         cloudHasRecovery: Boolean(localRec),
+        reason: 'ok',
       };
     } catch (error) {
       if (isPermissionError(error)) {
-        handleFirestoreError(error, OperationType.CREATE, path);
+        try {
+          await ensureUserRootDocument(user);
+        } catch {
+          // ignore secondary check failure
+        }
+        return {
+          synced: false,
+          downloadedPin: false,
+          downloadedRecovery: false,
+          uploaded: false,
+          reason: 'subscription_inactive',
+          subscriptionInactive: true,
+          error: 'Langganan tidak aktif. Perpanjang atau hubungi admin.',
+        };
       }
       return {
         synced: false,
         downloadedPin: false,
         downloadedRecovery: false,
         uploaded: false,
+        reason: 'error',
         error: error instanceof Error ? error.message : 'Gagal menyimpan keamanan Owner ke cloud.',
       };
     }
@@ -5507,7 +5661,22 @@ export async function syncOwnerSecurityWithCloud(
       };
     } catch (error) {
       if (isPermissionError(error)) {
-        handleFirestoreError(error, OperationType.UPDATE, path);
+        try {
+          await ensureUserRootDocument(user);
+        } catch {
+          // ignore secondary check failure
+        }
+        return {
+          synced: false,
+          downloadedPin,
+          downloadedRecovery,
+          uploaded: false,
+          cloudHasPin,
+          cloudHasRecovery: cloudHasRec,
+          reason: 'subscription_inactive',
+          subscriptionInactive: true,
+          error: 'Langganan tidak aktif. Perpanjang atau hubungi admin.',
+        };
       }
       return {
         synced: false,
@@ -5516,6 +5685,7 @@ export async function syncOwnerSecurityWithCloud(
         uploaded: false,
         cloudHasPin,
         cloudHasRecovery: cloudHasRec,
+        reason: 'error',
         error: error instanceof Error ? error.message : 'Gagal menyinkronkan keamanan Owner ke cloud.',
       };
     }
@@ -5532,6 +5702,7 @@ export async function syncOwnerSecurityWithCloud(
     uploaded: false,
     cloudHasPin,
     cloudHasRecovery: cloudHasRec,
+    reason: 'ok',
   };
 }
 
