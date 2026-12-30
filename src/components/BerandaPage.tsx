@@ -350,7 +350,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                     />
                   ) : (
                     <img
-                      src="/logo-mejanota.png"
+                      src="/icons/icon-192x192.png"
                       alt="Logo MejaNota"
                       className="w-full h-full object-contain p-1 rounded-xl"
                     />

@@ -264,9 +264,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       />
                     ) : (
                       <img
-                        src="/logo-mejanota.png"
+                        src="/icons/icon-192x192.png"
                         alt="Logo MejaNota Default"
-                        className="w-full h-full object-contain p-2"
+                        className="w-full h-full object-contain p-1.5"
                       />
                     )}
                   </div>

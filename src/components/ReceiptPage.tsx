@@ -123,7 +123,7 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
   const displayWhatsapp =
     settings.whatsapp.trim() || (isSamplePreview ? '081234567890' : '');
 
-  const showLogoBlock = receiptSettings.showLogo && (Boolean(settings.logoDataUrl) || isSamplePreview);
+  const showLogoBlock = receiptSettings.showLogo;
   const hasHeader =
     showLogoBlock ||
     receiptSettings.showStoreName ||
@@ -159,21 +159,14 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
 
       {hasHeader && (
         <div className="text-center space-y-1">
-          {showLogoBlock &&
-            (settings.logoDataUrl ? (
-              <img
-                src={settings.logoDataUrl}
-                alt={displayName}
-                referrerPolicy="no-referrer"
-                className={`${logoSizeClass} object-contain mx-auto rounded-lg`}
-              />
-            ) : (
-              <img
-                src="/logo-mejanota.png"
-                alt={displayName}
-                className={`${logoSizeClass} object-contain mx-auto rounded-lg`}
-              />
-            ))}
+          {showLogoBlock && (
+            <img
+              src={settings.logoDataUrl || '/icons/icon-192x192.png'}
+              alt={displayName}
+              referrerPolicy="no-referrer"
+              className={`${logoSizeClass} object-contain mx-auto rounded-lg`}
+            />
+          )}
           {receiptSettings.showStoreName && (
             <p className={`font-bold text-slate-900 ${titleSizeClass}`}>{displayName}</p>
           )}
@@ -294,7 +287,7 @@ export const ReceiptPage: React.FC<ReceiptPageProps> = ({
   const printLogoSizeClass = receiptSettings.logoSize === 'kecil' ? 'w-9 h-9' : 'w-12 h-12';
 
   const hasPrintHeader =
-    (receiptSettings.showLogo && Boolean(settings.logoDataUrl)) ||
+    receiptSettings.showLogo ||
     receiptSettings.showStoreName ||
     (receiptSettings.showAddress && Boolean(settings.alamat.trim())) ||
     (receiptSettings.showWhatsapp && Boolean(settings.whatsapp.trim()));
@@ -328,7 +321,7 @@ export const ReceiptPage: React.FC<ReceiptPageProps> = ({
                 <div className="text-center mb-2">
                   {receiptSettings.showLogo && (
                     <img
-                      src={settings.logoDataUrl || '/logo-mejanota.png'}
+                      src={settings.logoDataUrl || '/icons/icon-192x192.png'}
                       alt={settings.namaUsaha || 'MejaNota'}
                       referrerPolicy="no-referrer"
                       className={`${printLogoSizeClass} object-contain mx-auto mb-1 grayscale`}
