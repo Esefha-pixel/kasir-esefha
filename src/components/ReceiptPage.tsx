@@ -143,6 +143,16 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
   const brandLabel = watermarkLocked ? FREE_WATERMARK_TEXT : 'by Esefha Labs';
   const hasFooter = Boolean(footerText) || showBrand;
 
+  const format = receiptSettings.receiptFormat ?? 'standar';
+  const isRingkas = format === 'ringkas';
+  const isProfesional = format === 'profesional';
+  const dividerClass = isProfesional
+    ? 'border-t-2 border-slate-900 my-2.5'
+    : isRingkas
+      ? 'border-t border-dashed border-slate-300 my-2'
+      : 'border-t border-dashed border-slate-300 my-3';
+  const itemSpaceClass = isRingkas ? 'space-y-1' : isProfesional ? 'space-y-1.5' : 'space-y-2';
+
   const logoSizeClass = receiptSettings.logoSize === 'kecil' ? 'w-10 h-10' : 'w-14 h-14';
   const bodySizeClass = isLargeFont ? 'text-[13px]' : 'text-[11px]';
   const titleSizeClass = isLargeFont ? 'text-base' : 'text-sm';
@@ -150,10 +160,18 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
 
   return (
     <div
-      className={`mx-auto w-full rounded-xl bg-white text-slate-900 border border-slate-200 p-4 font-mono leading-relaxed shadow-xs transition-[max-width] duration-150 ${
+      className={`mx-auto w-full rounded-xl bg-white text-slate-900 border ${
+        isProfesional ? 'border-2 border-slate-800 shadow-sm' : 'border-slate-200 shadow-xs'
+      } p-4 font-mono leading-relaxed transition-[max-width] duration-150 ${
         isWide ? 'max-w-[340px]' : 'max-w-[268px]'
       }`}
     >
+      {isProfesional && (
+        <div className="text-center font-bold text-[10px] tracking-widest text-slate-900 bg-slate-100 py-1 rounded mb-3 border border-slate-300">
+          *** NOTA RESMI TRANSAKSI ***
+        </div>
+      )}
+
       {hasHeader && (
         <div className="text-center space-y-1">
           {showLogoBlock &&
@@ -186,7 +204,7 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
         </div>
       )}
 
-      {hasHeader && <div className="border-t border-dashed border-slate-300 my-3" />}
+      {hasHeader && <div className={dividerClass} />}
 
       {hasMeta && (
         <>
@@ -203,11 +221,11 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
             {receiptSettings.showDate && <p>Waktu: {formatDateTimeId(transaction.createdAt)}</p>}
             {isCanceled && <p className="font-bold text-red-700 pt-0.5">STATUS: DIBATALKAN</p>}
           </div>
-          <div className="border-t border-dashed border-slate-300 my-3" />
+          <div className={dividerClass} />
         </>
       )}
 
-      <ul className={`space-y-2 ${bodySizeClass}`}>
+      <ul className={`${itemSpaceClass} ${bodySizeClass}`}>
         {transaction.items.map((item, idx) => (
           <li key={`${item.productId}-${idx}`}>
             <p className="font-semibold text-slate-900">{item.namaSaatDijual}</p>
@@ -223,7 +241,7 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
         ))}
       </ul>
 
-      <div className="border-t border-dashed border-slate-300 my-3" />
+      <div className={dividerClass} />
 
       <div className={`space-y-1 ${bodySizeClass} tabular-nums`}>
         <div className="flex justify-between text-slate-700">
@@ -252,7 +270,7 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
 
       {hasFooter && (
         <>
-          <div className="border-t border-dashed border-slate-300 my-3" />
+          <div className={dividerClass} />
           <div className={`text-center ${bodySizeClass} text-slate-600 space-y-0.5`}>
             {footerText && <p className="whitespace-pre-line break-words">{footerText}</p>}
             {showBrand && (
