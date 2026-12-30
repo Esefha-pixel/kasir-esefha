@@ -263,7 +263,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         className="w-full h-full object-contain p-1"
                       />
                     ) : (
-                      <Store className="w-6 h-6 text-accent" aria-hidden="true" />
+                      <img
+                        src="/logo-mejanota.png"
+                        alt="Logo MejaNota Default"
+                        className="w-full h-full object-contain p-2"
+                      />
                     )}
                   </div>
 

@@ -1889,7 +1889,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     className="w-full h-full object-contain p-0.5 rounded-2xl"
                   />
                 ) : (
-                  <Store className="w-8 h-8" style={getIconFgStyle('azure')} aria-hidden="true" />
+                  <img
+                    src="/logo-mejanota.png"
+                    alt="Logo MejaNota Default"
+                    className="w-full h-full object-contain p-1.5 rounded-2xl"
+                  />
                 )}
               </button>
 
@@ -2263,7 +2267,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             className="w-full h-full object-contain"
                           />
                         ) : (
-                          <Store className="w-6 h-6 text-accent" aria-hidden="true" />
+                          <img
+                            src="/logo-mejanota.png"
+                            alt="Logo MejaNota"
+                            className="w-full h-full object-contain p-1"
+                          />
                         )}
                       </div>
                     </div>

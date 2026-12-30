@@ -30,18 +30,25 @@ export async function requestPersistentStorage(): Promise<boolean> {
   }
 }
 
-export function isOnboardingDone(): boolean {
+export function isOnboardingDone(uid?: string | null): boolean {
   if (typeof window === 'undefined') return true;
   try {
+    if (uid && uid !== 'demo') {
+      const userKey = `${ONBOARDING_DONE_KEY}_${uid}`;
+      return window.localStorage.getItem(userKey) === '1';
+    }
     return window.localStorage.getItem(ONBOARDING_DONE_KEY) === '1';
   } catch {
     return false;
   }
 }
 
-export function markOnboardingDone(): void {
+export function markOnboardingDone(uid?: string | null): void {
   if (typeof window === 'undefined') return;
   try {
+    if (uid && uid !== 'demo') {
+      window.localStorage.setItem(`${ONBOARDING_DONE_KEY}_${uid}`, '1');
+    }
     window.localStorage.setItem(ONBOARDING_DONE_KEY, '1');
   } catch {
     // ignore storage errors

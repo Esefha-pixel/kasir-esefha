@@ -349,7 +349,11 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
                       className="w-full h-full object-contain rounded-xl"
                     />
                   ) : (
-                    <Store className="w-8 h-8" style={getIconFgStyle('azure')} aria-hidden="true" />
+                    <img
+                      src="/logo-mejanota.png"
+                      alt="Logo MejaNota"
+                      className="w-full h-full object-contain p-1 rounded-xl"
+                    />
                   )}
                 </div>
 

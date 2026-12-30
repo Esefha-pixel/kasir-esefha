@@ -111,6 +111,7 @@ import {
   FREE_LOCAL_UID,
   getDataCounts,
   getDemoMigrationSummary,
+  hasCustomStoreProfileData,
   isFreeLocalMode,
   loadStoreSettings,
   mergeDemoDataIntoCurrentDatabase,
@@ -822,10 +823,8 @@ export default function App() {
         setLoadedProfileUid(resolvedUid);
 
         if (
-          !isOnboardingDone() &&
-          !hasLoggedAccount &&
-          resolvedUid === 'demo' &&
-          loaded.updatedAt === 0 &&
+          !isOnboardingDone(resolvedUid) &&
+          !hasCustomStoreProfileData(loaded) &&
           counts.productCount === 0 &&
           counts.transactionCount === 0
         ) {
@@ -1351,6 +1350,21 @@ export default function App() {
         await runCloudSync(showFeedback);
       }
       void refreshCounts();
+
+      try {
+        const freshSettings = await loadStoreSettings();
+        const freshCounts = await getDataCounts();
+        if (
+          !isOnboardingDone(user.uid) &&
+          !hasCustomStoreProfileData(freshSettings) &&
+          freshCounts.productCount === 0 &&
+          freshCounts.transactionCount === 0
+        ) {
+          setShowOnboarding(true);
+        }
+      } catch {
+        // ignore onboarding check error
+      }
     },
     [
       refreshCounts,
@@ -1487,6 +1501,21 @@ export default function App() {
               return;
             }
             setTrialStatus(cachedTrial);
+          }
+
+          try {
+            const freshSettings = await loadStoreSettings();
+            const freshCounts = await getDataCounts();
+            if (
+              !isOnboardingDone(user.uid) &&
+              !hasCustomStoreProfileData(freshSettings) &&
+              freshCounts.productCount === 0 &&
+              freshCounts.transactionCount === 0
+            ) {
+              setShowOnboarding(true);
+            }
+          } catch {
+            // ignore onboarding check error
           }
         }
       } else {
@@ -2290,18 +2319,16 @@ export default function App() {
   }, [firebaseUser?.uid, cachedBranding.ownerUid]);
 
   const handleOnboardingSkip = () => {
-    if (!isDemoModeRef.current) {
-      markOnboardingDone();
-      void requestPersistentStorage();
-    }
+    const activeUid = firebaseUser?.uid || auth.currentUser?.uid || loadedProfileUidRef.current;
+    markOnboardingDone(activeUid);
+    void requestPersistentStorage();
     setShowOnboarding(false);
   };
 
   const handleOnboardingAddFirstProduct = () => {
-    if (!isDemoModeRef.current) {
-      markOnboardingDone();
-      void requestPersistentStorage();
-    }
+    const activeUid = firebaseUser?.uid || auth.currentUser?.uid || loadedProfileUidRef.current;
+    markOnboardingDone(activeUid);
+    void requestPersistentStorage();
     setShowOnboarding(false);
     setActiveTab('produk');
     setOpenAddProductNonce((prev) => prev + 1);
@@ -2736,7 +2763,11 @@ export default function App() {
                   className="w-full h-full object-contain"
                 />
               ) : (
-                <Store className="w-8 h-8" aria-hidden="true" />
+                <img
+                  src="/icons/icon-192x192.png"
+                  alt="Logo MejaNota"
+                  className="w-full h-full object-contain p-0.5"
+                />
               )}
             </div>
             <div className="min-w-0 flex-1">
@@ -3324,6 +3355,8 @@ export default function App() {
           isFreeTier={!trialStatus.hasCloudAccess && !isAdminUser}
           onSaveProfile={async (profile) => {
             await handleSaveProfile(profile);
+            const activeUid = firebaseUser?.uid || auth.currentUser?.uid || loadedProfileUidRef.current;
+            markOnboardingDone(activeUid);
           }}
           onSelectTheme={handleSelectTheme}
           onSkip={handleOnboardingSkip}

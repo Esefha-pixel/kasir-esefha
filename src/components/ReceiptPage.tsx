@@ -143,34 +143,19 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
   const brandLabel = watermarkLocked ? FREE_WATERMARK_TEXT : 'by Esefha Labs';
   const hasFooter = Boolean(footerText) || showBrand;
 
-  const format = receiptSettings.receiptFormat ?? 'standar';
-  const isRingkas = format === 'ringkas';
-  const isProfesional = format === 'profesional';
-  const dividerClass = isProfesional
-    ? 'border-t-2 border-slate-900 my-2.5'
-    : isRingkas
-      ? 'border-t border-dashed border-slate-300 my-2'
-      : 'border-t border-dashed border-slate-300 my-3';
-  const itemSpaceClass = isRingkas ? 'space-y-1' : isProfesional ? 'space-y-1.5' : 'space-y-2';
-
   const logoSizeClass = receiptSettings.logoSize === 'kecil' ? 'w-10 h-10' : 'w-14 h-14';
   const bodySizeClass = isLargeFont ? 'text-[13px]' : 'text-[11px]';
   const titleSizeClass = isLargeFont ? 'text-base' : 'text-sm';
   const totalSizeClass = isLargeFont ? 'text-sm' : 'text-xs';
+  const dividerClass = 'border-t border-dashed border-slate-300 my-3';
+  const itemSpaceClass = 'space-y-2';
 
   return (
     <div
-      className={`mx-auto w-full rounded-xl bg-white text-slate-900 border ${
-        isProfesional ? 'border-2 border-slate-800 shadow-sm' : 'border-slate-200 shadow-xs'
-      } p-4 font-mono leading-relaxed transition-[max-width] duration-150 ${
+      className={`mx-auto w-full rounded-xl bg-white text-slate-900 border border-slate-200 p-4 font-mono leading-relaxed shadow-xs transition-[max-width] duration-150 ${
         isWide ? 'max-w-[340px]' : 'max-w-[268px]'
       }`}
     >
-      {isProfesional && (
-        <div className="text-center font-bold text-[10px] tracking-widest text-slate-900 bg-slate-100 py-1 rounded mb-3 border border-slate-300">
-          *** NOTA RESMI TRANSAKSI ***
-        </div>
-      )}
 
       {hasHeader && (
         <div className="text-center space-y-1">
@@ -183,12 +168,11 @@ export const ReceiptPaperPreview: React.FC<ReceiptPaperPreviewProps> = ({
                 className={`${logoSizeClass} object-contain mx-auto rounded-lg`}
               />
             ) : (
-              <div
-                className={`${logoSizeClass} mx-auto rounded-lg border border-slate-300 bg-slate-100 text-slate-700 flex items-center justify-center`}
-                aria-hidden="true"
-              >
-                <Store className={receiptSettings.logoSize === 'kecil' ? 'w-5 h-5' : 'w-7 h-7'} />
-              </div>
+              <img
+                src="/logo-mejanota.png"
+                alt={displayName}
+                className={`${logoSizeClass} object-contain mx-auto rounded-lg`}
+              />
             ))}
           {receiptSettings.showStoreName && (
             <p className={`font-bold text-slate-900 ${titleSizeClass}`}>{displayName}</p>
@@ -342,10 +326,10 @@ export const ReceiptPage: React.FC<ReceiptPageProps> = ({
             {hasPrintHeader && (
               <>
                 <div className="text-center mb-2">
-                  {receiptSettings.showLogo && settings.logoDataUrl && (
+                  {receiptSettings.showLogo && (
                     <img
-                      src={settings.logoDataUrl}
-                      alt={settings.namaUsaha}
+                      src={settings.logoDataUrl || '/logo-mejanota.png'}
+                      alt={settings.namaUsaha || 'MejaNota'}
                       referrerPolicy="no-referrer"
                       className={`${printLogoSizeClass} object-contain mx-auto mb-1 grayscale`}
                     />

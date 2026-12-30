@@ -10,12 +10,10 @@ import {
   resetReceiptSettingsToDefault,
   saveReceiptSettings,
   type ReceiptFontSize,
-  type ReceiptFormat,
   type ReceiptLogoSize,
   type ReceiptPaperWidth,
   type ReceiptSettings,
 } from '../utils/receiptSettings';
-import {getTrialStatus} from '../db/firebaseSync';
 import {ReceiptPaperPreview} from './ReceiptPage';
 
 interface ReceiptSettingsPageProps {
@@ -152,9 +150,7 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
           <div className="min-w-0">
             <h2 className="text-lg font-bold tracking-tight text-ink truncate">Pengaturan Struk</h2>
             <p className="text-xs text-muted">
-              {isDemoMode
-                ? 'Berlaku sementara untuk pratinjau, cetak, dan WhatsApp selama Mode Demo (hilang saat refresh).'
-                : 'Berlaku untuk pratinjau, cetak hitam putih, dan bagikan ke WhatsApp. Disimpan di perangkat ini.'}
+              Berlaku untuk pratinjau, cetak hitam putih, dan bagikan ke WhatsApp. Disimpan di perangkat ini.
             </p>
           </div>
         </div>
@@ -330,47 +326,6 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
                         }`}
                       >
                         {option.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="border-t border-line/60 pt-3 space-y-2">
-                <p className="text-xs font-semibold text-muted flex items-center gap-1.5">
-                  <ReceiptText className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Gaya format struk</span>
-                </p>
-                <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-subtle p-1">
-                  {(
-                    [
-                      {key: 'standar', label: 'Standar'},
-                      {key: 'ringkas', label: 'Ringkas'},
-                      {key: 'profesional', label: 'Profesional Pro'},
-                    ] as const satisfies readonly {key: ReceiptFormat; label: string}[]
-                  ).map((option) => {
-                    const isSelected = receiptSettings.receiptFormat === option.key;
-                    const hasCloudAccess = getTrialStatus().hasCloudAccess;
-                    const isLocked = option.key === 'profesional' && !hasCloudAccess;
-                    return (
-                      <button
-                        key={option.key}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => {
-                          if (isLocked) {
-                            window.alert('Format Profesional Retail khusus untuk Akun Berbayar (Reguler/Bisnis). Upgrade akun Anda untuk menggunakan format ini.');
-                            return;
-                          }
-                          updateSettings({receiptFormat: option.key});
-                        }}
-                        className={`min-h-[40px] rounded-lg px-2 py-1.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                          isSelected
-                            ? 'bg-surface text-ink shadow-xs'
-                            : 'text-muted hover:text-ink'
-                        } ${isLocked ? 'opacity-75' : ''}`}
-                      >
-                        {option.label} {isLocked ? '🔒' : ''}
                       </button>
                     );
                   })}

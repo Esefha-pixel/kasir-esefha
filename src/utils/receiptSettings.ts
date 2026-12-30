@@ -3,7 +3,6 @@ import {isDemoStorageMode, isFreeLocalMode} from '../db/indexedDb';
 export type ReceiptLogoSize = 'kecil' | 'sedang';
 export type ReceiptPaperWidth = '58mm' | '80mm';
 export type ReceiptFontSize = 'normal' | 'besar';
-export type ReceiptFormat = 'standar' | 'ringkas' | 'profesional';
 
 export const MAX_RECEIPT_FOOTER_LENGTH = 120;
 export const RECEIPT_CASHIER_LABEL = 'Petugas Kasir';
@@ -32,7 +31,6 @@ export interface ReceiptSettings {
   showTransactionNumber: boolean;
   showCashierName: boolean;
   showDate: boolean;
-  receiptFormat: ReceiptFormat;
 }
 
 export const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
@@ -48,7 +46,6 @@ export const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
   showTransactionNumber: true,
   showCashierName: true,
   showDate: true,
-  receiptFormat: 'standar',
 };
 
 const RECEIPT_SETTINGS_STORAGE_KEY = 'kasir_esefha_receipt_settings_v1';
@@ -112,12 +109,6 @@ export function normalizeReceiptSettings(raw: unknown): ReceiptSettings {
         : DEFAULT_RECEIPT_SETTINGS.showCashierName,
     showDate:
       typeof raw.showDate === 'boolean' ? raw.showDate : DEFAULT_RECEIPT_SETTINGS.showDate,
-    receiptFormat:
-      raw.receiptFormat === 'ringkas' ||
-      raw.receiptFormat === 'profesional' ||
-      raw.receiptFormat === 'standar'
-        ? raw.receiptFormat
-        : DEFAULT_RECEIPT_SETTINGS.receiptFormat,
   };
 }
 
