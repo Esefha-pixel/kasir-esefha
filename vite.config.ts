@@ -14,108 +14,112 @@ export default defineConfig(({command}) => {
     plugins: [
       react(),
       tailwindcss(),
-      VitePWA({
-        registerType: 'prompt',
-        includeAssets: [
-          'favicon.ico',
-          'logo-mejanota.png',
-          'logo-mejanota-dark.png',
-          'icons/icon-180x180.png',
-          'icons/icon-192x192.png',
-          'icons/icon-512x512.png',
-          'icons/maskable-192x192.png',
-          'icons/maskable-512x512.png',
-        ],
-        manifest: {
-          id: '/',
-          name: 'MejaNota',
-          short_name: 'MejaNota',
-          description:
-            'MejaNota adalah aplikasi kasir PWA untuk UMKM, freelance, warung, dan minimarket yang cepat, teliti, dan praktis.',
-          theme_color: '#1652E5',
-          background_color: '#FAFAF7',
-          display: 'standalone',
-          start_url: '/',
-          scope: '/',
-          lang: 'id',
-          icons: [
-            {
-              src: '/icons/icon-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/icons/icon-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/icons/maskable-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-            {
-              src: '/icons/maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
-        workbox: {
-          globPatterns: ['**/*.{js,css,html,svg,woff2}'],
-          globIgnores: [
-            'assets/aistudio/**',
-            '**/assets/aistudio/**',
-            'assets/brand/**',
-            '**/assets/brand/**',
-          ],
-          navigateFallback: 'index.html',
-          navigateFallbackDenylist: [
-            /^\/api\//,
-            /^\/__\/auth\//,
-            /^\/__\/firebase\//,
-            /^\/assets\//,
-            /^\/sw\.js$/,
-            /^\/registerSW\.js$/,
-            /^\/workbox-.*\.js$/,
-            /^\/manifest\.webmanifest$/,
-          ],
-          runtimeCaching: [
-            {
-              urlPattern: ({url}) =>
-                url.pathname.startsWith('/api/') ||
-                url.pathname.startsWith('/__/auth/') ||
-                url.pathname.startsWith('/__/firebase/'),
-              handler: 'NetworkOnly',
-            },
-            {
-              urlPattern: ({url}) => url.pathname.startsWith('/assets/brand/'),
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'brand-media-cache',
-                expiration: {
-                  maxEntries: 8,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
+      ...(command === 'build'
+        ? [
+            VitePWA({
+              registerType: 'prompt',
+              includeAssets: [
+                'favicon.ico',
+                'logo-mejanota.png',
+                'logo-mejanota-dark.png',
+                'icons/icon-180x180.png',
+                'icons/icon-192x192.png',
+                'icons/icon-512x512.png',
+                'icons/maskable-192x192.png',
+                'icons/maskable-512x512.png',
+              ],
+              manifest: {
+                id: '/',
+                name: 'MejaNota',
+                short_name: 'MejaNota',
+                description:
+                  'MejaNota adalah aplikasi kasir PWA untuk UMKM, freelance, warung, dan minimarket yang cepat, teliti, dan praktis.',
+                theme_color: '#1652E5',
+                background_color: '#FAFAF7',
+                display: 'standalone',
+                start_url: '/',
+                scope: '/',
+                lang: 'id',
+                icons: [
+                  {
+                    src: '/icons/icon-192x192.png',
+                    sizes: '192x192',
+                    type: 'image/png',
+                    purpose: 'any',
+                  },
+                  {
+                    src: '/icons/icon-512x512.png',
+                    sizes: '512x512',
+                    type: 'image/png',
+                    purpose: 'any',
+                  },
+                  {
+                    src: '/icons/maskable-192x192.png',
+                    sizes: '192x192',
+                    type: 'image/png',
+                    purpose: 'maskable',
+                  },
+                  {
+                    src: '/icons/maskable-512x512.png',
+                    sizes: '512x512',
+                    type: 'image/png',
+                    purpose: 'maskable',
+                  },
+                ],
               },
-            },
-          ],
-          clientsClaim: true,
-          cleanupOutdatedCaches: true,
-          ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^_r$/],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        },
-        devOptions: {
-          enabled: false,
-        },
-      }),
+              workbox: {
+                globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+                globIgnores: [
+                  'assets/aistudio/**',
+                  '**/assets/aistudio/**',
+                  'assets/brand/**',
+                  '**/assets/brand/**',
+                ],
+                navigateFallback: 'index.html',
+                navigateFallbackDenylist: [
+                  /^\/api\//,
+                  /^\/__\/auth\//,
+                  /^\/__\/firebase\//,
+                  /^\/assets\//,
+                  /^\/sw\.js$/,
+                  /^\/registerSW\.js$/,
+                  /^\/workbox-.*\.js$/,
+                  /^\/manifest\.webmanifest$/,
+                ],
+                runtimeCaching: [
+                  {
+                    urlPattern: ({url}) =>
+                      url.pathname.startsWith('/api/') ||
+                      url.pathname.startsWith('/__/auth/') ||
+                      url.pathname.startsWith('/__/firebase/'),
+                    handler: 'NetworkOnly',
+                  },
+                  {
+                    urlPattern: ({url}) => url.pathname.startsWith('/assets/brand/'),
+                    handler: 'CacheFirst',
+                    options: {
+                      cacheName: 'brand-media-cache',
+                      expiration: {
+                        maxEntries: 8,
+                        maxAgeSeconds: 60 * 60 * 24 * 30,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                ],
+                clientsClaim: true,
+                cleanupOutdatedCaches: true,
+                ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^_r$/],
+                maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+              },
+              devOptions: {
+                enabled: false,
+              },
+            }),
+          ]
+        : []),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
