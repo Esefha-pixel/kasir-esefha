@@ -376,7 +376,7 @@ export const ReceiptSettingsPage: React.FC<ReceiptSettingsPageProps> = ({
                   }
                   description={
                     watermarkLocked
-                      ? 'Wajib tampil pada Paket Gratis. Aktifkan Akun Reguler untuk menghapus watermark struk.'
+                      ? 'Tampil otomatis di Akun Gratis sebagai bentuk dukungan MejaNota. Upgrade ke Akun Reguler kapan saja untuk menampilkan logo dan identitas toko Anda sendiri.'
                       : undefined
                   }
                   checked={watermarkLocked ? true : receiptSettings.showBrandFooter}
