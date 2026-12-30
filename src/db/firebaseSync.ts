@@ -208,11 +208,25 @@ export interface SyncIssueAlert {
   retryExhausted?: boolean;
 }
 
+export interface DeletedCloudProductInfo {
+  id: string;
+  nama: string;
+}
+
+export interface ProductTombstoneEvent {
+  discardedLocalEdits: DeletedCloudProductInfo[];
+  deferredDeletedProducts: DeletedCloudProductInfo[];
+  deletedLocalProductIds: string[];
+}
+
 export interface FlushCloudResult {
   hadFailures: boolean;
   quarantinedCount: number;
   quarantinedKeys: string[];
   lastError: Error | null;
+  discardedLocalEdits?: DeletedCloudProductInfo[];
+  deferredDeletedProducts?: DeletedCloudProductInfo[];
+  deletedLocalProductIds?: string[];
 }
 
 interface CloudOutbox {
@@ -238,6 +252,8 @@ export interface CloudSyncSummary {
   deletedLocalProducts?: number;
   untrackedLegacyProducts?: number;
   productsReadIncomplete?: boolean;
+  discardedLocalEdits?: DeletedCloudProductInfo[];
+  deferredDeletedProducts?: DeletedCloudProductInfo[];
   uploadedTransactions: number;
   downloadedTransactions: number;
   updatedSettings: StoreSettings | null;
@@ -260,11 +276,15 @@ export interface RefreshCatalogSummary {
   cancelled?: boolean;
   incompleteCloudRead?: boolean;
   warningMessage?: string;
+  discardedLocalEdits?: DeletedCloudProductInfo[];
 }
 
 export interface DeltaSyncSummary {
   syncedAt: number;
   downloadedProducts: number;
+  deletedLocalProducts?: number;
+  discardedLocalEdits?: DeletedCloudProductInfo[];
+  deferredDeletedProducts?: DeletedCloudProductInfo[];
   downloadedTransactions: number;
   updatedSettings: StoreSettings | null;
   staffList: StaffMemberRecord[] | null;
@@ -976,6 +996,89 @@ export function clearAllSyncIssueAlerts(uidOverride?: string | null): void {
   saveSyncIssueAlerts(uid, []);
 }
 
+type ProductTombstoneListener = (event: ProductTombstoneEvent) => void;
+const productTombstoneListeners = new Set<ProductTombstoneListener>();
+let protectedProductIdsGetter: (() => string[]) | null = null;
+
+export function setProtectedProductIdsGetter(getter: (() => string[]) | null): void {
+  protectedProductIdsGetter = getter;
+}
+
+export function registerProductTombstoneListener(
+  listener: ProductTombstoneListener,
+): () => void {
+  productTombstoneListeners.add(listener);
+  return () => {
+    productTombstoneListeners.delete(listener);
+  };
+}
+
+function getProtectedProductIdSet(): Set<string> {
+  const out = new Set<string>();
+  if (!protectedProductIdsGetter) return out;
+  try {
+    for (const id of protectedProductIdsGetter()) {
+      if (!id) continue;
+      out.add(id);
+      out.add(sanitizeSafeId(id));
+    }
+  } catch {
+    // abaikan kesalahan getter keranjang
+  }
+  return out;
+}
+
+function emitProductTombstoneEvent(event: ProductTombstoneEvent): void {
+  if (
+    event.discardedLocalEdits.length === 0 &&
+    event.deferredDeletedProducts.length === 0 &&
+    event.deletedLocalProductIds.length === 0
+  ) {
+    return;
+  }
+  for (const listener of productTombstoneListeners) {
+    try {
+      listener(event);
+    } catch {
+      // abaikan kesalahan listener
+    }
+  }
+}
+
+function isCloudDeletedProduct(data: Record<string, unknown>): boolean {
+  return data.isDeleted === true;
+}
+
+function clearPendingProductEditsFromOutbox(
+  uid: string,
+  rawId: string,
+  safeId: string,
+): boolean {
+  const latestOb = readOutbox(uid);
+  const beforeUpsertLen = latestOb.upsertProductIds.length;
+  latestOb.upsertProductIds = latestOb.upsertProductIds.filter(
+    (id) => id !== rawId && id !== safeId,
+  );
+  let changed = latestOb.upsertProductIds.length !== beforeUpsertLen;
+  if (Object.prototype.hasOwnProperty.call(latestOb.pendingProductPatches, rawId)) {
+    delete latestOb.pendingProductPatches[rawId];
+    changed = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(latestOb.pendingProductPatches, safeId)) {
+    delete latestOb.pendingProductPatches[safeId];
+    changed = true;
+  }
+  if (changed) {
+    writeOutbox(latestOb, uid);
+  }
+  // Delta stok penjualan (pendingProductStockDeltas) sengaja dipertahankan agar tidak hilang.
+  dismissSyncIssueAlert(`product:${rawId}`, uid);
+  dismissSyncIssueAlert(`product:${safeId}`, uid);
+  dismissSyncIssueAlert(`product_patch:${rawId}`, uid);
+  dismissSyncIssueAlert(`product_patch:${safeId}`, uid);
+  return changed;
+}
+
 function enqueueSyncIssueAlertToOutbox(ob: CloudOutbox, alert: SyncIssueAlert): boolean {
   switch (alert.kind) {
     case 'settings':
@@ -1533,6 +1636,7 @@ function parseCloudProduct(
   data: Record<string, unknown>,
   cloudSeenAt: number = Date.now(),
 ): ProductItem | null {
+  if (isCloudDeletedProduct(data)) return null;
   if (typeof data.id !== 'string' || typeof data.nama !== 'string') return null;
   const jenis = data.jenis === 'jasa' ? 'jasa' : 'produk';
   const kode = typeof data.kode === 'string' && data.kode.trim() ? data.kode.trim() : undefined;
@@ -2363,7 +2467,7 @@ async function upsertProductDoc(
   uid: string,
   product: ProductItem,
   onlyChangedKeys?: ProductEditableKey[],
-): Promise<void> {
+): Promise<{discardedAsDeleted: boolean; deletedName?: string}> {
   const payload = buildProductPayload(uid, product);
   const path = `users/${uid}/products/${payload.id}`;
   const ref = doc(db, 'users', uid, 'products', payload.id);
@@ -2388,14 +2492,19 @@ async function upsertProductDoc(
       if (isPermissionError(error)) handleFirestoreError(error, OperationType.CREATE, path);
       throw error;
     }
+    return {discardedAsDeleted: false};
   } else {
-    const patch = buildProductDiffPatch(
-      payload,
-      snap.data() as Record<string, unknown>,
-      onlyChangedKeys,
-    );
+    const existingData = snap.data() as Record<string, unknown>;
+    if (isCloudDeletedProduct(existingData)) {
+      const deletedName =
+        (typeof existingData.nama === 'string' && existingData.nama.trim()) ||
+        product.nama ||
+        'Produk';
+      return {discardedAsDeleted: true, deletedName};
+    }
+    const patch = buildProductDiffPatch(payload, existingData, onlyChangedKeys);
     if (Object.keys(patch).length === 0) {
-      return;
+      return {discardedAsDeleted: false};
     }
     try {
       await updateDoc(ref, {
@@ -2407,6 +2516,7 @@ async function upsertProductDoc(
       if (isPermissionError(error)) handleFirestoreError(error, OperationType.UPDATE, path);
       throw error;
     }
+    return {discardedAsDeleted: false};
   }
 }
 
@@ -2550,10 +2660,36 @@ async function createStockMovementDoc(uid: string, movement: StockMovementItem):
 async function deleteProductDoc(uid: string, productId: string): Promise<void> {
   const safeId = sanitizeSafeId(productId);
   const path = `users/${uid}/products/${safeId}`;
+  const ref = doc(db, 'users', uid, 'products', safeId);
+  const nowMs = Date.now();
   try {
-    await deleteDoc(doc(db, 'users', uid, 'products', safeId));
+    await updateDoc(ref, {
+      isDeleted: true,
+      deletedAt: nowMs,
+      clientUpdatedAt: nowMs,
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
-    if (isPermissionError(error)) handleFirestoreError(error, OperationType.DELETE, path);
+    const code =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as {code?: unknown}).code ?? '')
+        : '';
+    // Dokumen cloud sudah terhapus permanen sebelumnya -> anggap berhasil.
+    if (code === 'not-found') {
+      return;
+    }
+    if (isPermissionError(error)) {
+      try {
+        const check = await getDoc(ref);
+        recordEstimatedFirestoreReads(1, uid);
+        if (!check.exists()) {
+          return;
+        }
+      } catch {
+        // lanjut ke penanganan error standar
+      }
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
     throw error;
   }
 }
@@ -3197,7 +3333,14 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
       quarantinedCount: 0,
       quarantinedKeys: [],
       lastError: null,
+      discardedLocalEdits: [],
+      deferredDeletedProducts: [],
+      deletedLocalProductIds: [],
     };
+    const discardedEditMap = new Map<string, DeletedCloudProductInfo>();
+    const deferredDeleteMap = new Map<string, DeletedCloudProductInfo>();
+    const immediateDeleteIdSet = new Set<string>();
+    const protectedIds = getProtectedProductIdSet();
     const quarantinedKeySet = new Set<string>();
     const user = auth.currentUser;
     if (!user || !user.emailVerified) return result;
@@ -3340,19 +3483,6 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
             dismissSyncIssueAlert(`product_delete:${id}`, uid);
             progressedInPass = true;
           } catch (error) {
-            if (isPermissionError(error)) {
-              try {
-                const check = await getDoc(doc(db, 'users', uid, 'products', sanitizeSafeId(id)));
-                recordEstimatedFirestoreReads(1, uid);
-                if (!check.exists()) {
-                  clearItem();
-                  progressedInPass = true;
-                  continue;
-                }
-              } catch {
-                // lanjut ke penanganan gagal standar
-              }
-            }
             handleItemFailure(
               error,
               {
@@ -3385,7 +3515,20 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
             continue;
           }
           try {
-            await upsertProductDoc(uid, product);
+            const upsertRes = await upsertProductDoc(uid, product);
+            if (upsertRes.discardedAsDeleted) {
+              const safeId = sanitizeSafeId(id);
+              clearPendingProductEditsFromOutbox(uid, id, safeId);
+              const labelName = upsertRes.deletedName || product.nama || 'Produk';
+              discardedEditMap.set(id, {id, nama: labelName});
+              if (protectedIds.has(id) || protectedIds.has(safeId)) {
+                deferredDeleteMap.set(id, {id, nama: labelName});
+              } else {
+                immediateDeleteIdSet.add(id);
+              }
+              progressedInPass = true;
+              continue;
+            }
             clearItem();
             await markLocalProductsCloudSeen([id], Date.now());
             dismissSyncIssueAlert(`product:${id}`, uid);
@@ -3430,7 +3573,20 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
             continue;
           }
           try {
-            await upsertProductDoc(uid, product, keys);
+            const upsertRes = await upsertProductDoc(uid, product, keys);
+            if (upsertRes.discardedAsDeleted) {
+              const safeId = sanitizeSafeId(id);
+              clearPendingProductEditsFromOutbox(uid, id, safeId);
+              const labelName = upsertRes.deletedName || product.nama || 'Produk';
+              discardedEditMap.set(id, {id, nama: labelName});
+              if (protectedIds.has(id) || protectedIds.has(safeId)) {
+                deferredDeleteMap.set(id, {id, nama: labelName});
+              } else {
+                immediateDeleteIdSet.add(id);
+              }
+              progressedInPass = true;
+              continue;
+            }
             clearItem();
             await markLocalProductsCloudSeen([id], Date.now());
             dismissSyncIssueAlert(`product_patch:${id}`, uid);
@@ -3725,6 +3881,19 @@ export async function flushPendingCloudChanges(): Promise<FlushCloudResult> {
       }
     }
 
+    const immediateDeleteIds = Array.from(immediateDeleteIdSet);
+    if (immediateDeleteIds.length > 0) {
+      await deleteLocalProductsByIds(immediateDeleteIds);
+    }
+    result.discardedLocalEdits = Array.from(discardedEditMap.values());
+    result.deferredDeletedProducts = Array.from(deferredDeleteMap.values());
+    result.deletedLocalProductIds = immediateDeleteIds;
+    emitProductTombstoneEvent({
+      discardedLocalEdits: result.discardedLocalEdits,
+      deferredDeletedProducts: result.deferredDeletedProducts,
+      deletedLocalProductIds: result.deletedLocalProductIds,
+    });
+
     return result;
   })();
 
@@ -3804,8 +3973,14 @@ export async function syncDeltaWithCloud(
     const uid = uidCheck;
     const requeuedCount =
       requeueSyncIssuesOnAppUpdateIfNeeded(uid) + requeueEligibleSyncIssueAlerts(uid);
+    let flushTombstoneEdits: DeletedCloudProductInfo[] = [];
+    let flushDeferredDeletes: DeletedCloudProductInfo[] = [];
+    let flushDeletedIds: string[] = [];
     if (requeuedCount > 0 || hasPendingCloudChanges(uid)) {
-      await flushPendingCloudChanges();
+      const flushRes = await flushPendingCloudChanges();
+      flushTombstoneEdits = flushRes.discardedLocalEdits ?? [];
+      flushDeferredDeletes = flushRes.deferredDeletedProducts ?? [];
+      flushDeletedIds = flushRes.deletedLocalProductIds ?? [];
     }
     const partialIssuesCount = loadSyncIssueAlerts(uid).length;
 
@@ -3962,6 +4137,9 @@ export async function syncDeltaWithCloud(
       return {
         syncedAt: syncStartedAt,
         downloadedProducts: 0,
+        deletedLocalProducts: flushDeletedIds.length,
+        discardedLocalEdits: flushTombstoneEdits,
+        deferredDeletedProducts: flushDeferredDeletes,
         downloadedTransactions: 0,
         updatedSettings: null,
         staffList: staffChanged ? nextStaffList : null,
@@ -3993,6 +4171,9 @@ export async function syncDeltaWithCloud(
       return {
         syncedAt: syncStartedAt,
         downloadedProducts: 0,
+        deletedLocalProducts: flushDeletedIds.length,
+        discardedLocalEdits: flushTombstoneEdits,
+        deferredDeletedProducts: flushDeferredDeletes,
         downloadedTransactions: 0,
         updatedSettings: settingsToApplyLocally,
         staffList: staffChanged ? nextStaffList : null,
@@ -4003,6 +4184,7 @@ export async function syncDeltaWithCloud(
     }
 
     const localSnapshot = await exportAllDataSnapshot();
+    const pendingDeleteProductIds = new Set<string>(outboxAfterFlush.deleteProductIds);
     const dirtyProductIds = new Set<string>([
       ...outboxAfterFlush.upsertProductIds,
       ...outboxAfterFlush.deleteProductIds,
@@ -4016,8 +4198,12 @@ export async function syncDeltaWithCloud(
       localProductById.set(sanitizeSafeId(p.id), p);
     }
 
+    const protectedIds = getProtectedProductIdSet();
     const productsToDownload: ProductItem[] = [];
     const seenOnlyDeltaProductIds: string[] = [];
+    const deltaDeletedLocalProductIds: string[] = [];
+    const deltaDeferredDeletedProducts: DeletedCloudProductInfo[] = [];
+    const deltaDiscardedLocalEdits: DeletedCloudProductInfo[] = [];
     const priceChangedProducts: Array<{
       id: string;
       nama: string;
@@ -4026,6 +4212,39 @@ export async function syncDeltaWithCloud(
     }> = [];
 
     for (const [cloudId, cloudRaw] of deltaProductMap.entries()) {
+      if (pendingDeleteProductIds.has(cloudId)) continue;
+      if (isCloudDeletedProduct(cloudRaw)) {
+        const local = localProductById.get(cloudId);
+        const rawId =
+          typeof cloudRaw.id === 'string' && cloudRaw.id.trim().length > 0
+            ? cloudRaw.id.trim()
+            : cloudId;
+        const cleared = clearPendingProductEditsFromOutbox(
+          uid,
+          local?.id ?? rawId,
+          cloudId,
+        );
+        const deletedName =
+          local?.nama ||
+          (typeof cloudRaw.nama === 'string' && cloudRaw.nama.trim().length > 0
+            ? cloudRaw.nama.trim()
+            : rawId);
+        if (cleared) {
+          deltaDiscardedLocalEdits.push({
+            id: local?.id ?? rawId,
+            nama: deletedName,
+          });
+        }
+        if (local) {
+          if (protectedIds.has(local.id) || protectedIds.has(cloudId)) {
+            deltaDeferredDeletedProducts.push({id: local.id, nama: local.nama});
+          } else {
+            deltaDeletedLocalProductIds.push(local.id);
+          }
+        }
+        continue;
+      }
+
       if (dirtyProductIds.has(cloudId)) continue;
       const parsed = parseCloudProduct(cloudRaw, syncStartedAt);
       if (!parsed) continue;
@@ -4113,12 +4332,23 @@ export async function syncDeltaWithCloud(
     if (seenOnlyDeltaProductIds.length > 0) {
       await markLocalProductsCloudSeen(seenOnlyDeltaProductIds, syncStartedAt);
     }
+    if (deltaDeletedLocalProductIds.length > 0) {
+      await deleteLocalProductsByIds(deltaDeletedLocalProductIds);
+    }
+    emitProductTombstoneEvent({
+      discardedLocalEdits: deltaDiscardedLocalEdits,
+      deferredDeletedProducts: deltaDeferredDeletedProducts,
+      deletedLocalProductIds: deltaDeletedLocalProductIds,
+    });
 
     setLastDeltaSyncAt(syncStartedAt, uid);
 
     return {
       syncedAt: syncStartedAt,
       downloadedProducts: productsToDownload.length,
+      deletedLocalProducts: flushDeletedIds.length + deltaDeletedLocalProductIds.length,
+      discardedLocalEdits: [...flushTombstoneEdits, ...deltaDiscardedLocalEdits],
+      deferredDeletedProducts: [...flushDeferredDeletes, ...deltaDeferredDeletedProducts],
       downloadedTransactions: txToDownload.length,
       updatedSettings: settingsToApplyLocally,
       staffList: staffChanged ? nextStaffList : null,
@@ -4337,8 +4567,15 @@ export async function syncAllWithCloud(options?: {
       ].flatMap((id) => [id, sanitizeSafeId(id)]),
     );
 
+    const flushDiscardedEdits = flushResult.discardedLocalEdits ?? [];
+    const flushDeferredDeletes = flushResult.deferredDeletedProducts ?? [];
+    const flushDeletedIds = flushResult.deletedLocalProductIds ?? [];
+    const protectedIds = getProtectedProductIdSet();
+
     const productsToDownload: ProductItem[] = [];
     const productsToDeleteLocally: string[] = [];
+    const syncDiscardedLocalEdits: DeletedCloudProductInfo[] = [];
+    const syncDeferredDeletedProducts: DeletedCloudProductInfo[] = [];
     const seenOnlyProductIds: string[] = [];
     let untrackedLegacyProductsCount = 0;
     const productsToUpload: Array<{
@@ -4352,19 +4589,31 @@ export async function syncAllWithCloud(options?: {
       const safeId = sanitizeSafeId(localProduct.id);
       localProductById.set(safeId, localProduct);
       if (
-        issueKeys.has(`product:${localProduct.id}`) ||
-        issueKeys.has(`product_patch:${localProduct.id}`) ||
-        issueKeys.has(`product_stock:${localProduct.id}`)
-      ) {
-        continue;
-      }
-      if (
         pendingDeleteProductIds.has(localProduct.id) ||
         pendingDeleteProductIds.has(safeId)
       ) {
         continue;
       }
       const cloudRaw = cloudProductMap.get(safeId);
+      if (cloudRaw && isCloudDeletedProduct(cloudRaw)) {
+        // Tombstone di cloud: aturan hapus-menang. Buang edit/harga lokal tertunda, pertahankan delta stok.
+        if (clearPendingProductEditsFromOutbox(uid, localProduct.id, safeId)) {
+          syncDiscardedLocalEdits.push({id: localProduct.id, nama: localProduct.nama});
+        }
+        if (protectedIds.has(localProduct.id) || protectedIds.has(safeId)) {
+          syncDeferredDeletedProducts.push({id: localProduct.id, nama: localProduct.nama});
+        } else {
+          productsToDeleteLocally.push(localProduct.id);
+        }
+        continue;
+      }
+      if (
+        issueKeys.has(`product:${localProduct.id}`) ||
+        issueKeys.has(`product_patch:${localProduct.id}`) ||
+        issueKeys.has(`product_stock:${localProduct.id}`)
+      ) {
+        continue;
+      }
       if (!cloudRaw) {
         const inLocalQueue =
           pendingProductQueueIds.has(localProduct.id) ||
@@ -4380,7 +4629,11 @@ export async function syncAllWithCloud(options?: {
           // Pengaman: jika pembacaan produk dari cloud mencapai batas halaman maksimum,
           // hasil mungkin tidak lengkap sehingga produk lokal tidak dihapus otomatis.
           if (!productsReachedMaxPages) {
-            productsToDeleteLocally.push(localProduct.id);
+            if (protectedIds.has(localProduct.id) || protectedIds.has(safeId)) {
+              syncDeferredDeletedProducts.push({id: localProduct.id, nama: localProduct.nama});
+            } else {
+              productsToDeleteLocally.push(localProduct.id);
+            }
           }
         } else {
           // Produk lama tanpa penanda cloudSeenAt dan tidak ada di antrean:
@@ -4411,6 +4664,7 @@ export async function syncAllWithCloud(options?: {
 
     for (const [cloudId, cloudRaw] of cloudProductMap.entries()) {
       if (pendingDeleteProductIds.has(cloudId)) continue;
+      if (isCloudDeletedProduct(cloudRaw)) continue;
       if (!localProductById.has(cloudId)) {
         const parsed = parseCloudProduct(cloudRaw, syncStartedAt);
         if (parsed) productsToDownload.push(parsed);
@@ -4627,11 +4881,24 @@ export async function syncAllWithCloud(options?: {
         // Fallback satu per satu agar satu produk bermasalah tidak menghalangi yang lain.
         for (const entry of chunk) {
           try {
-            await upsertProductDoc(
+            const upsertRes = await upsertProductDoc(
               uid,
               entry.item,
               entry.isNew ? undefined : (Object.keys(entry.patch ?? {}) as ProductEditableKey[]),
             );
+            if (upsertRes.discardedAsDeleted) {
+              const safeId = sanitizeSafeId(entry.item.id);
+              clearPendingProductEditsFromOutbox(uid, entry.item.id, safeId);
+              const labelName = upsertRes.deletedName || entry.item.nama || 'Produk';
+              syncDiscardedLocalEdits.push({id: entry.item.id, nama: labelName});
+              if (protectedIds.has(entry.item.id) || protectedIds.has(safeId)) {
+                syncDeferredDeletedProducts.push({id: entry.item.id, nama: labelName});
+              } else {
+                await deleteLocalProductsByIds([entry.item.id]);
+                productsToDeleteLocally.push(entry.item.id);
+              }
+              continue;
+            }
             uploadedProductsCount += 1;
             uploadedProductIds.push(entry.item.id);
           } catch (itemErr) {
@@ -4915,13 +5182,21 @@ export async function syncAllWithCloud(options?: {
     }
     markOnlineVerified();
 
+    emitProductTombstoneEvent({
+      discardedLocalEdits: syncDiscardedLocalEdits,
+      deferredDeletedProducts: syncDeferredDeletedProducts,
+      deletedLocalProductIds: productsToDeleteLocally,
+    });
+
     return {
       syncedAt,
       uploadedProducts: uploadedProductsCount,
       downloadedProducts: productsToDownload.length,
-      deletedLocalProducts: productsToDeleteLocally.length,
+      deletedLocalProducts: productsToDeleteLocally.length + flushDeletedIds.length,
       untrackedLegacyProducts: untrackedLegacyProductsCount,
       productsReadIncomplete: productsReachedMaxPages,
+      discardedLocalEdits: [...flushDiscardedEdits, ...syncDiscardedLocalEdits],
+      deferredDeletedProducts: [...flushDeferredDeletes, ...syncDeferredDeletedProducts],
       uploadedTransactions: uploadedTxCount,
       downloadedTransactions: txToDownload.length,
       updatedSettings: settingsToApplyLocally,
@@ -4967,8 +5242,10 @@ export async function refreshCatalogFromCloud(
     }
 
     const uid = user.uid;
+    let refreshDiscardedLocalEdits: DeletedCloudProductInfo[] = [];
     if (hasPendingCloudChanges(uid)) {
       const flushResult = await flushPendingCloudChanges();
+      refreshDiscardedLocalEdits = flushResult.discardedLocalEdits ?? [];
       if (
         flushResult.hadFailures ||
         flushResult.quarantinedCount > 0 ||
@@ -4997,18 +5274,22 @@ export async function refreshCatalogFromCloud(
         afterCount: localCount,
         syncedAt,
         incompleteCloudRead: true,
+        discardedLocalEdits: refreshDiscardedLocalEdits,
         warningMessage:
           'Peringatan: pembacaan produk dari cloud mencapai batas halaman maksimum sehingga hasilnya mungkin tidak lengkap. Katalog lokal tidak diubah dan tidak ada produk lokal yang dihapus.',
       };
     }
 
     const parsedProducts: ProductItem[] = [];
+    let activeCloudProductCount = 0;
     for (const cloudRaw of cloudProductMap.values()) {
+      if (isCloudDeletedProduct(cloudRaw)) continue;
+      activeCloudProductCount += 1;
       const parsed = parseCloudProduct(cloudRaw, syncedAt);
       if (parsed) parsedProducts.push(parsed);
     }
 
-    if (cloudProductMap.size > 0 && parsedProducts.length === 0) {
+    if (activeCloudProductCount > 0 && parsedProducts.length === 0) {
       throw new Error(
         'Data produk dari cloud tidak dapat dibaca. Katalog lokal tidak diubah.',
       );
@@ -5031,6 +5312,7 @@ export async function refreshCatalogFromCloud(
           afterCount: localCount,
           syncedAt,
           cancelled: true,
+          discardedLocalEdits: refreshDiscardedLocalEdits,
         };
       }
     }
@@ -5044,7 +5326,12 @@ export async function refreshCatalogFromCloud(
     const {beforeCount, afterCount} = await replaceAllLocalProducts(parsedProducts);
     markOnlineVerified();
 
-    return {beforeCount, afterCount, syncedAt};
+    return {
+      beforeCount,
+      afterCount,
+      syncedAt,
+      discardedLocalEdits: refreshDiscardedLocalEdits,
+    };
   })();
 
   try {

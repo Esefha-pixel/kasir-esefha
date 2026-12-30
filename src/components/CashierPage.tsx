@@ -59,6 +59,8 @@ interface CashierPageProps {
   onGoToProducts: () => void;
   onTransactionStateChange?: (hasActiveTransaction: boolean) => void;
   onCartSummaryChange?: (summary: {itemCount: number; grandTotal: number}) => void;
+  onCartProductIdsChange?: (ids: string[]) => void;
+  ownerDeletedWarnings?: Array<{id: string; nama: string}>;
   isTrialExpired?: boolean;
   isDemoMode?: boolean;
   transactionCount?: number;
@@ -270,6 +272,8 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   onGoToProducts,
   onTransactionStateChange,
   onCartSummaryChange,
+  onCartProductIdsChange,
+  ownerDeletedWarnings,
   isTrialExpired = false,
   isDemoMode = false,
   transactionCount = 0,
@@ -300,6 +304,18 @@ export const CashierPage: React.FC<CashierPageProps> = ({
   const [txId, setTxId] = useState<string>(() => createTransactionId());
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingLockRef = useRef(false);
+  const onCartProductIdsChangeRef = useRef(onCartProductIdsChange);
+  onCartProductIdsChangeRef.current = onCartProductIdsChange;
+
+  useEffect(() => {
+    onCartProductIdsChangeRef.current?.(cart.map((entry) => entry.productId));
+  }, [cart]);
+
+  useEffect(() => {
+    return () => {
+      onCartProductIdsChangeRef.current?.([]);
+    };
+  }, []);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
@@ -626,6 +642,14 @@ export const CashierPage: React.FC<CashierPageProps> = ({
     () => detailedCart.filter((row) => row.priceChanged),
     [detailedCart],
   );
+
+  const activeOwnerDeletedWarnings = useMemo(() => {
+    if (!ownerDeletedWarnings || ownerDeletedWarnings.length === 0 || cart.length === 0) {
+      return [];
+    }
+    const cartIds = new Set(cart.map((entry) => entry.productId));
+    return ownerDeletedWarnings.filter((item) => cartIds.has(item.id));
+  }, [cart, ownerDeletedWarnings]);
 
   const applyLatestCartPrices = () => {
     setCart((prev) =>
@@ -999,6 +1023,27 @@ export const CashierPage: React.FC<CashierPageProps> = ({
                 Buka Lisensi →
               </button>
             )}
+          </div>
+        )}
+
+        {activeOwnerDeletedWarnings.length > 0 && (
+          <div
+            role="alert"
+            className="rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3 py-2 text-xs space-y-1"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0 space-y-0.5">
+                {activeOwnerDeletedWarnings.map((item) => (
+                  <p key={item.id} className="font-semibold">
+                    Produk {item.nama} sudah dihapus oleh Owner
+                  </p>
+                ))}
+                <p className="font-normal opacity-90">
+                  Transaksi ini tetap bisa diselesaikan. Produk akan dihapus dari perangkat setelah transaksi selesai.
+                </p>
+              </div>
+            </div>
           </div>
         )}
 
@@ -1599,6 +1644,25 @@ export const CashierPage: React.FC<CashierPageProps> = ({
           {filteredProducts.length.toLocaleString('id-ID')} item
         </span>
       </div>
+
+      {activeOwnerDeletedWarnings.length > 0 && (
+        <div
+          role="alert"
+          className="animate-pop-in rounded-xl bg-warn-bg border border-warn-line text-warn-fg px-3 py-2 text-xs sm:text-sm font-medium flex items-start gap-2"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="min-w-0 space-y-0.5">
+            {activeOwnerDeletedWarnings.map((item) => (
+              <p key={item.id} className="font-semibold">
+                Produk {item.nama} sudah dihapus oleh Owner
+              </p>
+            ))}
+            <p className="text-xs opacity-90">
+              Transaksi ini tetap bisa diselesaikan. Produk akan dihapus dari perangkat setelah transaksi selesai.
+            </p>
+          </div>
+        </div>
+      )}
 
       {errorMessage && (
         <div

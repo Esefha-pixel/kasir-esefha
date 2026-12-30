@@ -269,6 +269,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'ownerId', 'jenis', 'nama', 'kode', 'barcode', 'favorit',
           'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok', 'stokMinimum',
+          'isDeleted', 'deletedAt',
           'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -287,6 +288,8 @@ service cloud.firestore {
         && data.satuan is string && data.satuan.size() <= 40
         && (data.stok == null || (data.stok is number && data.stok >= 0))
         && (!('stokMinimum' in data) || data.stokMinimum == null || (data.stokMinimum is number && data.stokMinimum >= 0))
+        && (!('isDeleted' in data) || data.isDeleted is bool)
+        && (!('deletedAt' in data) || (data.deletedAt is number && data.deletedAt >= 0))
         && data.clientCreatedAt is number && data.clientCreatedAt >= 0
         && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
         && data.createdAt is timestamp
@@ -668,6 +671,8 @@ service cloud.firestore {
           && userExists(userId) && hasCloudAccess(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(productId)
           && isValidProduct(incoming(), userId, productId)
+          && (!('isDeleted' in incoming()) || incoming().isDeleted == false)
+          && !('deletedAt' in incoming())
           && incoming().createdAt is timestamp
           && incoming().updatedAt is timestamp
           && userExists(userId)
@@ -680,17 +685,30 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && (
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'jenis', 'nama', 'kode', 'barcode', 'favorit',
-              'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok', 'stokMinimum',
-              'clientUpdatedAt', 'updatedAt'
-            ]) ||
+            (
+              existing().get('isDeleted', false) == false
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'jenis', 'nama', 'kode', 'barcode', 'favorit',
+                'hargaJual', 'hargaModal', 'kategori', 'satuan', 'stok', 'stokMinimum',
+                'clientUpdatedAt', 'updatedAt'
+              ])
+            ) ||
             incoming().diff(existing()).affectedKeys().hasOnly([
               'stok', 'clientUpdatedAt', 'updatedAt'
             ]) ||
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'stok', 'hargaModal', 'clientUpdatedAt', 'updatedAt'
-            ])
+            (
+              existing().get('isDeleted', false) == false
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'stok', 'hargaModal', 'clientUpdatedAt', 'updatedAt'
+              ])
+            ) ||
+            (
+              incoming().isDeleted == true
+              && incoming().deletedAt is number && incoming().deletedAt >= 0
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'isDeleted', 'deletedAt', 'clientUpdatedAt', 'updatedAt'
+              ])
+            )
           )
           && userExists(userId)
           && hasCloudAccess(userId);

@@ -85,12 +85,15 @@ import {
   processLocalChangeForCloud,
   pushStoreSettingsToCloudNow,
   refreshCatalogFromCloud,
+  registerProductTombstoneListener,
   registerSyncIssueListener,
+  setProtectedProductIdsGetter,
   syncAllWithCloud,
   syncBusinessTypeToUserDoc,
   syncDeltaWithCloud,
   syncOwnerSecurityWithCloud,
   transferRegularDeviceBinding,
+  type DeletedCloudProductInfo,
   type OwnerSecuritySyncResult,
   type RegularDeviceSlot,
   type TrialStatusInfo,
@@ -108,6 +111,7 @@ import {
   DEFAULT_STORE_SETTINGS,
   DEMO_LIMITS,
   deleteLegacyDemoIndexedDb,
+  deleteLocalProductsByIds,
   exportAllDataSnapshot,
   FREE_LOCAL_UID,
   getDataCounts,
@@ -388,6 +392,10 @@ export default function App() {
     resolve: (confirmed: boolean) => void;
   } | null>(null);
   const [cloudProductLimitWarning, setCloudProductLimitWarning] = useState<string | null>(null);
+  const [tombstoneNotice, setTombstoneNotice] = useState<string | null>(null);
+  const [deletedInCartWarnings, setDeletedInCartWarnings] = useState<DeletedCloudProductInfo[]>(
+    [],
+  );
   const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(() => getLastCloudSyncAt());
   const [lastDeltaSyncAt, setLastDeltaSyncAt] = useState<number | null>(() => getLastDeltaSyncAt());
   const [todayFirestoreReads, setTodayFirestoreReads] = useState<number>(
@@ -484,6 +492,8 @@ export default function App() {
   const loadedProfileUidRef = useRef<string | null>(null);
   const explicitSignOutRef = useRef(false);
   const hasActiveTransactionRef = useRef(false);
+  const activeCartProductIdsRef = useRef<Set<string>>(new Set());
+  const pendingDeletedProductsRef = useRef<DeletedCloudProductInfo[]>([]);
   const isSwitchingAccountRef = useRef(false);
   const isFlushingLocalChangeRef = useRef(false);
   const isSavingProfileToCloudRef = useRef(false);
@@ -515,6 +525,44 @@ export default function App() {
     return registerSyncIssueListener(() => {
       setSyncRetryNonce((prev) => prev + 1);
     });
+  }, []);
+
+  useEffect(() => {
+    setProtectedProductIdsGetter(() => Array.from(activeCartProductIdsRef.current));
+    const unsubscribeTombstone = registerProductTombstoneListener((event) => {
+      if (event.deferredDeletedProducts.length > 0) {
+        const mergedMap = new Map<string, DeletedCloudProductInfo>();
+        for (const item of pendingDeletedProductsRef.current) {
+          mergedMap.set(item.id, item);
+        }
+        for (const item of event.deferredDeletedProducts) {
+          mergedMap.set(item.id, item);
+        }
+        const merged = Array.from(mergedMap.values());
+        pendingDeletedProductsRef.current = merged;
+        setDeletedInCartWarnings(merged);
+      }
+      if (event.discardedLocalEdits.length > 0) {
+        const uniqueNames = Array.from(
+          new Set(event.discardedLocalEdits.map((item) => item.nama.trim()).filter(Boolean)),
+        );
+        const label =
+          uniqueNames.length === 1
+            ? `Perubahan lokal untuk produk ${uniqueNames[0]} dibuang karena produk sudah dihapus oleh Owner.`
+            : `Perubahan lokal untuk ${uniqueNames.length} produk (${uniqueNames.slice(0, 3).join(', ')}) dibuang karena produk sudah dihapus oleh Owner.`;
+        setTombstoneNotice(label);
+      }
+      if (event.deletedLocalProductIds.length > 0) {
+        setDataRefreshNonce((prev) => prev + 1);
+        if (!hasActiveTransactionRef.current) {
+          setCloudSyncRevision((prev) => prev + 1);
+        }
+      }
+    });
+    return () => {
+      setProtectedProductIdsGetter(null);
+      unsubscribeTombstone();
+    };
   }, []);
 
   useEffect(() => {
@@ -1160,8 +1208,10 @@ export default function App() {
           );
         }
 
+        const deletedLocalProducts = summary.deletedLocalProducts ?? 0;
         if (
           summary.downloadedProducts > 0 ||
+          deletedLocalProducts > 0 ||
           summary.downloadedTransactions > 0 ||
           summary.updatedSettings !== null
         ) {
@@ -1203,11 +1253,15 @@ export default function App() {
               text: `Data terbaru diterima, namun ada ${partialCount} data belum terkirim. Cek di menu Akun & Cloud.`,
             });
           } else {
+            const deletedLocalProducts = summary.deletedLocalProducts ?? 0;
+            const deletedSuffix =
+              deletedLocalProducts > 0 ? `, ${deletedLocalProducts} produk dihapus` : '';
             const text =
               summary.downloadedProducts > 0 ||
+              deletedLocalProducts > 0 ||
               summary.downloadedTransactions > 0 ||
               summary.updatedSettings !== null
-                ? `Data diperbarui (${summary.downloadedProducts} perubahan produk, ${summary.downloadedTransactions} transaksi diterima).`
+                ? `Data diperbarui (${summary.downloadedProducts} perubahan produk${deletedSuffix}, ${summary.downloadedTransactions} transaksi diterima).`
                 : 'Data sudah paling baru.';
             setCloudSyncStatus({type: 'ok', text});
           }
@@ -2113,9 +2167,24 @@ export default function App() {
       if (!hasActiveTransactionRef.current) {
         setCloudSyncRevision((prev) => prev + 1);
       }
+      const discardedEdits = result.discardedLocalEdits ?? [];
+      if (discardedEdits.length > 0) {
+        const uniqueNames = Array.from(
+          new Set(discardedEdits.map((item) => item.nama.trim()).filter(Boolean)),
+        );
+        setTombstoneNotice(
+          uniqueNames.length === 1
+            ? `Perubahan lokal untuk produk ${uniqueNames[0]} dibuang karena produk sudah dihapus oleh Owner.`
+            : `Perubahan lokal untuk ${uniqueNames.length} produk (${uniqueNames.slice(0, 3).join(', ')}) dibuang karena produk sudah dihapus oleh Owner.`,
+        );
+      }
+      const discardedSuffix =
+        discardedEdits.length > 0
+          ? ` ${discardedEdits.length} perubahan lokal dibuang karena produk sudah dihapus oleh Owner.`
+          : '';
       setCatalogRefreshStatus({
         type: 'ok',
-        text: `Katalog disegarkan: ${result.beforeCount} → ${result.afterCount} produk.`,
+        text: `Katalog disegarkan: ${result.beforeCount} → ${result.afterCount} produk.${discardedSuffix}`,
       });
       setTodayFirestoreReads(getTodayEstimatedFirestoreReads(user.uid).reads);
       void refreshCounts();
@@ -2134,10 +2203,30 @@ export default function App() {
     }
   }, [refreshCounts]);
 
+  const handleCartProductIdsChange = useCallback((ids: string[]) => {
+    activeCartProductIdsRef.current = new Set(ids);
+  }, []);
+
   const handleTransactionStateChange = useCallback(
     (active: boolean) => {
       hasActiveTransactionRef.current = active;
       setHasActiveTransaction(active);
+      if (!active && pendingDeletedProductsRef.current.length > 0) {
+        const idsToDelete = pendingDeletedProductsRef.current.map((item) => item.id);
+        pendingDeletedProductsRef.current = [];
+        setDeletedInCartWarnings([]);
+        void deleteLocalProductsByIds(idsToDelete)
+          .then(() => {
+            setDataRefreshNonce((prev) => prev + 1);
+            if (!hasActiveTransactionRef.current) {
+              setCloudSyncRevision((prev) => prev + 1);
+            }
+            void refreshCounts();
+          })
+          .catch(() => {
+            // abaikan; sinkron berikutnya akan mencoba menghapus ulang
+          });
+      }
       if (!active && pendingStaffEvictionRef.current) {
         const msg = pendingStaffEvictionRef.current;
         pendingStaffEvictionRef.current = null;
@@ -2150,7 +2239,7 @@ export default function App() {
         void handleRefreshCatalog();
       }
     },
-    [evictStaffToLogin, handleRefreshCatalog],
+    [evictStaffToLogin, handleRefreshCatalog, refreshCounts],
   );
 
   const handleCartSummaryChange = useCallback(
@@ -3238,6 +3327,26 @@ export default function App() {
           </div>
         )}
 
+        {tombstoneNotice && (
+          <div
+            role="status"
+            className="rounded-2xl bg-warn-bg border border-warn-line text-warn-fg px-4 py-3 text-xs sm:text-sm font-semibold flex items-start justify-between gap-3"
+          >
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 mt-0.5" aria-hidden="true" />
+              <span className="leading-snug">{tombstoneNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTombstoneNotice(null)}
+              aria-label="Tutup pemberitahuan"
+              className="min-h-[36px] min-w-[36px] -mr-1 -my-1 rounded-xl flex items-center justify-center text-warn-fg/80 hover:text-warn-fg hover:bg-black/5 transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {!isLoaded ? (
           <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
             <BrandLogo
@@ -3266,6 +3375,8 @@ export default function App() {
               onGoToProducts={() => setActiveTab('produk')}
               onTransactionStateChange={handleTransactionStateChange}
               onCartSummaryChange={handleCartSummaryChange}
+              onCartProductIdsChange={handleCartProductIdsChange}
+              ownerDeletedWarnings={deletedInCartWarnings}
               isTrialExpired={trialStatus.isWriteLocked}
               isDemoMode={isDemoMode}
               transactionCount={dataCounts.transactionCount}
