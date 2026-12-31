@@ -1969,7 +1969,7 @@ export const CashierPage: React.FC<CashierPageProps> = ({
 
       {/* Bilah checkout mengambang saat keranjang terisi (mobile) */}
       {cart.length > 0 && (
-        <div className="min-[1024px]:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px)+8px)] left-3 right-3 z-30">
+        <div className="min-[1024px]:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px)+8px)] left-3 right-3 z-30">
           <div className="max-w-6xl mx-auto">
             <button
               type="button"

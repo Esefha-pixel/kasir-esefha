@@ -3190,8 +3190,8 @@ export default function App() {
       <main
         className={`flex-1 w-full ${containerWidthClass} mx-auto px-2.5 sm:px-4 ui-stack ${
           activeTab === 'kasir'
-            ? 'pt-1.5 pb-[4.5rem] min-[1024px]:pt-2.5 min-[1024px]:pb-4'
-            : 'pt-2 pb-[4.5rem] min-[1024px]:pt-3 min-[1024px]:pb-4'
+            ? 'pt-1.5 pb-20 min-[1024px]:pt-2.5 min-[1024px]:pb-4'
+            : 'pt-2 pb-20 min-[1024px]:pt-3 min-[1024px]:pb-4'
         }`}
       >
         {needRefresh && (
@@ -3895,49 +3895,68 @@ export default function App() {
             const isKasir = item.key === 'kasir';
             const roleVars = ICON_TONE_CSS_VARS[ESEFHA_ICON_ROLE_MAP[item.iconName]];
 
+            if (isKasir) {
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setActiveTab(item.key)}
+                  aria-current={isActive ? 'page' : undefined}
+                  style={isActive ? {color: 'var(--accent)'} : undefined}
+                  className={`relative h-14 min-h-[44px] flex flex-col items-center justify-end pb-[8px] gap-0.5 px-1 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
+                    isActive ? 'font-bold' : 'text-ink font-semibold'
+                  }`}
+                >
+                  <span
+                    className={`flex items-center justify-center w-12 h-12 shrink-0 rounded-full ring-4 ring-tabbar transition-all duration-150 ${
+                      isActive
+                        ? 'bg-accent text-accent-fg shadow-[0_8px_18px_-4px_color-mix(in_srgb,var(--color-accent)_60%,rgba(15,23,42,0.45))] scale-[1.03]'
+                        : 'bg-tabbar text-ink border border-line shadow-[0_6px_14px_-4px_rgba(15,23,42,0.22)] hover:border-accent/50'
+                    }`}
+                  >
+                    <EsefhaIcon
+                      name={item.iconName}
+                      variant={isActive ? 'active' : 'inactive'}
+                      size={22}
+                      colorMode={isActive ? 'inherit' : 'semantic'}
+                      className="w-[22px] h-[22px]"
+                      aria-hidden={true}
+                    />
+                  </span>
+                  <span className="text-xs leading-none whitespace-nowrap truncate max-w-full">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            }
+
             return (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setActiveTab(item.key)}
                 aria-current={isActive ? 'page' : undefined}
-                style={
-                  isActive
-                    ? {color: isKasir ? 'var(--accent)' : roleVars.fg}
-                    : undefined
-                }
+                style={isActive ? {color: roleVars.fg} : undefined}
                 className={`relative h-14 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
-                  isActive
-                    ? 'font-bold'
-                    : isKasir
-                      ? 'text-ink font-semibold'
-                      : 'text-muted hover:text-ink font-medium'
+                  isActive ? 'font-bold' : 'text-muted hover:text-ink font-medium'
                 }`}
               >
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    style={{backgroundColor: isKasir ? 'var(--accent)' : roleVars.fg}}
+                    style={{backgroundColor: roleVars.fg}}
                     className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-b-full"
                   />
                 )}
                 <span
-                  style={
-                    isKasir && !isActive
-                      ? {backgroundColor: roleVars.bg}
-                      : !isKasir && isActive
-                        ? getEsefhaIconChipStyle(item.iconName)
-                        : undefined
-                  }
-                  className={`flex items-center justify-center w-10 h-6 rounded-xl transition-colors duration-150 ${
-                    isKasir && isActive ? 'bg-accent text-accent-fg' : ''
-                  }`}
+                  style={isActive ? getEsefhaIconChipStyle(item.iconName) : undefined}
+                  className="flex items-center justify-center w-10 h-6 rounded-xl transition-colors duration-150"
                 >
                   <EsefhaIcon
                     name={item.iconName}
                     variant={isActive ? 'active' : 'inactive'}
                     size={19}
-                    colorMode={isKasir && isActive ? 'inherit' : 'semantic'}
+                    colorMode="semantic"
                     className="w-[19px] h-[19px]"
                     aria-hidden={true}
                   />
