@@ -90,6 +90,8 @@ const LAST_DELTA_SYNC_STORAGE_PREFIX = 'kasir_esefha_cloud_delta_sync_v1_';
 const LAST_STAFF_DELTA_STORAGE_PREFIX = 'kasir_esefha_cloud_staff_delta_v1_';
 const LAST_PROFILE_CHECK_STORAGE_PREFIX = 'kasir_esefha_cloud_profile_check_v1_';
 const LAST_TX_DELTA_STORAGE_PREFIX = 'kasir_esefha_cloud_tx_delta_v1_';
+const LAST_PRODUCT_DELTA_STORAGE_PREFIX = 'kasir_esefha_cloud_product_delta_v1_';
+const LAST_PRODUCT_DELTA_SUCCESS_AT_PREFIX = 'kasir_esefha_cloud_product_delta_ok_at_v1_';
 const DELTA_LOCK_STORAGE_PREFIX = 'kasir_esefha_delta_lock_v1_';
 const DAILY_READS_STORAGE_PREFIX = 'kasir_esefha_firestore_reads_v1_';
 const STOCK_REVIEW_ALERTS_PREFIX = 'kasir_esefha_stock_review_alerts_v1_';
@@ -112,6 +114,14 @@ export const SYNC_ISSUE_RETRY_BACKOFF_MS = [
 export const SYNC_ISSUE_MAX_AUTO_RETRIES = SYNC_ISSUE_RETRY_BACKOFF_MS.length;
 
 export const DELTA_OVERLAP_MS = 2 * 60 * 1000;
+export const PRODUCT_DELTA_OVERLAP_MS = 5 * 60 * 1000;
+// Tanda hapus produk (isDeleted: true) wajib tersimpan di cloud minimal 90 hari
+// dan TIDAK BOLEH dihapus otomatis oleh aplikasi.
+export const TOMBSTONE_RETENTION_DAYS = 90;
+// Perangkat yang tidak berhasil menarik perubahan produk lebih dari 60 hari
+// otomatis menjalankan penyegaran katalog lengkap (dengan seluruh pengaman Segarkan Katalog).
+export const STALE_PRODUCT_CURSOR_DAYS = 60;
+export const STALE_PRODUCT_CURSOR_MS = STALE_PRODUCT_CURSOR_DAYS * 24 * 60 * 60 * 1000;
 export const PROFILE_STAFF_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const DELTA_MIN_AUTO_GAP_MS = 5 * 1000;
 const DELTA_LOCK_TTL_MS = 15 * 1000;
@@ -292,6 +302,7 @@ export interface DeltaSyncSummary {
   priceChangedProducts: Array<{id: string; nama: string; oldPrice: number; newPrice: number}>;
   skipped?: boolean;
   partialIssuesCount?: number;
+  needsCatalogRefreshReason?: 'missing_cursor' | 'stale_cursor';
 }
 
 function createEmptyOutbox(): CloudOutbox {
@@ -619,6 +630,61 @@ function setScopedTimestamp(prefix: string, ts: number, uidOverride?: string | n
     window.localStorage.setItem(`${prefix}${uid}`, String(ts));
   } catch {
     // ignore
+  }
+}
+
+function getProductDeltaCursor(uidOverride?: string | null): number | null {
+  if (typeof window === 'undefined') return null;
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return null;
+  try {
+    const raw = window.localStorage.getItem(`${LAST_PRODUCT_DELTA_STORAGE_PREFIX}${uid}`);
+    if (raw === null || raw.trim() === '') return null;
+    const num = Number(raw);
+    return Number.isFinite(num) && num >= 0 ? Math.floor(num) : null;
+  } catch {
+    return null;
+  }
+}
+
+function setProductDeltaCursor(cursorMs: number, uidOverride?: string | null): void {
+  if (typeof window === 'undefined') return;
+  const uid = uidOverride ?? getActiveStorageUid();
+  if (!uid) return;
+  try {
+    const safe = Number.isFinite(cursorMs) && cursorMs >= 0 ? Math.floor(cursorMs) : 0;
+    window.localStorage.setItem(`${LAST_PRODUCT_DELTA_STORAGE_PREFIX}${uid}`, String(safe));
+  } catch {
+    // ignore
+  }
+}
+
+function extractMaxServerUpdatedAtMs(
+  docsMap: Map<string, Record<string, unknown>>,
+): number | null {
+  let maxMs: number | null = null;
+  for (const raw of docsMap.values()) {
+    const serverMs = extractServerTimestampMs(raw, 'updatedAt');
+    if (serverMs !== null && (maxMs === null || serverMs > maxMs)) {
+      maxMs = serverMs;
+    }
+  }
+  return maxMs;
+}
+
+function saveProductDeltaCursorFromMaxServerMs(
+  uid: string,
+  maxServerMs: number | null,
+  existingCursor: number | null,
+): void {
+  if (maxServerMs !== null) {
+    const nextCursor = Math.max(0, Math.floor(maxServerMs - PRODUCT_DELTA_OVERLAP_MS));
+    const finalCursor =
+      existingCursor !== null ? Math.max(existingCursor, nextCursor) : nextCursor;
+    setProductDeltaCursor(finalCursor, uid);
+  } else if (existingCursor === null) {
+    // Cloud belum punya produk dengan stempel server updatedAt; simpan 0 agar migrasi tidak berulang.
+    setProductDeltaCursor(0, uid);
   }
 }
 
@@ -2945,6 +3011,72 @@ async function listTransactionsDelta(
   return {map, maxServerUpdatedAtMs};
 }
 
+async function listProductsDelta(
+  uid: string,
+  sinceServerMs: number,
+): Promise<{
+  map: Map<string, Record<string, unknown>>;
+  maxServerUpdatedAtMs: number | null;
+  reachedMaxPages: boolean;
+}> {
+  const path = `users/${uid}/products`;
+  const colRef = collection(db, 'users', uid, 'products');
+  const map = new Map<string, Record<string, unknown>>();
+  let maxServerUpdatedAtMs: number | null = null;
+
+  let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+  const pageSize = 200;
+  const maxPages = 20;
+  let reachedMaxPages = false;
+  const safeSinceMs = Number.isFinite(sinceServerMs) && sinceServerMs >= 0 ? Math.floor(sinceServerMs) : 0;
+
+  for (let page = 0; page < maxPages; page += 1) {
+    const q: Query<DocumentData> = lastDoc
+      ? query(
+          colRef,
+          where('updatedAt', '>', Timestamp.fromMillis(safeSinceMs)),
+          orderBy('updatedAt'),
+          startAfter(lastDoc),
+          limit(pageSize),
+        )
+      : query(
+          colRef,
+          where('updatedAt', '>', Timestamp.fromMillis(safeSinceMs)),
+          orderBy('updatedAt'),
+          limit(pageSize),
+        );
+
+    let snap;
+    try {
+      snap = await getDocs(q);
+      recordEstimatedFirestoreReads(Math.max(1, snap.docs.length), uid);
+    } catch (error) {
+      if (isPermissionError(error)) handleFirestoreError(error, OperationType.LIST, path);
+      throw error;
+    }
+
+    for (const docSnap of snap.docs) {
+      const data = docSnap.data();
+      map.set(docSnap.id, data);
+      const serverMs = extractServerTimestampMs(data, 'updatedAt');
+      if (serverMs !== null && (maxServerUpdatedAtMs === null || serverMs > maxServerUpdatedAtMs)) {
+        maxServerUpdatedAtMs = serverMs;
+      }
+    }
+
+    if (snap.docs.length < pageSize) {
+      break;
+    }
+    if (page === maxPages - 1) {
+      reachedMaxPages = true;
+    } else {
+      lastDoc = snap.docs[snap.docs.length - 1];
+    }
+  }
+
+  return {map, maxServerUpdatedAtMs, reachedMaxPages};
+}
+
 async function listUserSubcollectionWithMeta(
   uid: string,
   subcollection: 'products' | 'transactions' | 'suppliers' | 'stock_movements' | 'kasbon',
@@ -3985,9 +4117,18 @@ export async function syncDeltaWithCloud(
     const partialIssuesCount = loadSyncIssueAlerts(uid).length;
 
     const syncStartedAt = Date.now();
-    const lastDeltaAt = getLastDeltaSyncAt(uid);
-    const cutoffMs =
-      lastDeltaAt !== null ? Math.max(0, lastDeltaAt - DELTA_OVERLAP_MS) : 0;
+    const productCursor = getProductDeltaCursor(uid);
+    const lastProductDeltaSuccessAt = getScopedTimestamp(
+      LAST_PRODUCT_DELTA_SUCCESS_AT_PREFIX,
+      uid,
+    );
+    const needsCatalogRefreshReason: 'missing_cursor' | 'stale_cursor' | undefined =
+      productCursor === null
+        ? 'missing_cursor'
+        : lastProductDeltaSuccessAt === null ||
+            syncStartedAt - lastProductDeltaSuccessAt > STALE_PRODUCT_CURSOR_MS
+          ? 'stale_cursor'
+          : undefined;
 
     const lastStaffDeltaAt = getScopedTimestamp(LAST_STAFF_DELTA_STORAGE_PREFIX, uid);
     const lastProfileCheckAt = getScopedTimestamp(LAST_PROFILE_CHECK_STORAGE_PREFIX, uid);
@@ -4003,14 +4144,14 @@ export async function syncDeltaWithCloud(
       lastProfileCheckAt === null ||
       syncStartedAt - lastProfileCheckAt >= PROFILE_STAFF_CHECK_INTERVAL_MS;
 
-    // Tarik delta produk (clientUpdatedAt > cutoff), delta transaksi ringan
-    // (updatedAt server timestamp agar laba hari ini selalu sama di HP & Desktop),
-    // serta staff. Profil toko & jumlah staff dicek maksimal tiap 5 menit atau saat diminta.
-    const productPromise = listUserSubcollection(uid, 'products', {
-      sinceField: 'clientUpdatedAt',
-      sinceMs: cutoffMs,
-      exclusive: true,
-    });
+    // Tarik delta produk berdasarkan stempel server updatedAt (> penanda terakhir yang sudah
+    // dikurangi jendela tumpang-tindih 5 menit). Jika penanda belum ada (migrasi sekali jalan)
+    // atau perangkat >60 hari tidak menarik perubahan, lewati query produk dan minta
+    // penyegaran katalog lengkap memakai pengaman Segarkan Katalog.
+    const productPromise =
+      needsCatalogRefreshReason !== undefined
+        ? Promise.resolve(null)
+        : listProductsDelta(uid, productCursor as number);
 
     const txDeltaPromise = listTransactionsDelta(uid, txSinceServerMs, todayStartMs).catch(
       () => null,
@@ -4048,7 +4189,7 @@ export async function syncDeltaWithCloud(
           .catch(() => null)
       : Promise.resolve(null);
 
-    const [deltaProductMap, txDeltaResult, staffResult, storeSnap, userRootSnap] =
+    const [productDeltaResult, txDeltaResult, staffResult, storeSnap, userRootSnap] =
       await Promise.all([
         productPromise,
         txDeltaPromise,
@@ -4056,6 +4197,16 @@ export async function syncDeltaWithCloud(
         storePromise,
         userRootPromise,
       ]);
+
+    const deltaProductMap = productDeltaResult?.map ?? new Map<string, Record<string, unknown>>();
+    if (productDeltaResult !== null && !productDeltaResult.reachedMaxPages) {
+      saveProductDeltaCursorFromMaxServerMs(
+        uid,
+        productDeltaResult.maxServerUpdatedAtMs,
+        productCursor,
+      );
+      setScopedTimestamp(LAST_PRODUCT_DELTA_SUCCESS_AT_PREFIX, syncStartedAt, uid);
+    }
 
     if (shouldCheckProfileAndStaffCount) {
       setScopedTimestamp(LAST_PROFILE_CHECK_STORAGE_PREFIX, syncStartedAt, uid);
@@ -4146,6 +4297,7 @@ export async function syncDeltaWithCloud(
         priceChangedCount: 0,
         priceChangedProducts: [],
         partialIssuesCount,
+        ...(needsCatalogRefreshReason ? {needsCatalogRefreshReason} : {}),
       };
     }
 
@@ -4180,6 +4332,7 @@ export async function syncDeltaWithCloud(
         priceChangedCount: 0,
         priceChangedProducts: [],
         partialIssuesCount,
+        ...(needsCatalogRefreshReason ? {needsCatalogRefreshReason} : {}),
       };
     }
 
@@ -4355,6 +4508,7 @@ export async function syncDeltaWithCloud(
       priceChangedCount: priceChangedProducts.length,
       priceChangedProducts,
       partialIssuesCount: loadSyncIssueAlerts(uid).length,
+      ...(needsCatalogRefreshReason ? {needsCatalogRefreshReason} : {}),
     };
   })();
 
@@ -5177,6 +5331,14 @@ export async function syncAllWithCloud(options?: {
     const syncedAt = syncStartedAt;
     setLastCloudSyncAt(syncedAt, uid);
     setLastDeltaSyncAt(syncedAt, uid);
+    if (!productsReachedMaxPages) {
+      saveProductDeltaCursorFromMaxServerMs(
+        uid,
+        extractMaxServerUpdatedAtMs(cloudProductMap),
+        getProductDeltaCursor(uid),
+      );
+      setScopedTimestamp(LAST_PRODUCT_DELTA_SUCCESS_AT_PREFIX, syncedAt, uid);
+    }
     if (maxTxServerUpdatedAtMs !== null) {
       setScopedTimestamp(LAST_TX_DELTA_STORAGE_PREFIX, maxTxServerUpdatedAtMs, uid);
     }
@@ -5324,6 +5486,12 @@ export async function refreshCatalogFromCloud(
     }
 
     const {beforeCount, afterCount} = await replaceAllLocalProducts(parsedProducts);
+    saveProductDeltaCursorFromMaxServerMs(
+      uid,
+      extractMaxServerUpdatedAtMs(cloudProductMap),
+      null,
+    );
+    setScopedTimestamp(LAST_PRODUCT_DELTA_SUCCESS_AT_PREFIX, syncedAt, uid);
     markOnlineVerified();
 
     return {

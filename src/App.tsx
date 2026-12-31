@@ -498,6 +498,9 @@ export default function App() {
   const isFlushingLocalChangeRef = useRef(false);
   const isSavingProfileToCloudRef = useRef(false);
   const hasRunInitialSyncForUidRef = useRef<string | null>(null);
+  const autoCatalogRefreshDeclinedKeyRef = useRef<string | null>(null);
+  const autoCatalogRefreshReasonRef = useRef<'missing_cursor' | 'stale_cursor' | null>(null);
+  const isRefreshingCatalogRef = useRef(false);
   const pendingStaffEvictionRef = useRef<string | null>(null);
   const activeCashierRef = useRef<ActiveCashierSession>(activeCashier);
   const isSyncingCloudRef = useRef(isSyncingCloud);
@@ -520,6 +523,7 @@ export default function App() {
   const wasOnlineRef = useRef(isOnline);
   const {needRefresh, isUpdating, applyUpdate} = usePWAUpdate();
   const [syncRetryNonce, setSyncRetryNonce] = useState(0);
+  const [autoCatalogRefreshNonce, setAutoCatalogRefreshNonce] = useState(0);
 
   useEffect(() => {
     return registerSyncIssueListener(() => {
@@ -1242,6 +1246,28 @@ export default function App() {
                 pendingStaffEvictionRef.current = evictReason;
               }
             }
+          }
+        }
+
+        if (summary.needsCatalogRefreshReason) {
+          const reason = summary.needsCatalogRefreshReason;
+          const declineKey = `${user.uid}:${reason}`;
+          if (
+            autoCatalogRefreshDeclinedKeyRef.current !== declineKey &&
+            !isRefreshingCatalogRef.current &&
+            !refreshCatalogConfirmRef.current
+          ) {
+            autoCatalogRefreshReasonRef.current = reason;
+            pendingCatalogRefreshRef.current = true;
+            setPendingCatalogRefresh(true);
+            setCatalogRefreshStatus({
+              type: 'info',
+              text:
+                reason === 'missing_cursor'
+                  ? 'Menyiapkan penanda sinkronisasi produk berbasis waktu server (migrasi sekali jalan).'
+                  : 'Perangkat ini belum menarik perubahan produk lebih dari 60 hari. Menjalankan penyegaran katalog lengkap.',
+            });
+            setAutoCatalogRefreshNonce((prev) => prev + 1);
           }
         }
 
@@ -2107,11 +2133,14 @@ export default function App() {
     resolveRefreshCatalogConfirm(true);
   }, [resolveRefreshCatalogConfirm]);
 
-  const handleRefreshCatalog = useCallback(async () => {
+  const handleRefreshCatalog = useCallback(async (autoReason?: 'missing_cursor' | 'stale_cursor') => {
     const user = auth.currentUser;
-    if (!user || isSwitchingAccountRef.current) return;
+    if (!user || isSwitchingAccountRef.current || isRefreshingCatalogRef.current) return;
 
     if (hasActiveTransactionRef.current) {
+      if (autoReason) {
+        autoCatalogRefreshReasonRef.current = autoReason;
+      }
       pendingCatalogRefreshRef.current = true;
       setPendingCatalogRefresh(true);
       setCatalogRefreshStatus({
@@ -2123,8 +2152,21 @@ export default function App() {
 
     pendingCatalogRefreshRef.current = false;
     setPendingCatalogRefresh(false);
+    isRefreshingCatalogRef.current = true;
     setIsRefreshingCatalog(true);
-    setCatalogRefreshStatus(null);
+    setCatalogRefreshStatus(
+      autoReason === 'missing_cursor'
+        ? {
+            type: 'info',
+            text: 'Menyiapkan penanda sinkronisasi produk berbasis waktu server (migrasi sekali jalan).',
+          }
+        : autoReason === 'stale_cursor'
+          ? {
+              type: 'info',
+              text: 'Perangkat ini belum menarik perubahan produk lebih dari 60 hari. Menjalankan penyegaran katalog lengkap.',
+            }
+          : null,
+    );
 
     try {
       const result = await refreshCatalogFromCloud({
@@ -2153,6 +2195,9 @@ export default function App() {
         return;
       }
       if (result.cancelled) {
+        if (autoReason) {
+          autoCatalogRefreshDeclinedKeyRef.current = `${user.uid}:${autoReason}`;
+        }
         setCatalogRefreshStatus({
           type: 'info',
           text: 'Penyegaran katalog dibatalkan. Katalog produk lokal tidak diubah.',
@@ -2160,6 +2205,8 @@ export default function App() {
         setTodayFirestoreReads(getTodayEstimatedFirestoreReads(user.uid).reads);
         return;
       }
+      autoCatalogRefreshDeclinedKeyRef.current = null;
+      autoCatalogRefreshReasonRef.current = null;
       setCloudProductLimitWarning(null);
       setLegacyProductsCount(0);
       setHasPendingCloud(hasPendingCloudChanges(user.uid));
@@ -2199,9 +2246,18 @@ export default function App() {
         text: msg || 'Gagal menyegarkan katalog produk.',
       });
     } finally {
+      isRefreshingCatalogRef.current = false;
       setIsRefreshingCatalog(false);
     }
   }, [refreshCounts]);
+
+  useEffect(() => {
+    if (autoCatalogRefreshNonce === 0) return;
+    const reason = autoCatalogRefreshReasonRef.current;
+    if (!reason) return;
+    if (hasActiveTransactionRef.current) return;
+    void handleRefreshCatalog(reason);
+  }, [autoCatalogRefreshNonce, handleRefreshCatalog]);
 
   const handleCartProductIdsChange = useCallback((ids: string[]) => {
     activeCartProductIdsRef.current = new Set(ids);
@@ -2236,7 +2292,7 @@ export default function App() {
       if (!active && pendingCatalogRefreshRef.current) {
         pendingCatalogRefreshRef.current = false;
         setPendingCatalogRefresh(false);
-        void handleRefreshCatalog();
+        void handleRefreshCatalog(autoCatalogRefreshReasonRef.current ?? undefined);
       }
     },
     [evictStaffToLogin, handleRefreshCatalog, refreshCounts],
