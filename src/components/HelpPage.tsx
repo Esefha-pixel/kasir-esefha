@@ -1,9 +1,11 @@
 import {ArrowLeft, ExternalLink, HelpCircle, MessageCircle} from 'lucide-react';
 import React, {useMemo, useState} from 'react';
 import {
+  type AccountTier,
   buildWhatsAppSupportUrl,
   type SupportMessageKind,
 } from '../config/lisensi';
+import {AppRatingForm} from './AppRatingForm';
 
 declare const __MEJANOTA_BUILD_ID__: string | undefined;
 
@@ -15,6 +17,7 @@ const APP_VERSION_LABEL =
 export interface HelpSupportContext {
   namaUsaha: string;
   userUid?: string | null;
+  tier?: AccountTier;
   paketLabel?: string;
   peran?: 'Owner' | 'Staff';
   isOnline?: boolean;
@@ -24,6 +27,7 @@ export interface HelpSupportContext {
 interface HelpPageProps {
   onBack: () => void;
   supportContext?: HelpSupportContext;
+  onRatingSubmitted?: () => void;
 }
 
 type HelpTopicKey = 'transaksi' | 'produk' | 'backup' | 'pulihkan';
@@ -99,7 +103,11 @@ function formatLastSyncLabel(ts: number | null | undefined): string {
   }
 }
 
-export const HelpPage: React.FC<HelpPageProps> = ({onBack, supportContext}) => {
+export const HelpPage: React.FC<HelpPageProps> = ({
+  onBack,
+  supportContext,
+  onRatingSubmitted,
+}) => {
   const [activeTopic, setActiveTopic] = useState<HelpTopicKey>('transaksi');
   const [supportKind, setSupportKind] = useState<SupportMessageKind>('kendala');
   const [supportDetail, setSupportDetail] = useState('');
@@ -290,6 +298,23 @@ export const HelpPage: React.FC<HelpPageProps> = ({onBack, supportContext}) => {
           <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
         </a>
       </section>
+
+      {supportContext?.userUid && supportContext.peran !== 'Staff' && (
+        <section
+          aria-label="Penilaian Aplikasi"
+          className="bg-surface border border-line rounded-2xl p-5 shadow-[0_1px_3px_rgba(23,43,77,0.04)]"
+        >
+          <AppRatingForm
+            userUid={supportContext.userUid}
+            namaUsaha={supportContext.namaUsaha}
+            tier={supportContext.tier ?? 'gratis'}
+            paketLabel={supportContext.paketLabel ?? 'Akun Gratis'}
+            isOnline={isOnline}
+            lastSyncLabel={formatLastSyncLabel(supportContext.lastSyncAt)}
+            onSubmitted={() => onRatingSubmitted?.()}
+          />
+        </section>
+      )}
 
       <button
         type="button"

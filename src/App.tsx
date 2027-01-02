@@ -6,6 +6,7 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Star,
   Store,
   WifiOff,
   X,
@@ -20,6 +21,7 @@ import {
 } from './utils/iconColors';
 import {onAuthStateChanged, type User} from 'firebase/auth';
 import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
+import {AppRatingForm} from './components/AppRatingForm';
 import {BerandaPage} from './components/BerandaPage';
 import {BrandLogo} from './components/BrandLogo';
 import {CashierPage} from './components/CashierPage';
@@ -60,7 +62,12 @@ const LazyPageFallback = () => (
     Memuat halaman...
   </div>
 );
-import {getKodeAkun} from './config/lisensi';
+import {type AccountTier, getKodeAkun} from './config/lisensi';
+import {
+  dismissRatingPromptPermanently,
+  shouldShowBerandaRatingPrompt,
+  snoozeRatingPrompt,
+} from './utils/appRatings';
 import {consumeCheckoutOrderFromUrl} from './utils/paymentApi';
 import {useBackHandler, useMobileBackGuard} from './utils/mobileBackStack';
 import {
@@ -347,6 +354,8 @@ export default function App() {
   const [isFormInputFocused, setIsFormInputFocused] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isRatingDialogOpen, setIsRatingDialogOpen] = useState(false);
+  const [ratingPromptRevision, setRatingPromptRevision] = useState(0);
   const [exitHintVisible, setExitHintVisible] = useState(false);
   const lastRootBackAtRef = useRef(0);
   const exitHintTimerRef = useRef<number | null>(null);
@@ -2633,6 +2642,7 @@ export default function App() {
   useBackHandler(isMainAppActive && activeTab !== 'kasir', () => setActiveTab('kasir'));
   useBackHandler(isMainAppActive && showOnboarding, handleOnboardingSkip);
   useBackHandler(isMainAppActive && isHelpOpen, () => setIsHelpOpen(false));
+  useBackHandler(isMainAppActive && isRatingDialogOpen, () => setIsRatingDialogOpen(false));
   useMobileBackGuard({
     enabled: isMainAppActive,
     onRootBack: handleRootBackPress,
@@ -2724,9 +2734,40 @@ export default function App() {
     !isStaffSession;
   const hasCustomHeaderBanner =
     (trialStatus.hasFullAccess || isAdminUser) && Boolean(settings.headerBannerDataUrl);
+  const currentAccountTier: AccountTier = trialStatus.isBusinessActive
+    ? 'bisnis'
+    : trialStatus.isRegularActive
+      ? 'reguler'
+      : 'gratis';
+  const currentPaketLabel =
+    trialStatus.isDeveloper || isAdminUser
+      ? 'Developer'
+      : currentAccountTier === 'bisnis'
+        ? 'Akun Bisnis'
+        : currentAccountTier === 'reguler'
+          ? 'Akun Reguler'
+          : 'Akun Gratis';
+  const firstLoginAtMs = (() => {
+    const raw = firebaseUser?.metadata?.creationTime;
+    if (!raw) return null;
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  })();
+  const showRatingPrompt =
+    ratingPromptRevision >= 0 &&
+    shouldShowBerandaRatingPrompt({
+      uid: firebaseUser?.uid ?? null,
+      isStaffSession,
+      isOnline,
+      hasActiveTransaction,
+      showOnboarding,
+      transactionCount: dataCounts.transactionCount,
+      firstLoginAtMs,
+    });
   const hasBlockingOverlay =
     showOnboarding ||
     isHelpOpen ||
+    isRatingDialogOpen ||
     Boolean(deviceConflict) ||
     demoModal.isOpen ||
     migrateModal.isOpen ||
@@ -3496,6 +3537,16 @@ export default function App() {
                       }
                     : undefined
                 }
+                showRatingPrompt={showRatingPrompt}
+                onOpenRating={() => setIsRatingDialogOpen(true)}
+                onSnoozeRating={() => {
+                  snoozeRatingPrompt(firebaseUser?.uid ?? null);
+                  setRatingPromptRevision((prev) => prev + 1);
+                }}
+                onDismissRating={() => {
+                  dismissRatingPromptPermanently(firebaseUser?.uid ?? null);
+                  setRatingPromptRevision((prev) => prev + 1);
+                }}
               />
             )}
 
@@ -3680,23 +3731,51 @@ export default function App() {
       >
         <HelpPage
           onBack={() => setIsHelpOpen(false)}
+          onRatingSubmitted={() => setRatingPromptRevision((prev) => prev + 1)}
           supportContext={{
             namaUsaha: settings.namaUsaha,
             userUid: firebaseUser?.uid ?? null,
-            paketLabel:
-              trialStatus.isDeveloper || isAdminUser
-                ? 'Developer'
-                : trialStatus.isBusinessActive
-                  ? 'Akun Bisnis'
-                  : trialStatus.isRegularActive
-                    ? 'Akun Reguler'
-                    : 'Akun Gratis',
+            tier: currentAccountTier,
+            paketLabel: currentPaketLabel,
             peran: isStaffSession ? 'Staff' : 'Owner',
             isOnline,
             lastSyncAt: lastDeltaSyncAt ?? lastCloudSyncAt,
           }}
         />
       </FocusedStageDialog>
+
+      <CompactDialog
+        isOpen={isRatingDialogOpen && Boolean(firebaseUser?.uid) && !isStaffSession}
+        onClose={() => setIsRatingDialogOpen(false)}
+        icon={<Star className="w-5 h-5" aria-hidden="true" />}
+        title="Penilaian Aplikasi"
+        subtitle="Pilih 1 sampai 5 bintang sesuai pengalaman Anda menggunakan MejaNota."
+        maxWidthClass="max-w-md"
+      >
+        {firebaseUser?.uid && (
+          <AppRatingForm
+            hideHeader
+            userUid={firebaseUser.uid}
+            namaUsaha={settings.namaUsaha}
+            tier={currentAccountTier}
+            paketLabel={currentPaketLabel}
+            isOnline={isOnline}
+            lastSyncLabel={
+              lastDeltaSyncAt ?? lastCloudSyncAt
+                ? new Intl.DateTimeFormat('id-ID', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }).format(new Date((lastDeltaSyncAt ?? lastCloudSyncAt) as number))
+                : 'Belum ada'
+            }
+            onSubmitted={() => setRatingPromptRevision((prev) => prev + 1)}
+            onClose={() => setIsRatingDialogOpen(false)}
+          />
+        )}
+      </CompactDialog>
 
       <DeviceBindingModal
         conflict={deviceConflict}

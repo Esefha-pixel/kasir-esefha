@@ -454,6 +454,28 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAppRating(data, userId) {
+      return data.keys().hasOnly([
+          'ownerId', 'kodeAkun', 'namaUsaha', 'tier',
+          'rating', 'comment', 'appVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'ownerId', 'kodeAkun', 'namaUsaha', 'tier',
+          'rating', 'comment', 'appVersion', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.kodeAkun is string && data.kodeAkun.size() >= 1 && data.kodeAkun.size() <= 16
+        && data.namaUsaha is string && data.namaUsaha.size() >= 1 && data.namaUsaha.size() <= 80
+        && data.tier in ['gratis', 'reguler', 'bisnis']
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() <= 500
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
       allow list: if isAdmin();
@@ -840,6 +862,21 @@ service cloud.firestore {
 
     match /payment_events/{eventId} {
       allow read, write: if false;
+    }
+
+    match /app_ratings/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && isValidId(userId)
+        && isValidAppRating(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isValidId(userId)
+        && isValidAppRating(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }

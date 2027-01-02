@@ -1,4 +1,4 @@
-import {Activity, ArrowRight, BookOpen, ChevronRight, CircleHelp, Lock, LogOut, Minus, Printer, Store, TrendingDown, TrendingUp, WifiOff} from 'lucide-react';
+import {Activity, ArrowRight, BookOpen, ChevronRight, CircleHelp, Lock, LogOut, Minus, Printer, Star, Store, TrendingDown, TrendingUp, WifiOff, X} from 'lucide-react';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   computeShiftLiveStats,
@@ -53,6 +53,10 @@ interface BerandaPageProps {
   onSwitchCashier?: () => void;
   onSignOut?: () => void;
   onOpenMonitoring?: () => void;
+  showRatingPrompt?: boolean;
+  onOpenRating?: () => void;
+  onSnoozeRating?: () => void;
+  onDismissRating?: () => void;
 }
 
 const SHORT_DAYS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as const;
@@ -122,6 +126,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
   onSwitchCashier,
   onSignOut,
   onOpenMonitoring,
+  showRatingPrompt = false,
+  onOpenRating,
+  onSnoozeRating,
+  onDismissRating,
 }) => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
@@ -589,6 +597,58 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({
               ))}
             </div>
           </section>
+
+          {showRatingPrompt && onOpenRating && (
+            <section
+              aria-label="Penilaian Aplikasi MejaNota"
+              className="bg-surface rounded-2xl border border-line p-3.5 sm:p-4 space-y-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <span
+                  className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0"
+                  aria-hidden={true}
+                >
+                  <Star className="w-4 h-4" />
+                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <h3 className="text-sm font-bold text-ink leading-snug">
+                    Bagaimana pengalaman pakai MejaNota?
+                  </h3>
+                  <p className="text-xs text-muted leading-relaxed">
+                    Luangkan sebentar untuk memberi nilai. Masukan Anda membantu kami memperbaiki aplikasi agar makin nyaman dipakai sehari-hari.
+                  </p>
+                </div>
+                {onDismissRating && (
+                  <button
+                    type="button"
+                    onClick={onDismissRating}
+                    aria-label="Jangan tampilkan lagi"
+                    className="min-h-[36px] min-w-[36px] -mt-1 -mr-1 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-surface-subtle transition-colors shrink-0 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" aria-hidden={true} />
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2 pl-11">
+                <button
+                  type="button"
+                  onClick={onOpenRating}
+                  className="min-h-[40px] px-4 rounded-xl bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer"
+                >
+                  Beri Nilai
+                </button>
+                {onSnoozeRating && (
+                  <button
+                    type="button"
+                    onClick={onSnoozeRating}
+                    className="min-h-[40px] px-3.5 rounded-xl bg-surface-subtle border border-line text-xs font-semibold text-ink hover:border-ink/40 transition-colors cursor-pointer"
+                  >
+                    Nanti
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
 
           {!isStaffSession && (
             <section aria-label="Buku Kasbon">

@@ -830,6 +830,33 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AppRating": {
+      "title": "AppRating",
+      "description": "Owner-submitted internal app rating (1-5 stars) and optional feedback visible only to the owner and admins; no email stored.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "kodeAkun": { "type": "string" },
+        "namaUsaha": { "type": "string" },
+        "tier": { "type": "string", "enum": ["gratis", "reguler", "bisnis"] },
+        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "comment": { "type": "string", "maxLength": 500 },
+        "appVersion": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "kodeAkun",
+        "namaUsaha",
+        "tier",
+        "rating",
+        "comment",
+        "appVersion",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -910,6 +937,12 @@
         "$ref": "#/entities/PaymentEvent"
       },
       "description": "Backend-only webhook idempotency log denied to all client reads and writes."
+    },
+    "/app_ratings/{userId}": {
+      "schema": {
+        "$ref": "#/entities/AppRating"
+      },
+      "description": "Internal app ratings (1 doc per Owner UID, no email stored). Readable by owner and admin; listable by admin only."
     }
   }
 }

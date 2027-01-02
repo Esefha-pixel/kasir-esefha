@@ -10,6 +10,7 @@ import {
   Search,
   ShieldCheck,
   Smartphone,
+  Star,
   StickyNote,
   Trash2,
   Users,
@@ -48,6 +49,10 @@ import {
   type BusinessType,
   isValidBusinessType,
 } from '../config/jenisUsaha';
+import {
+  type AppRatingRecord,
+  listAppRatingsForAdmin,
+} from '../utils/appRatings';
 import {formatDateTimeId} from '../utils/format';
 import {updateEntitlementAsAdmin} from '../utils/paymentApi';
 import {CompactDialog} from './SurfaceLayer';
@@ -114,6 +119,21 @@ const FILTER_OPTIONS: Array<{key: AdminFilterKey; label: string}> = [
   {key: 'bisnis_expired', label: 'Bisnis Expired'},
 ];
 
+type AdminSectionKey = 'users' | 'ratings';
+type RatingFilterKey = 'semua' | 'perhatian' | '5' | '4' | '3' | '2' | '1';
+
+const RATING_FILTER_OPTIONS: Array<{key: RatingFilterKey; label: string}> = [
+  {key: 'semua', label: 'Semua'},
+  {key: 'perhatian', label: '1-3 Bintang'},
+  {key: '5', label: '5 Bintang'},
+  {key: '4', label: '4 Bintang'},
+  {key: '3', label: '3 Bintang'},
+  {key: '2', label: '2 Bintang'},
+  {key: '1', label: '1 Bintang'},
+];
+
+const ADMIN_RATINGS_LIMIT = 50;
+
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 function isRegularAccountActive(u: AdminUserData, now: number): boolean {
@@ -163,6 +183,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<AdminFilterKey>('semua');
+  const [adminSection, setAdminSection] = useState<AdminSectionKey>('users');
+  const [ratings, setRatings] = useState<AppRatingRecord[]>([]);
+  const [isLoadingRatings, setIsLoadingRatings] = useState(false);
+  const [ratingsLoaded, setRatingsLoaded] = useState(false);
+  const [ratingsError, setRatingsError] = useState<string | null>(null);
+  const [ratingFilter, setRatingFilter] = useState<RatingFilterKey>('semua');
   const [updatingUid, setUpdatingUid] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<{type: 'ok' | 'error'; text: string} | null>(
     null,
@@ -292,6 +318,55 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
       void loadAllUsers();
     }
   }, [isAuthorizedAdmin, loadAllUsers]);
+
+  const loadAppRatings = useCallback(async () => {
+    if (!isAuthorizedAdmin) return;
+    setIsLoadingRatings(true);
+    setRatingsError(null);
+    try {
+      const items = await listAppRatingsForAdmin(ADMIN_RATINGS_LIMIT);
+      setRatings(items);
+      setRatingsLoaded(true);
+    } catch (err) {
+      const msg = getUserFriendlyErrorMessage(err);
+      setRatingsError(msg || 'Gagal memuat daftar penilaian aplikasi.');
+    } finally {
+      setIsLoadingRatings(false);
+    }
+  }, [isAuthorizedAdmin]);
+
+  useEffect(() => {
+    if (isAuthorizedAdmin && adminSection === 'ratings' && !ratingsLoaded && !isLoadingRatings) {
+      void loadAppRatings();
+    }
+  }, [adminSection, isAuthorizedAdmin, isLoadingRatings, loadAppRatings, ratingsLoaded]);
+
+  const ratingStats = useMemo(() => {
+    const total = ratings.length;
+    const distribution: Record<1 | 2 | 3 | 4 | 5, number> = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0};
+    let sum = 0;
+    let attentionCount = 0;
+    for (const r of ratings) {
+      sum += r.rating;
+      if (r.rating >= 1 && r.rating <= 5) {
+        distribution[r.rating as 1 | 2 | 3 | 4 | 5] += 1;
+      }
+      if (r.rating <= 3) attentionCount += 1;
+    }
+    return {
+      total,
+      average: total > 0 ? sum / total : 0,
+      attentionCount,
+      distribution,
+    };
+  }, [ratings]);
+
+  const filteredRatings = useMemo(() => {
+    if (ratingFilter === 'semua') return ratings;
+    if (ratingFilter === 'perhatian') return ratings.filter((r) => r.rating <= 3);
+    const target = Number(ratingFilter);
+    return ratings.filter((r) => r.rating === target);
+  }, [ratingFilter, ratings]);
 
   const handleActivateOrExtendRegular = async (target: AdminUserData) => {
     if (updatingUid) return;
@@ -749,27 +824,251 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {adminSection === 'users' && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filteredUsers.length === 0}
+              className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-surface text-ink border border-line text-xs font-bold hover:border-ink/40 transition-colors cursor-pointer disabled:opacity-45"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Ekspor CSV</span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={handleExportCsv}
-            disabled={filteredUsers.length === 0}
-            className="min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1.5 bg-surface text-ink border border-line text-xs font-bold hover:border-ink/40 transition-colors cursor-pointer disabled:opacity-45"
-          >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Ekspor CSV</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void loadAllUsers()}
-            disabled={isLoading}
+            onClick={() =>
+              void (adminSection === 'users' ? loadAllUsers() : loadAppRatings())
+            }
+            disabled={adminSection === 'users' ? isLoading : isLoadingRatings}
             className="min-h-[40px] px-3.5 rounded-xl inline-flex items-center gap-1.5 bg-accent text-accent-fg text-xs font-bold hover:bg-accent-hover transition-colors cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${
+                (adminSection === 'users' ? isLoading : isLoadingRatings) ? 'animate-spin' : ''
+              }`}
+            />
             <span>Segarkan</span>
           </button>
         </div>
       </div>
 
+      {/* Section Switcher */}
+      <div
+        role="tablist"
+        aria-label="Bagian dashboard admin"
+        className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-surface-subtle border border-line max-w-md"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={adminSection === 'users'}
+          onClick={() => setAdminSection('users')}
+          className={`min-h-[40px] px-3 rounded-lg inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
+            adminSection === 'users'
+              ? 'bg-surface text-ink border border-line shadow-[0_1px_2px_rgba(23,43,77,0.06)]'
+              : 'text-muted border border-transparent hover:text-ink'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Akun Pelanggan</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={adminSection === 'ratings'}
+          onClick={() => setAdminSection('ratings')}
+          className={`min-h-[40px] px-3 rounded-lg inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
+            adminSection === 'ratings'
+              ? 'bg-surface text-ink border border-line shadow-[0_1px_2px_rgba(23,43,77,0.06)]'
+              : 'text-muted border border-transparent hover:text-ink'
+          }`}
+        >
+          <Star className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Rating & Masukan</span>
+        </button>
+      </div>
+
+      {adminSection === 'ratings' ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="rounded-2xl bg-surface border border-line p-3.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                Rata-rata Bintang
+              </p>
+              <p className="mt-1 text-xl font-bold text-ink font-kasir-num inline-flex items-center gap-1.5">
+                <Star className="w-4 h-4 fill-warn-fg text-warn-fg shrink-0" aria-hidden="true" />
+                <span>{ratingStats.total > 0 ? ratingStats.average.toFixed(1) : '-'}</span>
+              </p>
+            </div>
+            <div className="rounded-2xl bg-surface border border-line p-3.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                Total Penilai
+              </p>
+              <p className="mt-1 text-xl font-bold text-ink font-kasir-num">
+                {ratingStats.total}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-surface border border-line p-3.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                Perlu Perhatian (1-3)
+              </p>
+              <p
+                className={`mt-1 text-xl font-bold font-kasir-num ${
+                  ratingStats.attentionCount > 0 ? 'text-danger-fg' : 'text-ink'
+                }`}
+              >
+                {ratingStats.attentionCount}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-surface border border-line p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-ink">Distribusi Bintang</h2>
+              <p className="text-[11px] text-muted">
+                Menampilkan maksimal {ADMIN_RATINGS_LIMIT} penilaian terbaru per muat ulang.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              {([5, 4, 3, 2, 1] as const).map((starVal) => {
+                const count = ratingStats.distribution[starVal];
+                const pct =
+                  ratingStats.total > 0 ? Math.round((count / ratingStats.total) * 100) : 0;
+                return (
+                  <div key={starVal} className="flex items-center gap-2.5 text-xs">
+                    <span className="w-10 inline-flex items-center gap-1 font-bold text-ink font-kasir-num shrink-0">
+                      <span>{starVal}</span>
+                      <Star
+                        className="w-3.5 h-3.5 fill-warn-fg text-warn-fg"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <div className="flex-1 h-2.5 rounded-full bg-surface-subtle overflow-hidden border border-line/60">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          starVal <= 3 ? 'bg-warn-fg' : 'bg-ok-fg'
+                        }`}
+                        style={{width: `${pct}%`}}
+                      />
+                    </div>
+                    <span className="w-14 text-right text-muted font-kasir-num shrink-0">
+                      {count} ({pct}%)
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {ratingsError && (
+            <div
+              role="alert"
+              className="rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium border bg-danger-bg text-danger-fg border-danger-line"
+            >
+              {ratingsError}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {RATING_FILTER_OPTIONS.map((opt) => {
+                const isSelected = ratingFilter === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setRatingFilter(opt.key)}
+                    className={`min-h-[36px] px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-accent text-accent-fg border-accent'
+                        : 'bg-surface text-ink border-line hover:border-ink/40'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted font-kasir-num">
+              Menampilkan {filteredRatings.length} dari {ratings.length} penilaian
+            </p>
+          </div>
+
+          {isLoadingRatings ? (
+            <div className="py-16 text-center text-sm text-muted">
+              Memuat penilaian aplikasi...
+            </div>
+          ) : filteredRatings.length === 0 ? (
+            <div className="py-14 text-center rounded-2xl bg-surface border border-line text-muted text-sm space-y-1">
+              <p className="font-bold text-ink">Belum ada penilaian</p>
+              <p className="text-xs">
+                {ratings.length === 0
+                  ? 'Penilaian yang dikirim pengguna akan tampil di sini.'
+                  : 'Tidak ada penilaian yang cocok dengan filter bintang ini.'}
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-surface border border-line divide-y divide-line overflow-hidden shadow-[0_1px_3px_rgba(23,43,77,0.04)]">
+              {filteredRatings.map((item) => (
+                <div key={item.ownerId} className="p-4 space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-bold text-ink">{item.namaUsaha}</p>
+                        <span className="font-mono text-[11px] font-bold text-muted bg-surface-subtle border border-line rounded-md px-1.5 py-0.5">
+                          {item.kodeAkun}
+                        </span>
+                        <span
+                          className={`text-[11px] font-bold rounded-md px-1.5 py-0.5 border ${
+                            item.tier === 'bisnis'
+                              ? 'bg-accent-soft text-accent border-accent/25'
+                              : item.tier === 'reguler'
+                                ? 'bg-ok-bg text-ok-fg border-ok-line'
+                                : 'bg-surface-subtle text-muted border-line'
+                          }`}
+                        >
+                          {TIER_LABELS[item.tier]}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted font-kasir-num">
+                        Versi {item.appVersion}
+                        {item.updatedAtMs
+                          ? ` · Diperbarui ${formatDateTimeId(item.updatedAtMs)}`
+                          : ''}
+                      </p>
+                    </div>
+                    <div
+                      className="flex items-center gap-0.5 shrink-0"
+                      aria-label={`${item.rating} dari 5 bintang`}
+                    >
+                      {([1, 2, 3, 4, 5] as const).map((star) => (
+                        <Star
+                          key={star}
+                          className={`w-4 h-4 ${
+                            star <= item.rating
+                              ? 'fill-warn-fg text-warn-fg'
+                              : 'text-muted/35'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <p
+                    className={`text-xs sm:text-sm leading-relaxed ${
+                      item.comment ? 'text-ink' : 'text-muted italic'
+                    }`}
+                  >
+                    {item.comment || 'Tanpa komentar tertulis.'}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       {/* KPI Summary Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
         <div className="rounded-2xl bg-surface border border-line p-3.5">
@@ -1083,6 +1382,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({onBack}) => {
             );
           })}
         </div>
+      )}
+      </>
       )}
 
       <CompactDialog
