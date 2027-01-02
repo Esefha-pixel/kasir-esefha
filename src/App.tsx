@@ -3678,7 +3678,24 @@ export default function App() {
         maxWidthClass="sm:max-w-3xl"
         ariaLabel="Pusat Bantuan"
       >
-        <HelpPage onBack={() => setIsHelpOpen(false)} />
+        <HelpPage
+          onBack={() => setIsHelpOpen(false)}
+          supportContext={{
+            namaUsaha: settings.namaUsaha,
+            userUid: firebaseUser?.uid ?? null,
+            paketLabel:
+              trialStatus.isDeveloper || isAdminUser
+                ? 'Developer'
+                : trialStatus.isBusinessActive
+                  ? 'Akun Bisnis'
+                  : trialStatus.isRegularActive
+                    ? 'Akun Reguler'
+                    : 'Akun Gratis',
+            peran: isStaffSession ? 'Staff' : 'Owner',
+            isOnline,
+            lastSyncAt: lastDeltaSyncAt ?? lastCloudSyncAt,
+          }}
+        />
       </FocusedStageDialog>
 
       <DeviceBindingModal

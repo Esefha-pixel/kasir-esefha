@@ -230,3 +230,54 @@ export function buildWhatsAppDeleteRequestUrl(
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(pesan)}`;
 }
+
+export type SupportMessageKind = 'kendala' | 'usulan';
+
+export interface WhatsAppSupportContext {
+  namaUsaha: string;
+  uid?: string | null;
+  paketLabel?: string;
+  peran?: 'Owner' | 'Staff';
+  isOnline?: boolean;
+  lastSyncLabel?: string;
+  appVersion?: string;
+  detail?: string;
+}
+
+export function buildWhatsAppSupportUrl(
+  jenis: SupportMessageKind,
+  context: WhatsAppSupportContext,
+): string {
+  const digits = NOMOR_WHATSAPP.replace(/\D/g, '');
+  const cleanStoreName = context.namaUsaha.trim() || 'MejaNota';
+  const kodeAkun = getKodeAkun(context.uid);
+  const cleanDetail = (context.detail ?? '').trim();
+
+  const lines: string[] =
+    jenis === 'kendala'
+      ? [
+          'Halo Admin MejaNota, saya ingin melaporkan kendala:',
+          cleanDetail || '(tuliskan kendala yang dialami di sini)',
+          '',
+          `Nama usaha: ${cleanStoreName}`,
+          `Kode akun: ${kodeAkun}`,
+          ...(context.paketLabel ? [`Paket: ${context.paketLabel}`] : []),
+          ...(context.peran ? [`Peran: ${context.peran}`] : []),
+          ...(typeof context.isOnline === 'boolean'
+            ? [`Koneksi: ${context.isOnline ? 'Online' : 'Offline'}`]
+            : []),
+          ...(context.lastSyncLabel ? [`Sinkron terakhir: ${context.lastSyncLabel}`] : []),
+          ...(context.appVersion ? [`Versi: ${context.appVersion}`] : []),
+        ]
+      : [
+          'Halo Admin MejaNota, saya ingin menyampaikan usulan fitur:',
+          cleanDetail || '(tuliskan usulan fitur di sini)',
+          '',
+          `Nama usaha: ${cleanStoreName}`,
+          `Kode akun: ${kodeAkun}`,
+          ...(context.paketLabel ? [`Paket: ${context.paketLabel}`] : []),
+        ];
+
+  return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
